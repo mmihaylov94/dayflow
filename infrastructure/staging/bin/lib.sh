@@ -56,28 +56,44 @@ load_settings() {
   setting DAYFLOW_BACKUP_URI_STYLE '^(host|path)$'
   setting DAYFLOW_BACKUP_CA_FILE '^(/[A-Za-z0-9._-]+)+$'
   mkdir -p "$DAYFLOW_STATE_DIR"
-  # The release this host runs: written by deploy, rollback and promote-restore only.
+  read_release
+}
+
+# The release this host runs: written by deploy, rollback and promote-restore only.
+read_release() {
   DAYFLOW_BACKEND_IMAGE='' DAYFLOW_BACKEND_REVISION='' DAYFLOW_PREVIOUS_IMAGE='' DAYFLOW_PREVIOUS_REVISION=''
-  DAYFLOW_PG_DIR='' DAYFLOW_INSTALLED_AT=''
+  # DAYFLOW_MAINTENANCE names the revision whose breaking migration started and did not end with a
+  # running backend. The recorded image may then be too old for the schema, so nothing starts it.
+  DAYFLOW_PG_DIR='' DAYFLOW_INSTALLED_AT='' DAYFLOW_MAINTENANCE=''
   if [[ -e "$DAYFLOW_STATE_DIR/release.env" ]]; then read_env "$DAYFLOW_STATE_DIR/release.env"; fi
   export DAYFLOW_BACKEND_IMAGE DAYFLOW_PG_DIR
 }
 
-write_release() {
-  local file="$DAYFLOW_STATE_DIR/release.env" name
-  for name in BACKEND_IMAGE BACKEND_REVISION PREVIOUS_IMAGE PREVIOUS_REVISION PG_DIR INSTALLED_AT; do
-    name="DAYFLOW_$name"
-    printf '%s=%s\n' "$name" "${!name}"
-  done > "$file.new"
+# persist <name>: replaces a file of the state directory with standard input. The file is whole at any
+# moment, and after a power cut too: the database is on another disk and must not be ahead of it.
+persist() {
+  local file="$DAYFLOW_STATE_DIR/$1"
+  cat > "$file.new"
+  sync "$file.new"
   mv -f "$file.new" "$file"
+  sync "$DAYFLOW_STATE_DIR"
 }
 
-# One operation at a time; a script started by another one shares its lock.
+write_release() {
+  local name
+  for name in BACKEND_IMAGE BACKEND_REVISION PREVIOUS_IMAGE PREVIOUS_REVISION PG_DIR INSTALLED_AT MAINTENANCE; do
+    name="DAYFLOW_$name"
+    printf '%s=%s\n' "$name" "${!name}"
+  done | persist release.env
+}
+
+# One operation at a time, after load_settings; a script started by another one shares its lock.
 take_lock() {
   if [[ -n "${DAYFLOW_LOCK_HELD:-}" ]]; then return 0; fi
   exec 9> "$DAYFLOW_STATE_DIR/lock"
   flock -w 600 9 || die 'another Dayflow operation is still running'
   export DAYFLOW_LOCK_HELD=1
+  read_release # the other operation may have changed it
 }
 
 # The live stack. COMPOSE_LIMIT is the time limit in seconds.
@@ -147,29 +163,44 @@ image_migrations() {
   backend_run "$1" -- node -e "for (const e of require('node:fs').readdirSync('prisma/migrations', { withFileTypes: true })) if (e.isDirectory()) console.log(e.name)" | sort
 }
 
-# schema_compatible <image>: succeeds when old and new code can share the schema, both for the
-# migrations this image would add and for the applied ones it does not know. An unclassified
-# migration always stops (B19).
-schema_compatible() {
-  local applied known migration class breaking=0
+# compare_schema <image>: sets breaking_added when the image would add a breaking migration, and
+# breaking_unknown when it does not know an applied one, so it can never run on this database. An
+# unclassified migration always stops (B19).
+compare_schema() {
+  local applied known line migration class
+  breaking_added=false breaking_unknown=false
   applied="$(applied_migrations)" || die 'the applied migrations could not be read'
   known="$(image_migrations "$1")" || die 'the migrations of the image could not be read'
   [[ -n "$known" ]] || die 'the image holds no migrations'
-  while IFS= read -r migration; do
+  # comm puts a tab before the lines that only the image has.
+  while IFS= read -r line; do
+    migration="${line#$'\t'}"
     if [[ -z "$migration" ]]; then continue; fi
     class="$(awk -v name="$migration" '$1 !~ /^#/ && $2 == name { print $1 }' "$BUNDLE_DIR/schema-compat.txt")"
     case "$class" in
       compatible) ;;
-      breaking) note "breaking migration: $migration"; breaking=1 ;;
+      breaking)
+        note "breaking migration: $migration"
+        if [[ "$line" == "$migration" ]]; then breaking_unknown=true; else breaking_added=true; fi ;;
       *) die "the migration $migration is not classified in schema-compat.txt; install the bundle of this revision" ;;
     esac
-  done < <(comm -3 <(printf '%s\n' "$applied") <(printf '%s\n' "$known") | tr -d '\t')
-  [[ "$breaking" == 0 ]]
+  done < <(comm -3 <(printf '%s\n' "$applied") <(printf '%s\n' "$known"))
 }
 
 # Replaces the backend container and waits for readiness. The database is not touched.
 start_backend() {
   DAYFLOW_BACKEND_IMAGE="$1" compose up -d --no-deps --wait --wait-timeout 180 backend < /dev/null
+}
+
+# Where no backend may run, its container goes. A stopped one is not enough: when the Docker daemon
+# starts, it starts a container again that has `restart: on-failure` and ended with an error code.
+remove_backend() { compose rm --stop --force backend < /dev/null; }
+
+# A database password that was stored but not applied would lock out the old and the new version.
+# Call it after render-config.sh; the container still has the file it was started with.
+require_applied_password() {
+  compose exec -T postgres cmp -s - /etc/dayflow/database-password < "$DAYFLOW_RUNTIME_DIR/database-password" \
+    || die 'the stored database password is not applied, or PostgreSQL does not run; run stack.sh apply-config first'
 }
 
 require_image() {

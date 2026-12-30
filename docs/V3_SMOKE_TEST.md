@@ -24,11 +24,12 @@ go to [stage G](STAGING_RUNBOOK.md#when-to-stop). Do not try to repair data by h
 
 ## Part 1: Look, change nothing
 
-Before you sign in. Turn on **flight mode** before you open the new app for the first time.
+Before you sign in. **Flight mode** is on since [step F4](STAGING_RUNBOOK.md#f4-install-over-it), before you open the new app for the
+first time. Check it.
 
 | # | Do | Expect | Stop if |
 | --- | --- | --- | --- |
-| 1 | Open Dayflow | Your planner, on this week | *Welcome to Dayflow* appears instead, or the app closes |
+| 1 | Open Dayflow | Your planner, on this week | *Welcome to Dayflow* appears instead, or the app closes. Do not sign in: go to [Recovery](V3_ACTIVATION.md#recovery) |
 | 2 | Open *Profile* | *Not signed in*, and *nothing is uploaded* | An account is shown |
 | 3 | Look at this week, last week and next week | The same tasks, times, order and check marks as before | A task is missing, doubled or in another place |
 | 4 | Look at the Backlog and *Planned today* | As before | Something is missing |
@@ -126,7 +127,7 @@ not happen, it is not dangerous: the app synchronizes when you open it. Write it
 2. **Expect** that they are gone on the emulator too, and that nothing else is gone. **Stop** if something else is.
 3. On the emulator log out: *Profile → Log out*. This removes only that device's copy. Then wipe the emulator.
 4. Look at your planner on the phone once more. Export a backup and copy it to your computer.
-5. On the server make a full backup, as step F8 says.
+5. On the server make a full backup, as [step F8](STAGING_RUNBOOK.md#f8-connected-offline-and-everything-else) says.
 6. Write down the date, the version, and every number that was not as expected.
 
 Look again after one day and after one week: *Up to date*, no unexpected *Sync conflicts*, no monitoring mail.

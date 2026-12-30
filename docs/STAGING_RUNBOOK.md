@@ -148,7 +148,8 @@ sudo docker system df
 
 - **Expect:** at least 1.5 GB of memory that nothing else needs. The backend and PostgreSQL may use up
   to 768 MB each; a restore drill needs up to 768 MB more while it runs. Those are limits, not
-  measurements. Expect free space for the images on the disk that Docker uses.
+  measurements. Expect at least 3 GiB of free space on the disk that Docker uses, also later: the scripts
+  stop below that, a starting value.
 - **Stop** if the memory is not there. A larger instance is a decision with a cost and a restart.
 
 ### A4. Networks and ports
@@ -195,6 +196,26 @@ aws cloudwatch get-metric-statistics --namespace AWS/EC2 --metric-name MetadataN
 - **Stop** if there are calls, or if another container needs the role. Then decide between changing
   that application and the firewall rule in the
   [README](../infrastructure/staging/README.md#adaptation-points).
+
+Step B7 closes the service to containers with a network of their own. It does **not** close it to the
+server's own programs, also those without root, nor to containers in the host's network. Each of them
+could take the server's role, read every Dayflow secret and with the backup key the whole history of the
+database. List them. Linux server:
+
+```bash
+ps -eo user:32,comm --no-headers | grep -v '^root ' | sort | uniq -c
+sudo docker ps -q | xargs -r sudo docker inspect --format '{{.Name}} network={{.HostConfig.NetworkMode}} user={{.Config.User}}'
+```
+
+- **Expect:** in the first list only services of the system itself, in the second no `network=host`.
+- **Stop** if one of your applications, the proxy or a database is in the first list, or a container has
+  `network=host`. This is your decision, before B9. Write it down:
+  - you trust each of them with everything that Dayflow stores; or
+  - only root may use the service. The rule, its limits and what it can break are in the
+    [README](../infrastructure/staging/README.md#adaptation-points), point 4. CI rehearses the rule, not your server.
+    Check it afterwards: `sudo -u nobody curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/latest/meta-data/`
+    prints `000`, and with `sudo` alone `401`. Repeat this check after a reboot; or
+  - Dayflow gets a server of its own.
 
 ### A6. A way back for the server itself
 
@@ -250,16 +271,20 @@ In the repository on GitHub: *Settings → Environments → New environment*, na
    approve your own release.
 2. Under *Deployment branches and tags* choose *Selected branches and tags*, then add the branch `main`
    and nothing else.
-3. Save. ([GitHub's description](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments))
+3. Turn **off** *Allow administrators to bypass configured protection rules*. It is on by default, and you are
+   an administrator: with it, one click releases without the approval.
+4. Save. ([GitHub's description](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments))
 
 Windows Command Prompt:
 
 ```bat
 gh api repos/mmihaylov94/dayflow/environments/staging --jq "[.protection_rules[].type]"
+gh api repos/mmihaylov94/dayflow/environments/staging --jq ".can_admins_bypass"
 gh api repos/mmihaylov94/dayflow/environments/staging/deployment-branch-policies --jq "[.branch_policies[].name]"
 ```
 
-- **Expect:** the first list contains `required_reviewers`; the second is exactly `["main"]`.
+- **Expect:** a list with `required_reviewers`, then `false`, then exactly `["main"]`. The deploy workflow checks
+  the first and the last by itself, but not the second.
 - **Go back:** delete the environment on the same page.
 
 ### B3. The AWS foundation
@@ -459,7 +484,10 @@ Repeat A1 afterwards.
 
 ### B9. Give the server its permissions
 
-**[ACCESS]** From here the server can read Dayflow's parameters. So can everything that runs as root on it.
+**[ACCESS]** From here the server can read Dayflow's parameters. So can everything that runs as root on it, and
+every program that you accepted in A5.
+
+- **Stop** if A5 has no written decision yet.
 
 `Role` from A4 ends with the name of the *instance profile*. Windows Command Prompt:
 
@@ -800,6 +828,7 @@ emulator without any real data. Build the development app against staging. Windo
 
 ```bat
 cd /d "%USERPROFILE%\Programming\Dayflow\apps\mobile"
+set "JAVA_HOME=C:\Program Files\Android\Android Studio\jbr"
 set "PATH=%LOCALAPPDATA%\Android\Sdk\platform-tools;%PATH%"
 gradlew.bat :androidApp:assembleDevDebug -Pdayflow.dev.backendUrl=https://dayflow-api.mihaylov.io -Pdayflow.dev.googleServerClientId=<staging-web-client-id>.apps.googleusercontent.com
 adb devices
@@ -916,8 +945,9 @@ Also from [V3_ACCEPTANCE](V3_ACCEPTANCE.md), with invented accounts only:
 ### D4. The whole recovery, once
 
 This replaces the live database with the copy, as in a real emergency. **Do it now, because later it would
-cost real data.** Read [Promote the copy](../infrastructure/staging/RECOVERY.md#promote-the-copy) completely, export on both
-emulators, then go-ahead. **[HOST]** Linux server:
+cost real data.** Read [Before you decide](../infrastructure/staging/RECOVERY.md#before-you-decide) and
+[Promote the copy](../infrastructure/staging/RECOVERY.md#promote-the-copy) completely. Turn on flight mode in both
+emulators, change one task on the second one, and export on both. Then go-ahead. **[HOST]** Linux server:
 
 ```bash
 sudo bash /opt/dayflow/staging/bin/restore.sh rehearsal-<yyyymmdd> --latest
@@ -943,8 +973,12 @@ Check every line. If all are right, confirm their number:
 sudo bash /opt/dayflow/staging/bin/purge.sh --confirm-pending <number>
 ```
 
-- **Expect:** both emulators ask you to sign in again, then load everything from the account, with no
-  doubled entries.
+Turn off flight mode on both emulators and sign in with the same account.
+
+- **Expect:** the app asks nothing about its data. Both load everything from the account, with no doubled
+  entries, and the task that you changed offline arrives.
+- Then restore one of the two exports on one emulator, signed in, as the last step of a real recovery.
+  **Expect:** the other one follows.
 - If a step fails, correct the cause and run the **same** command again. Do not start the old directory.
 
 ### D5. Going back to an earlier version
@@ -1036,6 +1070,7 @@ Goal: one APK of the everyday app that connects to staging. Until here, the ever
 | Restore drill and complete recovery | D1, D4 |
 | Two devices, migration, account-wide restore | D2, D3 |
 | Version rolled back | D5 |
+| The decision about programs that reach the server's role | A5 |
 | A copy of your real data migrated | D6 |
 | An update signed with the existing key installs over the old app | The emulator check in [V3_ACTIVATION](V3_ACTIVATION.md) |
 
@@ -1094,13 +1129,33 @@ certutil -hashfile "%NEW_APK%" SHA256
   Compare the signer with the phone in [step F3](#f3-compare-identity-and-signature).
 - **Stop** if the name ends with `.dev`.
 
-**Record for stage E:** the decision, the pull request, the commit, the APK's SHA-256 and the certificate's
-SHA-256.
+### E6. The new APK on an emulator
+
+Do **run 2** of [The update on an emulator](V3_ACTIVATION.md#the-update-on-an-emulator), completely, with the APK of E5. It is the
+only test of the activated app before your phone: the update, the refused way back, Google sign-in, setting up
+sync and the last resort. It uses invented data and needs the copy of the installed app from [step F1](#f1-a-fresh-export-away-from-the-phone):
+do F1 first, it changes nothing on the phone.
+
+- **Stop** at any difference. Correct the app, build a new APK and repeat E5 and E6.
+
+**Record for stage E:** the decision, the pull request, the commit, the APK's SHA-256, the certificate's
+SHA-256, and the date and result of run 2.
 
 ## Stage F: Phone upgrade
 
 Goal: the same app, with the same data, now connected. **Never uninstall Dayflow in this stage.**
 Uninstalling deletes the planner. Take your time; every step before F4 changes nothing.
+
+**The order matters.** From F5 on you work through the [smoke test](V3_SMOKE_TEST.md): its parts 1 and 2
+come before the sign-in, while the phone is in flight mode and nothing can leave it.
+
+| Step | Smoke test |
+| --- | --- |
+| F5, in flight mode, not signed in | Parts 1 and 2 (checks 1 to 22) |
+| F6 and F7 | Part 3 (checks 23 to 28) |
+| F8 | Parts 4 to 7 |
+
+Read the rules of the smoke test before you start F4.
 
 `<phone>` is the serial of your phone from `adb devices`. Name it in every command, so that an emulator is
 never mixed up with it. Use the same Command Prompt as in E5, with `adb` on the path as in C5.
@@ -1108,7 +1163,8 @@ never mixed up with it. Use the same Command Prompt as in E5, with `adb` on the 
 ### F1. A fresh export, away from the phone
 
 On the phone: *Profile → Backup and restore → Export backup*, into *Download*. Then copy the file, and the installed
-app itself, to the computer. The copy of the app is needed in F2 and F3, and for the last way back in stage G.
+app itself, to the computer. The copy of the app is needed in E6, F2 and F3, and for the last way back in stage G.
+If you did this for E6 already and changed anything on the phone since, export again now, and once more right before F4.
 
 Windows Command Prompt:
 
@@ -1137,6 +1193,9 @@ adb -s <emulator-serial> install "<backup-folder>\dayflow-installed.apk"
 adb -s <emulator-serial> push "<backup-folder>\dayflow-backup-<date>.json" /sdcard/Download/
 ```
 
+   - If `install` fails with `INSTALL_FAILED_TEST_ONLY`, the installed app came from *Run* in Android Studio, which
+     makes a [test APK](https://developer.android.com/tools/adb). Add `-t` after `install`, **only in the emulator** and
+     only for this file.
 2. Open Dayflow in the emulator and restore the file in *Profile → Backup and restore*. Look at some weeks, a
    repeating task, a list and a goal.
    - **Expect:** the preview's counts fit your planner. Write them down: they are the reference for F5 and F7.
@@ -1172,7 +1231,11 @@ With the copy of the installed app from F1. Windows Command Prompt:
 
 ### F4. Install over it
 
-Go-ahead. Connect the phone again and close Dayflow on it. Check that the serial is the one of the phone, then:
+- **Stop** if [step E6](#e6-the-new-apk-on-an-emulator) or [step F2](#f2-prove-that-the-export-can-be-restored) has not passed with exactly
+  this APK, or if F3 showed two different certificates.
+
+Go-ahead. Close Dayflow on the phone, **turn on flight mode** and connect the cable: `adb` keeps working. Do not open the
+app yet. Check that the serial is the one of the phone, then:
 
 ```bat
 adb devices
@@ -1190,15 +1253,22 @@ install Dayflow by opening an APK on the phone.
 
 ### F5. Look before you sign in
 
-Open Dayflow. Compare with F2: this week, last week, the Backlog, repeating tasks, lists, goals. If the app
-asks for an account first, it shows the counts of this device before it uploads anything: compare those.
+The phone is still in flight mode. Now open Dayflow for the first time and do **part 1 and part 2** of the
+[smoke test](V3_SMOKE_TEST.md#part-1-look-change-nothing), with the counts of F2 beside you.
 
+- **Expect:** your planner, and *Not signed in* under *Profile*.
+- **Stop** if *Welcome to Dayflow* appears. The app did not find your planner. Do **not** sign in, do not uninstall:
+  go to [Recovery](V3_ACTIVATION.md#recovery).
 - **Stop** if something is missing. Do not sign in. Go to [stage G](#stage-g-rollback).
+
+Go on only when both parts are finished.
 
 ### F6. Your account, and whose data it is
 
-Register or sign in with your own invited address. Dayflow asks whether to upload this device's data and
-names the account and the counts.
+Turn off flight mode. This is **part 3** of the [smoke test](V3_SMOKE_TEST.md#part-3-your-account); do its checks 23 to 26 here.
+
+Register or sign in with your own invited address. The sign-in alone uploads nothing. Then choose *Set up sync* under
+*Profile*. Dayflow asks whether to upload this device's data and names the account and the counts.
 
 - Check the address letter by letter, and the counts.
 - Export when it offers it.
@@ -1209,32 +1279,39 @@ Keep the app open and the phone connected until it is finished. An interruption 
 
 ### F7. Compare phone and server
 
-The server's numbers, without any content. Linux server:
+Check 27 of the smoke test. The server's numbers for every account, the newest first, without any content or
+address. Linux server:
 
 ```bash
-sudo docker exec dayflow-staging-postgres-1 psql -X -U postgres -d dayflow -c "SELECT account_id, count(*) FROM tasks GROUP BY account_id;"
-sudo docker exec dayflow-staging-postgres-1 psql -X -U postgres -d dayflow -c "SELECT account_id, count(*) FROM task_series GROUP BY account_id;"
-sudo docker exec dayflow-staging-postgres-1 psql -X -U postgres -d dayflow -c "SELECT account_id, count(*) FROM lists GROUP BY account_id;"
-sudo docker exec dayflow-staging-postgres-1 psql -X -U postgres -d dayflow -c "SELECT account_id, count(*) FROM goals GROUP BY account_id;"
+sudo docker exec -i dayflow-staging-postgres-1 psql -X -U postgres -d dayflow <<'SQL'
+SELECT id, created_at, purge_at,
+  (SELECT count(*) FROM tasks WHERE account_id = accounts.id) AS tasks,
+  (SELECT count(*) FROM task_series WHERE account_id = accounts.id) AS repeating,
+  (SELECT count(*) FROM lists WHERE account_id = accounts.id) AS lists,
+  (SELECT count(*) FROM goals WHERE account_id = accounts.id) AS goals
+FROM accounts ORDER BY created_at DESC;
+SQL
 ```
 
-Your account is the newest one; the others are the invented ones of stage D.
+Your account is the row whose `created_at` is the time of your registration in F6 (in the time zone that is
+printed, normally UTC), with an empty `purge_at`. The other rows are the invented accounts of stage C and D. One of them
+can look like yours: the account of [step D6](#d6-a-copy-of-your-real-data) holds a copy of your planner until 30 days after its
+deletion. It has an older `created_at`, and a `purge_at`.
 
+- **Stop** if no row has the time of your registration.
 - **Expect:** the counts of F2, plus what you added since. Repeating tasks may have a few more entries,
   because the app creates the coming days.
 - **Stop** if the server has fewer. The phone still has everything.
 
+Then do check 28.
+
 ### F8. Connected, offline, and everything else
 
-1. Change a task, synchronize, and see it on a second device or an emulator with the same account. Signing out
-   there later removes only that device's copy.
-2. Turn on flight mode. Add, change and complete tasks. They work at once.
-3. Turn flight mode off. The changes arrive.
-4. Restart the phone and wait for a reminder.
-5. Work through the list in [V3_SMOKE_TEST](V3_SMOKE_TEST.md). This is your real planner: delete nothing that you
-   need, and do not try account deletion or an account-wide restore here.
+Do **parts 4 to 7** of the [smoke test](V3_SMOKE_TEST.md#part-4-a-second-device), in this order: a second device, offline, what happens by itself,
+finish. They need about a day. This is your real planner: change only the `TEST` items, and do not try account deletion or
+an account-wide restore here.
 
-Then make a backup of the new state: `sudo bash /opt/dayflow/staging/bin/backup.sh full` on the server, and one
+At the end, make a backup of the new state: `sudo bash /opt/dayflow/staging/bin/backup.sh full` on the server, and one
 more export on the phone.
 
 **Record for stage F:** both SHA-256 of the certificates, the counts of F2 and F7, the smoke test. Keep the
@@ -1272,17 +1349,29 @@ returned to the old version by itself; read its last lines first. **[HOST]** Lin
 sudo docker ps --filter name=dayflow-staging
 sudo docker logs --since 30m dayflow-staging-postgres-1
 sudo journalctl -u 'dayflow-*' --since -1h --no-pager
+sudo journalctl -t dayflow-deploy --since -1h --no-pager
 sudo bash /opt/dayflow/staging/bin/rollback.sh
 ```
 
 - **Expect:** `revision … is serving`.
+  The last `journalctl` shows a release from GitHub.
 - If it *cannot work with the current schema*, do not force it. Release a corrected version instead.
+- If it says that *a maintenance did not finish*, only PostgreSQL runs, also after a reboot. That is on purpose: the old
+  version cannot work with the new schema. Release a corrected version, or restore
+  ([README](../infrastructure/staging/README.md#releases)).
 
 ### G2. The server's data
 
 For: data that is wrong or gone **on the server**. A backend that does not start is not a reason.
-Follow [RECOVERY](../infrastructure/staging/RECOVERY.md#before-you-decide) from the beginning. In short: export
-on every device, restore a copy, compare, and only then decide about promoting. You rehearsed this in D4.
+Follow [RECOVERY](../infrastructure/staging/RECOVERY.md#before-you-decide) from the beginning. In short:
+
+1. Turn on flight mode on every device and export there. No device goes online before its export is saved.
+2. Restore a copy, compare, and only then decide about promoting.
+3. After `stack.sh open`, sign in again on each device. It takes the server's older data without asking, and keeps only
+   changes that were never sent.
+4. On one device, signed in, restore the fullest export. Otherwise everything after the restore point is missing.
+
+You rehearsed this in D4.
 
 ### G3. The app on the phone
 
@@ -1299,7 +1388,8 @@ is back. This was seen in an emulator on 2026-12-30, with v2.1 and the new **off
 3. **Preferred way:** a corrected build of the everyday app, same key, installed with `install -r` as in F3
    and F4. No data is removed.
 4. **Last resort**, only if a corrected build is impossible, with a separate decision: remove the app,
-   install `dayflow-installed.apk` and restore an export. This **deletes** the phone's data first.
+   install `dayflow-installed.apk` and restore an export. This **deletes** the phone's data first. If F2 needed `-t`
+   for this old file, the phone needs it for the same file too. No other installation on the phone uses `-t`.
 
 Before the last resort, prove it in an emulator: install the old APK there, restore the exact file you will
 use, and compare. The file from F1 was made by the old app. A later file has the same format number
@@ -1342,12 +1432,14 @@ sudo tar -xzf ~/dayflow-staging.tar.gz -C /opt/dayflow --strip-components=1
 ```
 
    Compare the `systemd` files and `host.env.example` with what is installed. A changed PostgreSQL image has its
-   own steps in the [README](../infrastructure/staging/README.md#releases).
+   own steps in the [README](../infrastructure/staging/README.md#releases). If an AWS template changed, plan and
+   carry it out as in [B3](#b3-the-aws-foundation). `Modify` is then normal, `Remove` is not, and the last word of the
+   `wait` command is `stack-update-complete`.
 3. Start the workflow as in [C1](#c1-the-backend-image) and approve it. With no agent, take the digest from the
    run and use `deploy.sh` without `--first-install`.
 4. **Expect** `Revision … is serving.` If the workflow says *no result in time*, look at the host before you
    try again: the release may still be running.
-5. Repeat C3 and look at your other applications.
+5. Repeat C3 and look at your other applications. If the proxy is a container and answers `502`, reload it.
 
 A release that says it needs `--maintenance` interrupts the service. Follow the maintenance procedure in the
 [README](../infrastructure/staging/README.md#releases).
@@ -1355,14 +1447,16 @@ A release that says it needs `--maintenance` interrupts the service. Follow the 
 ## Every month
 
 - Repeat [D1](#d1-restore-to-a-moment-in-isolation) without the two tasks: `--latest`, compare, stop, remove the copy.
-- Look at the alarms, the free space, the certificate's end date and the AWS bill.
+- Look at the alarms, the free space, the certificate's end date and the AWS bill. Remove old images
+  ([README](../infrastructure/staging/README.md#releases)).
 - Install the system's security updates, at a quiet time.
 
 ## Remaining risks
 
 - One server and one region: when it is down, synchronization waits. The app keeps working offline.
 - Up to about 5 minutes of the newest changes exist only on the server's disk.
-- Root on the server, and everybody in the group `docker`, can read all Dayflow secrets.
+- Root on the server, and everybody in the group `docker`, can read all Dayflow secrets. So can every program that
+  you accepted in [step A5](#a5-who-uses-the-metadata-service).
 - A complete loss of the server is not scripted and was not rehearsed
   ([The host is lost](../infrastructure/staging/RECOVERY.md#the-host-is-lost)).
 

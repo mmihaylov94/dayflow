@@ -105,9 +105,9 @@ interface Service {
 
 const database = (directory: string, hba: string): string[] => [
   `${directory} -> /var/lib/postgresql`,
-  `${RUNTIME}/${hba}:/etc/dayflow/pg_hba.conf:ro`,
-  `${RUNTIME}/database-password:/etc/dayflow/database-password:ro`,
-  `${RUNTIME}/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro`,
+  `${RUNTIME}/${hba} -> /etc/dayflow/pg_hba.conf:ro`,
+  `${RUNTIME}/database-password -> /etc/dayflow/database-password:ro`,
+  `${RUNTIME}/pgbackrest.conf -> /etc/pgbackrest/pgbackrest.conf:ro`,
 ];
 const at = (prefix: string, host: number): Mapping => ({ private: { ipv4_address: `\${DAYFLOW_${prefix}_PREFIX:?}.${host}` } });
 const backend = { image: BACKEND_IMAGE, user: '1000:1000', envFile: 'backend.env' };
@@ -199,7 +199,7 @@ function checkService(where: string, service: Mapping, expected: Service): strin
   const mounts = list(service.volumes).map((volume) => {
     if (!isMapping(volume)) return volume;
     const safe = volume.type === 'bind' && mapping(volume.bind).create_host_path === false;
-    return `${String(volume.source)}${safe ? ' ->' : ' (may be created) ->'} ${String(volume.target)}`;
+    return `${String(volume.source)}${safe ? ' ->' : ' (may be created) ->'} ${String(volume.target)}${volume.read_only === true ? ':ro' : ''}`;
   });
   must(same(mounts, expected.mounts ?? []), 'the mounts differ from the reviewed ones');
   must(same(service.environment, expected.environment), 'environment must not hold other values (secrets come from files)');
@@ -397,7 +397,7 @@ function checkConfiguration(files: Record<string, string>): string[] {
 
 const HOSTS = [
   /^dayflow-api\.mihaylov\.io$/, /^smtp\.gmail\.com$/, /(?:^|\.)amazonaws\.com$/, /^apps\.googleusercontent\.com$/, /^token\.actions\.githubusercontent\.com$/,
-  /^apt-archive\.postgresql\.org$/, /^docs\.aws\.amazon\.com$/, /^github\.com$/, /^pgbackrest\.org$/, /^hub\.docker\.com$/, /^myaccount\.google\.com$/,
+  /^(?:apt-archive|www)\.postgresql\.org$/, /^docs\.aws\.amazon\.com$/, /^github\.com$/, /^pgbackrest\.org$/, /^hub\.docker\.com$/, /^myaccount\.google\.com$/,
 ];
 const PRIVATE_ADDRESS = /^(?:0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/;
 
@@ -514,6 +514,11 @@ function checkAws(files: Record<string, string>): string[] {
   if (mapping(templates[0]?.resources.BackupBucket).DeletionPolicy !== 'Retain') errors.push('aws/foundation.yaml BackupBucket: DeletionPolicy must be Retain');
   if (Object.values(templates[0]?.resources ?? {}).some((resource) => mapping(resource).Type === 'AWS::IAM::AccessKey')) {
     errors.push('aws/foundation.yaml: an access key would stand in the stack state; create it by hand');
+  }
+
+  // The workflow and the runbook send the operator to the journal, so the output has to go there.
+  if (!/- !Sub "systemd-cat --identifier=dayflow-deploy bash \/opt\/dayflow\/staging\/bin\/deploy\.sh /.test(files[`${STAGING}/aws/foundation.yaml`] ?? '')) {
+    errors.push('aws/foundation.yaml DeployDocument: deploy.sh must write to the journal (systemd-cat --identifier=dayflow-deploy)');
   }
 
   const monitoring = files[`${STAGING}/aws/monitoring.yaml`] ?? '';

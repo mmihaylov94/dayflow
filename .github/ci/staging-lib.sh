@@ -189,6 +189,27 @@ measure() { host_ok check.sh; }
 expect_metric() { [[ "$(last_metric "$1")" == "$2" ]] || fail "the metric $1 is $(last_metric "$1"), expected $2"; ok "metric $1 = $2"; }
 alerted() { sudo grep -Fq "alert Failed: $1." "$calls"; }
 
+# Where no backend may run, there is no container that Docker could start again.
+expect_no_backend() {
+  [[ -z "$(docker ps --all --quiet --filter name='^dayflow-staging-backend-1$')" ]] || fail 'a backend container exists'
+  [[ "$(docker inspect --format '{{.State.Health.Status}}' dayflow-staging-postgres-1)" == healthy ]] || fail 'PostgreSQL does not run'
+  ok "$1: PostgreSQL runs, a backend does not exist"
+}
+
+# restart_docker: stops and starts the Docker daemon with empty /run/dayflow, as a reboot does.
+# dayflow-staging.service is enabled and running before.
+restart_docker() {
+  sudo systemctl stop docker.service docker.socket
+  if sudo systemctl is-active --quiet dayflow-staging.service; then fail 'the unit did not stop with Docker'; fi
+  sudo find /run/dayflow -type f -delete
+  sudo systemctl start docker.service
+  until_true 240 'the unit started the stack again' sudo systemctl is-active --quiet dayflow-staging.service
+}
+enable_unit() {
+  sudo systemctl enable dayflow-staging.service > /dev/null 2>&1
+  sudo systemctl start dayflow-staging.service || fail 'the unit did not start'
+}
+
 client() {
   CLIENT_SECRETS="$work/secrets" CLIENT_CA="$tls/ca.pem" CLIENT_URL="${CLIENT_URL:-http://127.0.0.1:3180}" \
     timeout 180 node "$ci/client.mjs" "$@" || fail "client $1 failed"

@@ -21,23 +21,25 @@ A restore undoes everything after its target, also what a user did on purpose:
 | Request to delete the account | The user requests it again |
 | Cancelled deletion | `purge.sh --keep` before the purge runs again, or the account is lost |
 | Finished deletion | The account exists again; its owner deletes it again |
-| Registration | The user registers again and uploads the data of the device |
+| Registration | The account is gone, and a device that belongs to it refuses every other account, also a new one with the same address. On that device: export, log out, register again, sign in, restore the file |
 
 ## Before you decide
 
 1. Find out what is damaged. A backend that does not start is not a reason to restore: use
    `rollback.sh` or fix forward.
-2. **Export first.** On every device open Profile and choose *Export backup*. Changes made after the
-   restore point exist only there and are lost when the device replaces its data. Importing a file
-   replaces everything, so only one device's file can become the account's data. What exists only in
-   another device's file must be entered again by hand.
-3. Choose the target. `deploy.sh` prints a restore point `deploy-<revision>-<time>` before each
-   migration.
+2. **Take every device offline, then export on it.** Turn on flight mode, open *Profile → Backup and
+   restore* and choose *Export backup*. **Keep each device offline until its export is saved.** What the
+   server loses exists only on the devices, and a device replaces its data by the server's at its
+   first synchronization after the restore. Find out which file is the fullest.
+3. Choose the target. Before each migration `deploy.sh` prints a restore point `deploy-<revision>-<time>`
+   with the time for `--time`. Later you find it in the journal (`journalctl -t dayflow-deploy`, only for
+   releases from GitHub). The name holds the same time: `…-20261230T101500Z` is
+   `2026-12-30 10:15:00+00`.
 
 ## Restore into an isolated copy
 
 ```
-restore.sh <label> --time '2026-12-30 10:15:00+00'   # or --name <restore point>, or --latest
+restore.sh <label> --time '2026-12-30 10:15:00+00'   # or --latest
 ```
 
 This needs free space for a second database and leaves the live stack and the backups untouched. It
@@ -49,6 +51,10 @@ PostgreSQL does not find the moment and the copy does not start: use `--latest`.
 
 `--timeline current` (or a number) is for a target that an earlier promotion left behind.
 
+Promote only a copy that was restored **after** the last promotion. An older one may have the
+[timeline](https://www.postgresql.org/docs/18/continuous-archiving.html#BACKUP-TIMELINES) number of the live
+database; the archive then refuses its files, and the promotion stops, closed. Restore a new copy.
+
 Do this as a rehearsal every month. A backup that was never restored is not proven. The
 [staging runbook](../../docs/STAGING_RUNBOOK.md#d1-restore-to-a-moment-in-isolation) has the commands, also for removing the copy.
 
@@ -58,7 +64,8 @@ Do this as a rehearsal every month. A backup that was never restored is not prov
 promote-restore.sh <label> --devices-exported
 ```
 
-1. It closes the stack: the backend, the purge and the backup timers stop, also after a reboot.
+1. It closes the stack: no backend, no purge and no scheduled backup, also after a reboot. The
+   container of the backend is removed, because Docker could start a stopped one again.
 2. It switches to the restored directory. The damaged one stays where it is.
 3. It checks that WAL archiving is on, repeats the database password and the migrations, and gives
    every account a new data generation and a higher revision ([reopen-after-restore.sql](postgres/reopen-after-restore.sql)). Every
@@ -68,14 +75,25 @@ promote-restore.sh <label> --devices-exported
 If a step fails, correct the cause and run the same command again. Then:
 
 ```
-stack.sh open                      # starts the backend and the backup timers
+stack.sh open                      # starts the backend and the backup timers; safe to repeat
 purge.sh --list-pending            # every account with a pending deletion
 purge.sh --keep <account-id>       # for a deletion that was cancelled after the restore point
 purge.sh --confirm-pending <n>     # the other n are right; the hourly purge runs again
 ```
 
-The alarm for a missing purge stays on until you confirm. Each user signs in again and decides on
-the device what happens to the data there.
+The alarm for a missing purge stays on until you confirm. If `open` starts only PostgreSQL, a maintenance
+is still unfinished: deploy a version that works with the schema ([README.md](README.md#releases)).
+
+Then the devices:
+
+1. Turn off flight mode and sign in again with the same account. **The app asks nothing about the
+   data:** it loads the server's state and replaces its own with it. Only changes that were never sent
+   stay; they are sent, or appear under *Sync conflicts* ([reset](../../docs/SYNC_PROTOCOL.md#12-bootstrap-and-full-resynchronization)).
+2. On **one** device of each account, signed in, restore the fullest export (*Profile → Backup and restore*).
+   It replaces the data of the whole account, and the other devices follow. Without this step
+   everything synchronized after the restore point is missing. If the restore point is only
+   minutes old and nothing is missing, leave it out.
+3. What exists only in another device's file must be entered again by hand.
 
 To return to the replaced database instead, do not start it: its history ends at the promotion.
 Restore from the backups with `--timeline`. Remove its directory by hand only after a rehearsal of
@@ -99,4 +117,5 @@ identity cannot remove versions, so a stolen key cannot destroy the last copy at
 
 Prepare a new host as in [README.md](README.md) up to step 5. Before `deploy.sh` there must be no database: do not use
 `--first-install`, because it would create a new, empty database that archives into the same
-repository. This case is not scripted and was not rehearsed; plan it with the maintainer.
+repository. It also refuses when the disk holds a database but `/var/lib/dayflow/release.env` is gone: then
+that record is lost, not the data. This case is not scripted and was not rehearsed; plan it with the maintainer.

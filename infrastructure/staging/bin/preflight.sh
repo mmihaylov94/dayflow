@@ -22,6 +22,11 @@ minor="${minor%%.*}"
 mountpoint -q "$DAYFLOW_DATA_DIR" || die "$DAYFLOW_DATA_DIR is not a mounted file system"
 used="$(df -P "$DAYFLOW_DATA_DIR" | awk 'NR == 2 { sub("%", "", $5); print $5 }')"
 ((used < 85)) || die "$DAYFLOW_DATA_DIR is $used% full"
+# Images are on Docker's disk, which the other applications use too. Starting value: 3 GiB free for
+# the next image. Old images go by hand (README.md, releases).
+images="$(bounded 30 docker info --format '{{.DockerRootDir}}' < /dev/null)" || die 'the Docker daemon does not answer'
+free="$(df -Pk "$images" | awk 'NR == 2 { print $4 }')"
+((free >= 3145728)) || die "the disk of Docker's images has less than 3 GiB free; remove old Dayflow images (README.md, releases)"
 if [[ "$first" == false ]]; then
   [[ -n "$DAYFLOW_PG_DIR" ]] || die 'no database is recorded on this host (use --first-install)'
   # Without this check PostgreSQL would start with a new, empty database.

@@ -4,12 +4,13 @@
 # copy the live database.
 #
 # Usage: restore.sh <label> --time '<YYYY-MM-DD HH:MM:SS+00>' [--timeline <number>|current]
-#        restore.sh <label> --name <restore point> [--timeline <number>|current]
 #        restore.sh <label> --latest
 #        restore.sh --stop      Stops the copy. Its directory stays.
-# --timeline is for a target on a branch that an earlier promotion left (RECOVERY.md).
+# --timeline is for a target on a branch that an earlier promotion left (RECOVERY.md). A named
+# restore point is not a target here: pgBackRest would start from the newest backup, also when that
+# one is younger than the point. For a time it picks the backup itself.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-usage="usage: restore.sh <label> --time '<YYYY-MM-DD HH:MM:SS+00>' | --name <restore point> | --latest [--timeline <n>|current]"
+usage="usage: restore.sh <label> --time '<YYYY-MM-DD HH:MM:SS+00>' | --latest [--timeline <n>|current]"
 load_settings
 [[ -n "$DAYFLOW_BACKEND_IMAGE" && -n "$DAYFLOW_PG_DIR" ]] || die 'no release is recorded'
 take_lock
@@ -27,10 +28,6 @@ while (($# > 0)); do
     --time)
       [[ "${2:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?\+00$ ]] || die "$usage"
       target+=(--type=time "--target=$2" --target-action=promote)
-      shift 2 ;;
-    --name)
-      [[ "${2:-}" =~ ^[A-Za-z0-9._-]{1,63}$ ]] || die "$usage"
-      target+=(--type=name "--target=$2" --target-action=promote)
       shift 2 ;;
     --latest) target+=(--type=default); shift ;;
     --timeline)

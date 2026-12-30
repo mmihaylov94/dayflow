@@ -9,7 +9,8 @@
 #   base | T0 | early | T1 | late, early deleted, a deletion cancelled, a new database password | T2
 #   first restore to T1 and promotion: early is back, late is gone; then "after" is written
 #   second restore to T0, before the first one's point, and promotion: only base is left
-#   last, an isolated look at T2 on the abandoned first timeline
+#   an isolated look at T2 on the abandoned first timeline
+#   after an outage of S3, a third restore, of the newest state, and its promotion
 source "$(dirname "${BASH_SOURCE[0]}")/staging-lib.sh"
 
 # moment: a point in time with a quiet second on both sides, so whole seconds are exact.
@@ -76,6 +77,8 @@ client push "$work/phone" late
 client delete "$work/phone" early
 db "UPDATE accounts SET purge_at = NULL WHERE email = 'invitee2@example.invalid';"
 secret_parameter database-password "$(openssl rand -hex 32)"
+host_fails 'database password is not applied' deploy.sh "$image" "$(revision 1)"
+client_ready
 host_ok stack.sh apply-config
 client_ready
 ok 'the new database password works'
@@ -116,12 +119,23 @@ grep -q 'set dayflow.reopen_restore' "$work/reopen" || fail 'the reopening scrip
 host_ok promote-restore.sh first --devices-exported
 [[ "$(recorded PG_DIR)" == /srv/dayflow/pg-first ]] || fail 'the promoted directory is not recorded'
 sudo test -s /srv/dayflow/pg-initial/18/docker/PG_VERSION || fail 'the replaced directory is gone'
-[[ -z "$(live ps -q --status running backend)" ]] || fail 'the backend runs before the operator opened the stack'
+expect_no_backend 'promoted, not opened'
 host_fails 'closed after a restore' deploy.sh "$image" "$(revision 1)"
 [[ "$(tasks)" == base,early ]] || fail "the promoted database holds: $(tasks)"
 [[ "$(timeline)" == 2 ]] || fail "the promoted database is on timeline $(timeline), expected 2"
 [[ "$(db 'SELECT left(last_archived_wal, 8) FROM pg_stat_archiver;')" == 00000002 ]] || fail 'the promoted database does not archive its own timeline'
 ok 'the promoted database archives on timeline 2'
+
+step 'Closed: a restart of Docker starts no backend, and no scheduled backup runs (B20)'
+enable_unit
+expect_no_backend 'after the unit started'
+restart_docker
+expect_no_backend 'after a restart of Docker'
+checks() { sudo grep -c '^metric ArchiveCheckSuccess ' "$calls" || true; }
+before="$(checks)"
+sudo systemctl start dayflow-backup@check.service || fail 'a skipped backup must end without an error'
+[[ "$(systemctl show --property=ConditionResult --value dayflow-backup@check.service)" == no && "$(checks)" == "$before" ]] || fail 'the scheduled backup ran'
+ok 'the scheduled backup was skipped'
 
 step 'The purge waits for the operator (B20)'
 host_ok stack.sh open
@@ -200,5 +214,20 @@ expect_metric ArchiveHealthy 1
 expect_metric BackupAgeHours 0
 expect_metric ArchiveCheckSuccess 1
 expect_metric BackupSuccess 1
+
+# ------------------------------------------------------------------------------------------------
+step 'The newest state, restored and promoted as in step D4 of the runbook (B7, B17)'
+host_ok backup.sh check
+host_ok restore.sh newest --latest
+[[ "$(copied_tasks newest)" == again,base,stored ]] || fail "the copy holds: $(copied_tasks newest)"
+host_ok promote-restore.sh newest --devices-exported
+[[ "$(timeline)" == 4 ]] || fail "the third promotion is on timeline $(timeline), expected 4"
+host_ok stack.sh open
+client_ready
+host_fails 'the stack is not closed' stack.sh open
+host_ok purge.sh --confirm-pending 0
+client signed-out "$work/phone"
+client sign-in "$work/phone"
+client synced "$work/phone" again,base,stored
 
 check_redaction

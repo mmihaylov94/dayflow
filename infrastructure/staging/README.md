@@ -29,8 +29,13 @@ command in order, are in the [staging runbook](../../docs/STAGING_RUNBOOK.md).
   the proxy runs on the host, or `DAYFLOW_PROXY_ADDRESS` when it is a container.
 - Remaining risk: with a host proxy, every process on the host can reach `127.0.0.1` and the
   gateway, so it can call the backend directly and choose the address that the rate limits count.
-  It still needs a valid session. Root on the host, and anybody in the `docker` group, can read
-  every secret; the other applications on the host must not have either.
+  It still needs a valid session.
+- **Who can read every secret:** root on the host, and anybody in the `docker` group. Without more
+  protection also **every other process on the host**, and every container with `network_mode: host`:
+  the metadata service gives them the credentials of the instance role, and hop limit 1 does not stop
+  them. That role reads all parameters, so also the backup key and `backup-cipher-pass`, and with them
+  the whole history of the database. One attacked application on the host is enough. Decide this
+  before the role gets its policy (adaptation point 4).
 
 ## Adaptation points
 
@@ -45,6 +50,7 @@ Decide these from the audit of the existing host, before anything is changed the
    another proxy stands in front, stop: the client address then needs a new decision.
 2. **Networks.** Three unused private `/28` networks (`DAYFLOW_*_PREFIX`).
 3. **Storage.** A separate file system for `DAYFLOW_DATA_DIR`. `preflight.sh` refuses the root disk.
+   Images stay on Docker's disk, which the other applications share: `preflight.sh` wants 3 GiB free there.
 4. **Instance role.** Attach the managed policy `<prefix>-instance` to the role that the instance
    already has; never replace that role. **Stop condition:** containers must not reach the instance
    metadata service, because the role can read Dayflow's secrets. Require IMDSv2 with hop limit 1.
@@ -52,8 +58,15 @@ Decide these from the audit of the existing host, before anything is changed the
    One remedy to decide on is a firewall rule for all containers, which also cuts off every other
    application's containers: `iptables -I DOCKER-USER -d 169.254.169.254 -p tcp -j REJECT
    --reject-with tcp-reset`. It is lost at a reboot, so it needs a unit that sets it before Docker
-   starts containers. `preflight.sh` tests every network from a container. It stops when the service
-   is reachable, and also when the answer is unclear; the message then names the two results.
+   starts containers. `preflight.sh` tests this from a container on `bridge`, `dayflow-egress` and
+   `dayflow-edge`. It stops when the service is reachable, and also when the answer is unclear; the
+   message then names the two results.
+   **It does not test the host itself.** A program that does not run as root, and a container with
+   `network_mode: host`, still reach the service. Either trust each of them with everything that Dayflow
+   stores, or let only root through ([rule by AWS](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-limiting-access.html)):
+   `iptables --append OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root
+   --jump REJECT`. It cuts off every other program that uses the role without being root, does not stop
+   a host-network container that runs as root, and is lost at a reboot like the rule above.
 5. **Memory.** The containers may use up to 768 MB each. Check that the host has it to spare.
 
 ## First installation
@@ -83,11 +96,14 @@ Every step needs the owner's approval at the time. Nothing below has been run. T
 
 - `deploy.sh <image@digest> <revision>` checks the image, the configuration, the host, the backups
   and the migrations while the old version keeps serving. If the new version does not become ready,
-  the old one returns. It never reverses a migration.
+  the old one returns. It never reverses a migration. It prints a restore point with the time for
+  `restore.sh`.
 - `rollback.sh` returns to the previous release if that version can work with the schema.
+- Both refuse while a stored database password is not applied: it would lock out every version.
 - **From GitHub:** start the workflow *Deploy staging* on `main` with a merged revision, then approve
   it. It builds the image, or uses the one that exists, and runs `deploy.sh` on the host. To roll back,
-  start it with an earlier revision or run `rollback.sh` on the host. `--first-install` and
+  start it with an earlier revision or run `rollback.sh` on the host. What `deploy.sh` printed is in the
+  journal of the host: `journalctl -t dayflow-deploy`. `--first-install` and
   `--maintenance` work only on the host. The workflow stops unless both required checks succeeded on
   the revision, the environment `staging` has a required reviewer and allows only `main`, and these
   repository secrets exist: `STAGING_REGION`, `STAGING_DEPLOY_ROLE_ARN`, `STAGING_BACKEND_REPOSITORY`,
@@ -96,8 +112,20 @@ Every step needs the owner's approval at the time. Nothing below has been run. T
 - **Classify every new migration** in `schema-compat.txt`, honestly: `compatible` means that the
   previous backend version keeps working on the new schema.
 - **Maintenance procedure** for a `breaking` migration: announce a short interruption, take
-  `backup.sh diff`, then run `deploy.sh … --maintenance` on the host. The backend stops before the
-  migration, and the old version does not return after a failure: fix forward or restore.
+  `backup.sh diff`, then run `deploy.sh … --maintenance` on the host. The backend goes before the
+  migration, and the old version does not return after a failure. `release.env` records the open
+  maintenance first, so also a reboot, `stack.sh` and a failed later release start only PostgreSQL, the
+  purge waits and `rollback.sh` refuses. To end it, deploy a corrected version, also from GitHub. If
+  the migration itself was never applied, the old version is accepted again: deploy its image and
+  revision from `release.env`. Otherwise restore ([RECOVERY.md](RECOVERY.md)).
+- **Old images** stay on the disk. Look at them now and then, and remove all but the two of `release.env`
+  one by one. Never use `docker system prune` here, because it also takes from the other applications:
+
+```
+grep IMAGE= /var/lib/dayflow/release.env
+docker image ls --digests <BackendRepositoryUri>
+docker image rm <BackendRepositoryUri>@sha256:<digest>
+```
 
 **PostgreSQL image.** Built and installed by hand, because it restarts the database. Build
 `postgres.Dockerfile`, push it, set `DAYFLOW_POSTGRES_IMAGE` to the new digest, run `backup.sh full`,
@@ -105,7 +133,7 @@ then `stack.sh apply-config`. Only within PostgreSQL 18; another major version n
 
 ## Secrets
 
-Store the new value, then run `bin/stack.sh apply-config`. Each row of `parameters.tsv` names its
+Store the new value, then run `bin/stack.sh apply-config` at once. Each row of `parameters.tsv` names its
 rotation. A wrong value stops the script before anything restarts, and the message names only the
 parameter. The rendered files are in memory (`/run/dayflow`), readable by root or by the one container
 that needs them. `docker inspect` shows root the backend's environment.
@@ -123,7 +151,7 @@ Route 53 check does not validate the certificate, so monitor its renewal where i
 | Structure, inventory, classification, exact log filters, no live value in the files | `infra:staging:validate` |
 | Order and failure paths of the scripts | The same command, with fake Docker and AWS commands |
 | Reopening after a restore | Backend integration tests on PostgreSQL |
-| Images, networks, both proxies, mail over STARTTLS, releases, purge, restart | CI job *Staging stack rehearsal*, on a simulated host |
-| Backups, point-in-time restore, promotion, backup failure | CI job *Staging recovery rehearsal*, against a local S3 service |
+| Images, networks, both proxies, mail over STARTTLS, releases, a failed maintenance and its repair, purge, restart | CI job *Staging stack rehearsal*, on a simulated host |
+| Backups, restore to a moment and to the newest state, promotion, a restart while closed, backup failure | CI job *Staging recovery rehearsal*, against a local S3 service |
 | The deployment workflow stops without its protections | `ci-lint`, with fake commands. It never ran against AWS |
 | Real mail, AWS permissions, certificate, phone, alerts | Not yet: only the live system can show them |

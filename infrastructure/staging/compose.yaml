@@ -31,8 +31,9 @@ services:
     <<: *service
     image: ${DAYFLOW_POSTGRES_IMAGE:?set in host.env}
     user: "999:999"
-    # The Docker daemon does not restart these containers after its own restart: the systemd unit
-    # renders the secrets first, then starts them.
+    # After a restart of the Docker daemon the systemd unit renders the secrets, then starts these
+    # containers. The daemon may start one before that if it ended with an error code; so where no
+    # backend may run, the scripts remove its container.
     restart: on-failure
     mem_limit: 768m
     shm_size: 256m
@@ -44,14 +45,27 @@ services:
       POSTGRES_PASSWORD_FILE: /etc/dayflow/database-password
     volumes:
       # The PostgreSQL 18 image keeps its data in /var/lib/postgresql/18/docker. A directory of the
-      # dedicated file system, never created here: a missing mount stops the start.
+      # dedicated file system, never created here: a missing mount stops the start. The same holds for
+      # the rendered files, or Docker would create a directory in the place of a missing one.
       - type: bind
         source: ${DAYFLOW_PG_DIR:?}
         target: /var/lib/postgresql
         bind: { create_host_path: false }
-      - ${DAYFLOW_RUNTIME_DIR:?}/pg_hba.conf:/etc/dayflow/pg_hba.conf:ro
-      - ${DAYFLOW_RUNTIME_DIR:?}/database-password:/etc/dayflow/database-password:ro
-      - ${DAYFLOW_RUNTIME_DIR:?}/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+      - type: bind
+        source: ${DAYFLOW_RUNTIME_DIR:?}/pg_hba.conf
+        target: /etc/dayflow/pg_hba.conf
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${DAYFLOW_RUNTIME_DIR:?}/database-password
+        target: /etc/dayflow/database-password
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${DAYFLOW_RUNTIME_DIR:?}/pgbackrest.conf
+        target: /etc/pgbackrest/pgbackrest.conf
+        read_only: true
+        bind: { create_host_path: false }
     networks:
       private: { ipv4_address: "${DAYFLOW_PRIVATE_PREFIX:?}.2" }
       # Only for S3: the private network is internal and nothing else joins this one.

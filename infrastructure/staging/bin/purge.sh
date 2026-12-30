@@ -18,6 +18,7 @@ case "${1:-}" in
   '')
     # No success metric, so the alarm for a missing purge reminds the operator.
     if [[ -e "$hold" ]]; then note 'held after a restore; nothing was purged (purge.sh --list-pending)'; exit 0; fi
+    if [[ -n "$DAYFLOW_MAINTENANCE" ]]; then note 'a maintenance did not finish; nothing was purged'; exit 0; fi
     compose run --rm -T purge < /dev/null || die 'the account purge failed'
     metric PurgeSuccess 1 Count
     ;;

@@ -130,8 +130,13 @@ Email and password still work.
 | `apps/mobile/AGENTS.md`, `README.md` (build channels), `docs/CI.md` | The rules for everyday |
 | `V3_SPEC.md` section 8, AC-DS1, AC-DS5; `AUTHENTICATION.md` section 8; `ARCHITECTURE.md` | "Until V3-19" ends |
 | `STAGING_RUNBOOK.md` | E5: add the property with the client ID to the build command. G3: the version code is no longer the same |
+| `V3_ACCEPTANCE.md` | Rows AC-AU2, AC-SY6, AC-DS1, AC-DS2, AC-DS4 and AC-DS5 name files or tests that move, change or go. Name the new ones |
 
 Search for `everyday` and `D-166` once more, so that no comment promises an offline app.
+
+**Before merging run `pnpm run infra:staging:validate`.** It checks every file and test that `V3_ACCEPTANCE.md` names. A pull
+request that changes only `apps/mobile` and `docs` does not start that check on GitHub: it would fail on `main` after the merge, and
+*Deploy staging* would then refuse the revision.
 
 ## The guard after activation
 
@@ -268,7 +273,7 @@ phone:
 | Run | New APK | When | Steps |
 | --- | --- | --- | --- |
 | 1 | Today's offline everyday app, built from `main` | Before your go-ahead: it is part of the evidence of [step E1](STAGING_RUNBOOK.md#e1-review-the-evidence) | 1 to 4, 7 and 8 |
-| 2 | The activated everyday app | After [step E5](STAGING_RUNBOOK.md#e5-build-and-check-the-apk), before the phone | All |
+| 2 | The activated everyday app | [Step E6](STAGING_RUNBOOK.md#e6-the-new-apk-on-an-emulator), after the build and before the phone | All |
 
 Run 1 proves the key, the update and the database upgrade without connecting anything. Set `BUILD_TOOLS` and
 `NEW_APK` as in step E5, and copy the installed APK from the phone as in step F1.
@@ -281,6 +286,9 @@ adb -s <emulator-serial> install "<backup-folder>\dayflow-installed.apk"
 adb -s <emulator-serial> shell dumpsys package app.dayflow | findstr "versionCode firstInstallTime"
 ```
 
+   If the installation fails with `INSTALL_FAILED_TEST_ONLY`, *Run* in Android Studio made the installed app, as a
+   [test APK](https://developer.android.com/tools/adb). Then use `install -t`, here and in steps 5 and 7: only in the emulator,
+   and only for this old file. In step 5 this message is not yet the expected refusal: repeat with `-t`.
 2. In the old app create invented data: tasks in two weeks, one in the Backlog, one with subtasks, a repeating
    task, a list, a goal, a category of your own and a reminder in about 20 minutes. Collapse one category. Then
    export a backup and write down what you see.

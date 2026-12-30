@@ -17,12 +17,13 @@ closed="$DAYFLOW_STATE_DIR/closed" restored="$DAYFLOW_DATA_DIR/pg-$label"
 [[ ! -e "$restored/18/docker/recovery.signal" ]] || die 'the copy has not finished its recovery'
 if [[ "$DAYFLOW_PG_DIR" == "$restored" && ! -e "$closed" ]]; then die 'this copy is already the live database'; fi
 
-# 1. Nothing writes, purges or backs up from here on, also after a reboot.
-printf '%s\n' "$label" > "$closed"
-printf '%s\n' "$label" > "$DAYFLOW_STATE_DIR/purge-hold"
+# 1. No device can write, and neither the purge nor a scheduled backup runs from here on, also after
+# a reboot: stack.sh, purge.sh and dayflow-backup@.service look at these files.
+persist purge-hold <<< "$label"
+persist closed <<< "$label"
 bounded 60 systemctl stop dayflow-purge.timer "${BACKUP_TIMERS[@]}"
 bash "$BUNDLE_DIR/bin/render-config.sh"
-compose stop backend < /dev/null
+remove_backend
 DAYFLOW_RESTORE_DIR="$restored" restore_compose --profile verify down < /dev/null
 
 # 2. The restored directory takes the place of the damaged one, which is kept.
@@ -48,9 +49,21 @@ archive_now
 compose exec -T postgres bash -c '! compgen -G "$PGDATA/pg_wal/archive_status/*.history.ready" > /dev/null' < /dev/null \
   || die 'the timeline history was not archived'
 
+# The restored database may be older than a maintenance that did not finish. The recorded version
+# then fits again; otherwise stack.sh open leaves the backend off until a newer one is deployed.
+if [[ -n "$DAYFLOW_MAINTENANCE" ]]; then
+  compare_schema "$DAYFLOW_BACKEND_IMAGE"
+  if [[ "$breaking_unknown" == false ]]; then
+    DAYFLOW_MAINTENANCE=''
+    write_release
+  fi
+fi
+
 # 3. The restore point may lie before a password rotation and before a migration.
 compose exec -T postgres dayflow-app-role < /dev/null
-COMPOSE_LIMIT=900 compose run --rm -T migrate < /dev/null || die 'the migration of the restored database failed'
+if [[ -z "$DAYFLOW_MAINTENANCE" ]]; then
+  COMPOSE_LIMIT=900 compose run --rm -T migrate < /dev/null || die 'the migration of the restored database failed'
+fi
 
 # 4. New generation and revisions for every account, and no sessions.
 compose exec -T -e PGOPTIONS="-c dayflow.reopen_restore=$label" postgres \
@@ -61,6 +74,7 @@ compose exec -T -e PGOPTIONS="-c dayflow.reopen_restore=$label" postgres \
 bash "$BUNDLE_DIR/bin/backup.sh" full
 bash "$BUNDLE_DIR/bin/backup.sh" check
 
-printf 'ready\n' > "$closed"
+persist closed <<< ready
 note "accounts: $(sql <<< 'SELECT count(*) FROM accounts;'); pending deletions: $(sql <<< 'SELECT count(*) FROM accounts WHERE purge_at IS NOT NULL;')"
 note 'promoted and still closed. Next: stack.sh open, then purge.sh --list-pending and --confirm-pending'
+if [[ -n "$DAYFLOW_MAINTENANCE" ]]; then note 'the recorded version is too old for this copy: after stack.sh open deploy a newer one'; fi

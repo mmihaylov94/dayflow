@@ -179,7 +179,8 @@ Resources:
       ClientIdList: [sts.amazonaws.com]
 
   # The only command the deployment role can run on the instance: bin/deploy.sh with two checked
-  # arguments. The general shell document would give it root on the shared host.
+  # arguments. The general shell document would give it root on the shared host. The output goes to
+  # the journal of the host: journalctl -t dayflow-deploy.
   DeployDocument:
     Type: AWS::SSM::Document
     Properties:
@@ -204,7 +205,7 @@ Resources:
             inputs:
               timeoutSeconds: "2700"
               runCommand:
-                - !Sub "bash /opt/dayflow/staging/bin/deploy.sh '${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/${BackendRepository}@{{ digest }}' '{{ revision }}'"
+                - !Sub "systemd-cat --identifier=dayflow-deploy bash /opt/dayflow/staging/bin/deploy.sh '${AWS::AccountId}.dkr.ecr.${AWS::Region}.${AWS::URLSuffix}/${BackendRepository}@{{ digest }}' '{{ revision }}'"
 
   DeployRole:
     Type: AWS::IAM::Role

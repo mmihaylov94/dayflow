@@ -6,6 +6,8 @@ Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target
 PartOf=docker.service
+# fstab mounts the data disk with nofail, so a start does not wait for it otherwise.
+RequiresMountsFor=/srv/dayflow
 OnFailure=dayflow-failure@%n.service
 
 [Service]

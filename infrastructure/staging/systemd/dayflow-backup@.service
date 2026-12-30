@@ -3,6 +3,8 @@
 Description=Dayflow backup (%i)
 Requires=docker.service
 After=docker.service dayflow-staging.service
+# Skipped without an alert while the stack is closed after a restore: a reboot starts the timers again.
+ConditionPathExists=!/var/lib/dayflow/closed
 OnFailure=dayflow-failure@%n.service
 
 [Service]

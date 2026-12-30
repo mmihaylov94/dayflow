@@ -76,6 +76,7 @@ render postgres/pg_hba.conf.template pg_hba.conf "$PG_UID:$PG_UID"
 fill[PREFIX]="$DAYFLOW_RESTORE_PREFIX"
 render postgres/pg_hba.conf.template pg_hba.restore.conf "$PG_UID:$PG_UID"
 for name in backend.env migrate.env pgbackrest.conf database-password pg_hba.conf pg_hba.restore.conf; do
-  mv -f "$DAYFLOW_RUNTIME_DIR/$name.new" "$DAYFLOW_RUNTIME_DIR/$name"
+  # -T: never into a directory of that name.
+  mv -fT "$DAYFLOW_RUNTIME_DIR/$name.new" "$DAYFLOW_RUNTIME_DIR/$name"
 done
 note 'the configuration was read, checked and written'

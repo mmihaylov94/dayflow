@@ -5,8 +5,9 @@
 #
 # It builds both images, installs a first release with the real scripts, and checks the network
 # boundary, the proxy in both variants, mail over STARTTLS with its failure cases, the purge,
-# releases that fail, breaking migrations, a restart of the Docker daemon and the shutdown. Last,
-# no log may hold a secret. staging-recovery.sh does the same for backups and restores.
+# releases that fail, breaking migrations with a maintenance that fails and is repaired, restarts of
+# the Docker daemon and the shutdown. Last, no log may hold a secret. staging-recovery.sh does the
+# same for backups and restores.
 source "$(dirname "${BASH_SOURCE[0]}")/staging-lib.sh"
 
 in_postgres_image() { docker run --rm --read-only --cap-drop ALL "$@"; }
@@ -16,7 +17,8 @@ ready() { client expect GET /health/ready 200; }
 # ------------------------------------------------------------------------------------------------
 step 'Images: build'
 build_images
-# Release 2 is the same code; 3 never starts; 4 brings a migration.
+# Release 2 is the same code; 3 never starts; 4 brings a migration; 5 brings another one and never
+# starts; 6 is 5 repaired.
 derive() { docker build --quiet --tag "dayflow-ci-backend:$1" - > /dev/null; }
 derive 2 << EOF
 FROM dayflow-ci-backend:1
@@ -33,6 +35,19 @@ LABEL org.opencontainers.image.revision=$(revision 4)
 USER root
 RUN mkdir prisma/migrations/20990101000000_ci_breaking && echo 'CREATE TABLE ci_breaking (id integer);' > prisma/migrations/20990101000000_ci_breaking/migration.sql
 USER node
+EOF
+derive 5 << EOF
+FROM dayflow-ci-backend:4
+LABEL org.opencontainers.image.revision=$(revision 5)
+USER root
+RUN mkdir prisma/migrations/20990102000000_ci_second && echo 'CREATE TABLE ci_second (id integer);' > prisma/migrations/20990102000000_ci_second/migration.sql
+USER node
+CMD ["node", "-e", "process.exit(1)"]
+EOF
+derive 6 << EOF
+FROM dayflow-ci-backend:5
+LABEL org.opencontainers.image.revision=$(revision 6)
+CMD ["node", "dist/main.js"]
 EOF
 
 step 'Images: one backend image, unprivileged, without test tools or secrets (B2)'
@@ -65,6 +80,17 @@ host_ok preflight.sh --first-install
 metadata_rule -D
 host_fails 'on the network bridge can reach the instance metadata service' preflight.sh --first-install
 
+step 'Programs on the host: the rule by user of README.md lets only root through'
+sudo ip rule add to 169.254.169.254/32 iif lo lookup 4200 priority 100
+reaches() { sudo -u "$1" curl -s -o /dev/null --max-time 5 http://169.254.169.254/latest/meta-data/; }
+reaches nobody || fail 'an ordinary user does not reach the simulated service, so this step would prove nothing'
+sudo iptables --wait 10 --append OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root --jump REJECT
+if reaches nobody; then fail 'an ordinary user still reaches the service'; fi
+reaches root || fail 'root no longer reaches the service'
+sudo iptables --wait 10 --delete OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root --jump REJECT
+sudo ip rule del to 169.254.169.254/32 iif lo lookup 4200 priority 100
+ok 'only root reaches the service'
+
 step 'Preflight: hop limit 1 passes too, an unclear answer does not'
 echo hop-limit > "$work/metadata/mode"
 host_ok preflight.sh --first-install
@@ -78,11 +104,11 @@ host_ok preflight.sh --first-install
 
 step 'Images: only by digest from the registry'
 declare -A IMAGES=()
-for number in 1 2 3 4; do IMAGES[$number]="$(publish "dayflow-ci-backend:$number" "$BACKEND_REPOSITORY" "$number")"; done
+for number in {1..6}; do IMAGES[$number]="$(publish "dayflow-ci-backend:$number" "$BACKEND_REPOSITORY" "$number")"; done
 # The proxy test needs one local copy; the releases must come from the registry.
 docker tag dayflow-ci-backend:1 dayflow-ci-client:1
-docker image rm --force dayflow-ci-backend:{1,2,3,4} > /dev/null
-for number in 1 2 3 4; do
+docker image rm --force dayflow-ci-backend:{1..6} > /dev/null
+for number in {1..6}; do
   if docker image inspect "${IMAGES[$number]}" > /dev/null 2>&1; then fail "release $number is still on the host, so nothing would be pulled"; fi
 done
 host_fails 'the image must be' deploy.sh "$BACKEND_REPOSITORY:1" "$(revision 1)" --first-install
@@ -227,7 +253,14 @@ host_ok deploy.sh "${IMAGES[2]}" "$(revision 2)"
 client synced "$work/two" kept
 
 step 'Release 3 does not start: release 2 returns with its data (B9)'
-host_fails 'the old version is serving again' deploy.sh "${IMAGES[3]}" "$(revision 3)"
+# As the deployment document runs it: the output goes to the journal, and the exit code comes back.
+if "${as_root[@]}" systemd-cat --identifier=dayflow-deploy bash "$bundle/bin/deploy.sh" "${IMAGES[3]}" "$(revision 3)"; then
+  fail 'release 3 should have failed'
+fi
+journal --identifier=dayflow-deploy > "$work/deploy.log"
+cat "$work/deploy.log" >> "$work/scripts.log"
+sanitize < "$work/deploy.log" | sed 's/^/  | /'
+grep -Fq 'the old version is serving again' "$work/deploy.log" || fail 'the journal does not say how the release ended'
 [[ "$(recorded BACKEND_IMAGE)" == "${IMAGES[2]}" ]] || fail 'the failed release is recorded'
 alerted "deploy $(revision 3 | cut -c1-12)" || fail 'the failed release raised no alert'
 client synced "$work/two" kept
@@ -247,16 +280,36 @@ host_ok deploy.sh "${IMAGES[4]}" "$(revision 4)" --maintenance
 host_fails 'cannot work with the current schema' rollback.sh
 client synced "$work/two" kept
 
+step 'Release 5 fails in its maintenance: nothing starts release 4 on the new schema (B19)'
+echo 'breaking 20990102000000_ci_second' | sudo tee -a "$bundle/schema-compat.txt" > /dev/null
+host_fails 'the backend is stopped' deploy.sh "${IMAGES[5]}" "$(revision 5)" --maintenance
+[[ "$(db "SELECT to_regclass('public.ci_second');")" == ci_second ]] || fail 'the migration was not applied, so this step would prove nothing'
+[[ "$(recorded BACKEND_IMAGE)" == "${IMAGES[4]}" && "$(recorded MAINTENANCE)" == "$(revision 5)" ]] || fail 'the unfinished maintenance is not recorded'
+alerted "deploy $(revision 5 | cut -c1-12)" || fail 'the failed maintenance raised no alert'
+expect_no_backend 'after the failure'
+host_ok stack.sh apply-config
+expect_no_backend 'after apply-config'
+host_fails 'a maintenance did not finish' rollback.sh
+enable_unit
+restart_docker
+expect_no_backend 'after a restart of Docker'
+# The archiver may have met the S3 test service before that one was up again.
+until_true 180 'the archive is in order again' "${as_root[@]}" bash "$bundle/bin/check.sh" --gate
+host_fails 'the backend is stopped' deploy.sh "${IMAGES[5]}" "$(revision 5)"
+expect_no_backend 'after a normal release that does not start either'
+
+step 'Release 6 repairs it with a normal deployment (B19)'
+host_ok deploy.sh "${IMAGES[6]}" "$(revision 6)"
+[[ "$(recorded BACKEND_IMAGE)" == "${IMAGES[6]}" && -z "$(recorded MAINTENANCE)" ]] || fail 'the repair is not recorded'
+client synced "$work/two" kept
+host_fails 'cannot work with the current schema' deploy.sh "${IMAGES[1]}" "$(revision 1)" --maintenance
+client synced "$work/two" kept
+
 # ------------------------------------------------------------------------------------------------
 step 'A restart of the Docker daemon with empty /run, as after a reboot'
-sudo systemctl enable dayflow-staging.service > /dev/null 2>&1
-sudo systemctl start dayflow-staging.service || fail 'the unit did not start'
+enable_unit
 started="$(docker inspect --format '{{.State.StartedAt}}' dayflow-staging-postgres-1)"
-sudo systemctl stop docker.service docker.socket
-if sudo systemctl is-active --quiet dayflow-staging.service; then fail 'the unit did not stop with Docker'; fi
-sudo find /run/dayflow -type f -delete
-sudo systemctl start docker.service
-until_true 240 'the unit started the stack again' sudo systemctl is-active --quiet dayflow-staging.service
+restart_docker
 [[ "$(docker inspect --format '{{.State.StartedAt}}' dayflow-staging-postgres-1)" != "$started" ]] || fail 'PostgreSQL was not restarted'
 sudo test -s /run/dayflow/backend.env || fail 'the configuration was not rendered again'
 ready
@@ -295,13 +348,19 @@ contained 172.30.244.10 expect GET /health/ready 200
 contained 172.30.244.10 forged
 contained 172.30.244.11 expect GET /v1/auth/account 401
 ok 'another client keeps its own budget'
+
+step 'Proxy in a container: a backend with another address is found after a reload of nginx'
 backend_address() { docker inspect --format '{{(index .NetworkSettings.Networks "dayflow-proxy").IPAddress}}' dayflow-staging-backend-1; }
 before="$(backend_address)"
+# A stranger takes the address while the backend is away, so the new container needs another one.
+live rm --stop --force backend > /dev/null 2>&1
+docker run --detach --name dayflow-ci-stranger --network dayflow-proxy --ip "$before" dayflow-ci-client:1 node -e 'setTimeout(() => {}, 600000)' > /dev/null
 host_ok stack.sh apply-config
-echo "address of the backend for the proxy: before $before, now $(backend_address)"
+[[ "$(backend_address)" != "$before" ]] || fail 'the backend kept its address, so this step would prove nothing'
+contained 172.30.244.11 expect GET /health/ready 502
+docker exec dayflow-ci-proxy nginx -s reload > /dev/null 2>&1 || fail 'nginx could not reload'
 contained 172.30.244.11 expect GET /health/ready 200
-ok 'the proxy finds a replaced backend container'
-docker run --detach --name dayflow-ci-stranger --network dayflow-proxy dayflow-ci-client:1 node -e 'setTimeout(() => {}, 600000)' > /dev/null
+ok 'nginx answers 502 for the old address and finds the new one after a reload'
 host_fails 'dayflow-ci-stranger must not join dayflow-proxy' preflight.sh
 docker rm --force dayflow-ci-stranger > /dev/null
 

@@ -28,9 +28,21 @@ x-postgres: &postgres
       source: ${DAYFLOW_RESTORE_DIR:?}
       target: /var/lib/postgresql
       bind: { create_host_path: false }
-    - ${DAYFLOW_RUNTIME_DIR:?}/pg_hba.restore.conf:/etc/dayflow/pg_hba.conf:ro
-    - ${DAYFLOW_RUNTIME_DIR:?}/database-password:/etc/dayflow/database-password:ro
-    - ${DAYFLOW_RUNTIME_DIR:?}/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
+    - type: bind
+      source: ${DAYFLOW_RUNTIME_DIR:?}/pg_hba.restore.conf
+      target: /etc/dayflow/pg_hba.conf
+      read_only: true
+      bind: { create_host_path: false }
+    - type: bind
+      source: ${DAYFLOW_RUNTIME_DIR:?}/database-password
+      target: /etc/dayflow/database-password
+      read_only: true
+      bind: { create_host_path: false }
+    - type: bind
+      source: ${DAYFLOW_RUNTIME_DIR:?}/pgbackrest.conf
+      target: /etc/pgbackrest/pgbackrest.conf
+      read_only: true
+      bind: { create_host_path: false }
 
 services:
   # One shot: copies the backup into the empty directory.

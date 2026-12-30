@@ -41,7 +41,7 @@ node tools/infra/check-acceptance.ts --final
 
 | Run | Test or other evidence | Verification status | Outstanding release-stage requirement |
 | --- | --- | --- | --- |
-| The complete live suite: two simulated devices against the real backend | `LiveScene.kt › The base of the tests that need the live backend`, [record 3](#records-of-this-task): 87 tests passed | Verified with a real isolated backend | None |
+| The complete live suite: two simulated devices against the real backend | `LiveScene.kt › The base of the tests that need the live backend`, [record 3](#records-of-this-task): 87 tests passed at an earlier commit, not yet repeated on the final code | PENDING: live | None |
 | The device tests on Android 16 (API 36) | `HarnessSmokeTest.showsSeededTaskFromFake` | PENDING: emulator | None |
 | The device tests on Android 8 (API 26) | `EditorFocusAcceptanceTest.titleIsFocusedWithTheKeyboardAfterTheAddButtonAndACategory` | PENDING: emulator | None |
 | The new screens of this task: *Set up sync*, *Restore for your whole account?*, logout during a restore | `SetupScreensTest.anEmptyAccountAsksWhoseDataItIsThenForABackup`, `RestoreScreensTest.aFileIsPreparedShownConfirmedAndStarted`, [record 4](#records-of-this-task) | Verified automatically; Verified on disposable emulators | None |
@@ -100,7 +100,7 @@ node tools/infra/check-acceptance.ts --final
 | AC-AU14 | Deletion: proof, all sessions end, purge after 30 days, export first | `auth/purge.ts`, `account/ui/AccountPages.kt` | `AccountPagesTest.nothingIsRequestedBeforeWhatWaitsWasShown`, `AccountPagesTest.aConfirmedDeletionRemovesTheData`, `google-scenarios.ts › at 30 days purge wins`, `SessionLiveTest.aDeletionIsRequestedHereAndTakenBackThere`, `SessionLiveTest.aRevokedSessionADeletionAndAPurgeAreNotTheSame`, `V3_SPEC.md › Emulators with API 36 and API 26 against a disposable local backend` | Verified automatically; Verified with a real isolated backend; Verified through simulation; Verified on disposable emulators; Deferred to private staging | [D2](#d2-two-devices) |
 | AC-AU15 | Without an invitation nobody registers | `auth/registration-policy.ts` | `auth-scenarios.ts › invitation, normalization, password boundaries and verification before binding`, `google-scenarios.ts › verified Gmail and Workspace accounts register directly, third-party addresses must prove current ownership` | Verified with a real isolated backend; Deferred to private staging | [Runbook C5](STAGING_RUNBOOK.md#c5-accounts-mail-and-google) |
 | AC-AU16 | Limits for codes, attempts and addresses | `auth/challenges.ts`, `auth/rate.guard.ts` | `auth-scenarios.ts › concurrent registration and resend share rolling hourly and daily budgets`, `auth-scenarios.ts › five wrong attempts exhaust one code, fifteen lock the flow with one notice for a full day`, `auth-scenarios.ts › socket IP limits ignore forged forwarding headers and reset after one minute` | Verified with a real isolated backend; Verified through simulation | None |
-| AC-AU17 | Google sign-in works in `app.dayflow.dev`, later in `app.dayflow` | `devRelease/kotlin/app/dayflow/GoogleIdentity.kt` | none: the tests use a stand-in for Google | Deferred to private staging; Deferred to physical-device testing | [Runbook C5](STAGING_RUNBOOK.md#c5-accounts-mail-and-google) for the development app; [Runbook E3](STAGING_RUNBOOK.md#e3-the-change) and the smoke test for the everyday app |
+| AC-AU17 | Google sign-in works in `app.dayflow.dev`, later in `app.dayflow` | `devRelease/kotlin/app/dayflow/GoogleIdentity.kt` | none: the tests use a stand-in for Google | Deferred to private staging; Deferred to physical-device testing | [Runbook C5](STAGING_RUNBOOK.md#c5-accounts-mail-and-google) for the development app; [Runbook E6](STAGING_RUNBOOK.md#e6-the-new-apk-on-an-emulator) (run 2 of the emulator check) and [Smoke test](V3_SMOKE_TEST.md), check 23, for the everyday app |
 | AC-AU18 | The library spike has a result for each of six criteria | `auth/auth.module.ts` | `AUTHENTICATION.md › 1. Hash at rest`, `AUTHENTICATION.md › 6. Prisma ESM`, recorded once, on 2026-12-19; four criteria failed, so the exit path was taken | Verified with a real isolated backend | None |
 
 ### AC-SY Synchronization
@@ -160,12 +160,12 @@ What the specification left open was chosen as P-101 (moving existing data) and 
 | AC-MG9 | An export while signed in is unchanged and holds nothing of the account | `data/RoomBackupStore.kt` | `AccountRestoreGuardTest.exportWorksAndRestoreIsExplainedWhileCaptureIsOn`, `BackupInventoryTest.aBackupIgnoresTheSyncTablesAndARestoreClearsTheDraftBaseline`, `SyncRuntimeStoreTest.aBackupDoesNotHoldIt` | Verified automatically | None |
 | AC-MG10 | Schema 15 to 16 keeps rows and leaves capture off | `data/SyncSchema.kt` | `TaskMigrationV16Test.v15RowsKept`, `TaskMigrationV16Test.captureIsOff`, `TaskMigrationV16Test.sameTriggers`, `SyncCaptureDeviceTest.aVersion15FileUpgradesAndCaptures`, [record 1](#records-of-this-task): from 14 to 16 in one step | Verified automatically; Verified on disposable emulators | None |
 | AC-MG11 | A device without data of its own starts without questions | `sync/bootstrap/BindingCoordinator.kt` | `BindingCoordinatorTest.aSessionBindsAnInstallationWithoutData`, `BindingCoordinatorTest.anyRowOfTheUserAloneMakesAnInstallationNotFresh`, `FirstRunTest.anEmptyAccountGetsTheDefaults`, `BootstrapLiveTest.anEmptyAccountGetsTheDefaultCategoriesOnce` | Verified automatically; Verified with a real isolated backend | None |
-| AC-MG12 | The way back to v2 is documented and rehearsed once | `docs/STAGING_RUNBOOK.md`, `docs/V3_ACTIVATION.md` | `STAGING_RUNBOOK.md › ### G3. The app on the phone`, `V3_ACTIVATION.md › ## Rollback`, [record 1](#records-of-this-task): rehearsed with the offline build | Verified on disposable emulators; Deferred to private staging | [Runbook G3](STAGING_RUNBOOK.md#g3-the-app-on-the-phone), once with the real activation build on an emulator |
+| AC-MG12 | The way back to v2 is documented and rehearsed once | `docs/STAGING_RUNBOOK.md`, `docs/V3_ACTIVATION.md` | `STAGING_RUNBOOK.md › ### G3. The app on the phone`, `V3_ACTIVATION.md › ## Rollback`, [record 1](#records-of-this-task): rehearsed with the offline build | Verified on disposable emulators; Deferred to private staging | [Runbook E6](STAGING_RUNBOOK.md#e6-the-new-apk-on-an-emulator): run 2 of the emulator check, with the activated build |
 | AC-MG13 | Changes during the upload follow it; a cancel before the commit changes nothing | `sync/migration/MigrationRunner.kt` | `MigrationRunnerTest.changesDuringTheUploadAreSentAfterIt`, `MigrationRunnerTest.cancellingBeforeTheCommitIsImmediate`, `MigrationRunnerTest.cancellingAnOpenCommitAsksTheServer`, `MigrationLiveTest.anEmptyAccountGetsThePlannerAndWhatIsDoneMeanwhile`, `MigrationLiveTest.theServerDecidesAboutALateCancellation`, [record 4](#records-of-this-task) | Verified automatically; Verified with a real isolated backend; Verified on disposable emulators; Deferred to private staging | [D3](#d3-migration-and-account-wide-restore) |
 | AC-MG14 | Changes after a restore was confirmed come on top; earlier ones go | `sync/bootstrap/RestoreCutoff.kt`, `sync/bootstrap/OutboxReplay.kt` | `RestoreRunnerTest.changesAfterTheConfirmationComeOnTop`, `RestoreRunnerTest.aChangeOfAGivenUpValueIsAsked`, `OutboxCutoffTest.anOccurrenceThatTheRestoredSeriesDoesNotHaveBecomesOneEntry`, `OutboxCutoffTest.untouchedOccurrencesAreGeneratedFromTheRestoredSeries`, `OutboxCutoffTest.aDeleteAfterTheConfirmationAppliesToTheRestoredRow`, `RestoreLiveTest.twoDevicesKeepTheirWorkAroundARestore`, [record 4](#records-of-this-task): one added task | Verified automatically; Verified with a real isolated backend; Verified on disposable emulators; Deferred to private staging | [D3](#d3-migration-and-account-wide-restore) |
 | AC-MG15 | The planner stays usable; every phase resumes; the account settles a late cancel | `sync/restore/RestoreRunner.kt` | `RestoreRunnerTest.aRestartWithoutAConnectionLeavesThePlannerUsableInEveryPhase`, `RestoreRunnerTest.beforeTheCommitTheUserCancelsHere`, `RestoreRunnerTest.afterTheCommitTheAccountDecidesAboutACancel`, `RestoreRunnerTest.aRefusedBackupChangesNothing`, `migration-scenarios.ts › concurrency: commit and abort queued on the account lock resolve in arrival order, both ways`, `RestoreLiveTest.aRestartAnywhereInARestoreGoesOn`, `RestoreLiveTest.theAccountDecidesAboutALateCancellation`, [record 4](#records-of-this-task) | Verified automatically; Verified with a real isolated backend; Verified on disposable emulators; Deferred to private staging | [D3](#d3-migration-and-account-wide-restore) |
 | AC-MG16 | The local phase is one transaction and keeps what you changed meanwhile | `sync/restore/LocalPhase.kt`, `sync/restore/DeviceSections.kt` | `RestoreRunnerTest.partsOfThisDeviceThatChangedSinceStay`, `RestoreRunnerTest.aWriteThatTheRestoreRefusesIsReported`, `AccountRestoreDraftTest.theRestoredDraftReopens`, no test names the delivered reminder marks, [record 4](#records-of-this-task): a delivered reminder was not shown again | Verified automatically; Verified on disposable emulators | None |
-| AC-MG17 | Killed after the server replace, original file gone: the restore completes | `sync/restore/RestorePayload.kt` | `RestoreLiveTest.aRestartAnywhereInARestoreGoesOn`, [record 4](#records-of-this-task): file deleted, app killed twice | Verified with a real isolated backend; Verified on disposable emulators; Deferred to private staging | [D3](#d3-migration-and-account-wide-restore) |
+| AC-MG17 | Killed after the server replace, original file gone: the restore completes | `sync/restore/RestorePayload.kt` | `RestoreLiveTest.aRestartAnywhereInARestoreGoesOn`, `RestoreRunnerTest.partsOfThisDeviceThatChangedSinceStay`, [record 4](#records-of-this-task): file deleted, app killed twice, the live test compares only synchronized data; that the draft, the collapsed categories and *Show completed* come from the private copy is shown by the host test, with a simulated server and without a kill | Verified automatically; Verified with a real isolated backend; Verified on disposable emulators; Deferred to private staging | [D3](#d3-migration-and-account-wide-restore), and look at those three after the kill |
 | AC-MG18 | The private copy: whole, verified, with a check of the space, and cleaned up | `sync/restore/RestorePayload.kt`, `backup/AndroidPrivateDirectory.kt` | `AndroidPrivateDirectoryTest.aDirectoryIsPublishedWholeAndOnce`, `RestoreRunnerTest.preparingChangesNothingAndNeedsAFreeAccount`, `RestoreRunnerTest.aDamagedCopyIsNeverUploaded`, `RestoreRunnerTest.aDamagedUploadIsMadeAgainFromTheCopy`, `RestoreRunnerTest.aDamagedCopyDuringTheCommitIsSettledByTheAccount`, `RestoreRunnerTest.theSweepKeepsTheCopyOfARestore`, `migration-document.test.ts › AC-MG18: a device-local section is device_local_section` | Verified automatically | None |
 
 ### AC-DS Development safety
@@ -186,7 +186,7 @@ The choices for staging are P-103, for a restored server database P-104 and for 
 
 | Acceptance ID | Requirement | Implementation reference | Test or other evidence | Verification status | Outstanding release-stage requirement |
 | --- | --- | --- | --- | --- | --- |
-| AC-OP1 | Private staging: TLS, private PostgreSQL, encrypted backups, restore drill | `infrastructure/staging/compose.yaml`, `infrastructure/staging/bin/restore.sh` | `check-staging.test.ts › the repository bundle passes`, `backend-ci.yml › Rehearse installation, releases, mail, purge and proxies on a simulated host`, `backend-ci.yml › Rehearse backups, point-in-time restores and promotions on a simulated host`, `staging-recovery.sh › Restore to T1 in isolation (B7)` | Verified automatically; Verified through simulation; Deferred to private staging | [Runbook C3](STAGING_RUNBOOK.md#c3-reachable-and-only-where-it-should-be), [Runbook C6](STAGING_RUNBOOK.md#c6-backups-restart-and-your-other-applications) and [Runbook D1](STAGING_RUNBOOK.md#d1-restore-to-a-moment-in-isolation) |
+| AC-OP1 | Private staging: TLS, private PostgreSQL, encrypted backups, restore drill | `infrastructure/staging/compose.yaml`, `infrastructure/staging/bin/restore.sh` | `check-staging.test.ts › the repository bundle passes`, `backend-ci.yml › Rehearse installation, releases, mail, purge and proxies on a simulated host`, `backend-ci.yml › Rehearse backups, point-in-time restores and promotions on a simulated host`, `staging-recovery.sh › Restore to T1 in isolation (B7)`, `staging-recovery.sh › The newest state, restored and promoted as in step D4 of the runbook (B7, B17)` | Verified automatically; Verified through simulation; Deferred to private staging | [Runbook C3](STAGING_RUNBOOK.md#c3-reachable-and-only-where-it-should-be), [Runbook C6](STAGING_RUNBOOK.md#c6-backups-restart-and-your-other-applications) and [Runbook D1](STAGING_RUNBOOK.md#d1-restore-to-a-moment-in-isolation) |
 | AC-OP2 | Secrets only in the secret store; Google clients per environment | `infrastructure/staging/parameters.tsv`, `infrastructure/staging/bin/render-config.sh` | `check-staging.test.ts › names every wrong parameter, never a value, and writes nothing`, `check-staging.test.ts › the public-file scan finds live values and accepts placeholders`, `staging-stack.sh › Configuration: a wrong value stops before anything is written (B5)` | Verified automatically; Verified through simulation; Deferred to private staging | [Runbook B4](STAGING_RUNBOOK.md#b4-gmail-and-google) and [Runbook B5](STAGING_RUNBOOK.md#b5-secrets) |
 | AC-OP3 | Authentication is rate-limited | `auth/rate.guard.ts`, `auth/client-address.ts` | `auth-scenarios.ts › socket IP limits ignore forged forwarding headers and reset after one minute`, `auth-scenarios.ts › V3-18: behind a trusted proxy each forwarded client has its own IP limit` | Verified with a real isolated backend; Verified through simulation; Deferred to private staging | [Runbook C5](STAGING_RUNBOOK.md#c5-accounts-mail-and-google) behind your real proxy |
 | AC-OP4 | An uptime check that alerts you | `infrastructure/staging/aws/uptime.yaml`, `infrastructure/staging/aws/monitoring.yaml` | `check-staging.test.ts › each log filter matches exactly its own messages`, `staging-stack.sh › Purge: a failure is an event and an alert (B8)`, no simulation covers the uptime check itself | Verified automatically; Verified through simulation; Deferred to private staging | [Runbook C4](STAGING_RUNBOOK.md#c4-monitoring): two alert mails received |
@@ -214,6 +214,7 @@ All of 2026-12-30, with invented data. The emulators were made for these runs.
    - **Not shown:** an export of the new everyday app read by the V3-10 app.
 3. **The live tests.** The complete suite passed at `f5bb6a3`: 87 tests, two or more simulated devices, the real backend
    and a real PostgreSQL. A "restart" there ends the objects of the app, not a process.
+   - `5f987f8` changed notices of a migration and a restore in the app afterwards. The suite has to be repeated on the final code.
 4. **Moving data and restoring, on two emulators** (Android 16 and 8), with the development app of `8221fc4` and the
    disposable live backend. Their databases were compared row by row.
    - **Moving:** the planner of record 1 went into an empty account; into a used one by *Add this device's data*, with one
@@ -225,12 +226,14 @@ All of 2026-12-30, with invented data. The emulators were made for these runs.
      devices, and a delivered one was not shown again. After a logout during a restore no planner data was left in the
      app, and the exported file stayed.
    - **Screens:** light, dark, 200% text and landscape were looked at, not in every combination.
-   - **Found:** two notices stayed after their statement was no longer true. This concerns only the text. In the first server run, three
+   - **Found:** two notices stayed after their statement was no longer true. This concerned only the text; `5f987f8` corrected it
+     later, with host tests, and this record does not cover the correction. In the first server run, three
      requests also ended with a server error: the remote test database was too slow to start a transaction. A repeated tap
      worked, and it did not happen in the next two runs.
    - **Not shown:** spoken TalkBack, a full disk, Google sign-in, a phone, and a kill at the exact moment of the local
      replacement.
-5. **GitHub.** All checks of pull request #51 passed at `0d0f4aa`, with both staging rehearsals.
+5. **GitHub.** All checks of pull request #51 passed at `0d0f4aa`, with both staging rehearsals. Later commits changed the
+   staging scripts and the rehearsals; that result does not cover them.
 
 ## Points to decide
 
@@ -325,7 +328,7 @@ explained in the [smoke test](V3_SMOKE_TEST.md#known-limits).
 | P-97 and P-98: very large categories and checklists | `LargeWriteLiveTest.aTaskWithMoreThanFourHundredSubtasks`, `SyncRetryTest.aSingleTransactionThatTimesOutIsSetAside`, deferred beyond v3 by D-201; the change stays on the device | Verified automatically; Verified with a real isolated backend | None |
 | A pull request with documents only, seen live | `run.sh › 'S1 docs only'`, planned by V3-02; no such run is recorded here | Verified automatically | None |
 | Real Google sign-in, real mail, staging, a physical phone | none | Deferred to private staging; Deferred to physical-device testing | [Runbook C5](STAGING_RUNBOOK.md#c5-accounts-mail-and-google) and [Smoke test](V3_SMOKE_TEST.md) |
-| A backend whose address changes behind a proxy in a container | `staging-stack.sh › Proxy in a container: a dedicated network with a fixed proxy address`, the rehearsal ran, but the address did not change in it | Verified through simulation; Deferred to private staging | After a deployment with such a proxy, open the health address ([Runbook C3](STAGING_RUNBOOK.md#c3-reachable-and-only-where-it-should-be)) |
+| A backend whose address changes behind a proxy in a container | `staging-stack.sh › Proxy in a container: a backend with another address is found after a reload of nginx`, until the reload it answers 502 | Verified through simulation; Deferred to private staging | Only with such a proxy: after a deployment open the health address ([Runbook C3](STAGING_RUNBOOK.md#c3-reachable-and-only-where-it-should-be)), and reload the proxy if it answers 502 |
 
 ## Procedures for the release stage
 
@@ -431,12 +434,13 @@ else may use that database at the same time. Install a development build with th
 
 2. On A choose *Create an account with email*, with an invented address of its list, for example
    `user1@example.invalid`. Then sign in on B with it. The code of the mail is in
-   `.dayflow\live\codes.json`. Add a daily repeating task and three others on A. Synchronize both.
+   `apps\backend\.dayflow\live\codes.json`. Add a daily repeating task and three others on A. Synchronize both.
 3. B offline: rename the first task, change the note of the second, add a task.
 4. A: delete the first task, the third task and one day of the repeating task. Synchronize A.
-5. Move the clock and run the clean-up, in a second Command Prompt:
+5. Move the clock and run the clean-up, in a **second** Command Prompt. Keep it open for step 7:
 
    ```bat
+   cd /d "%USERPROFILE%\Programming\Dayflow\apps\backend"
    curl.exe -s -H "Content-Type: application/json" -d "{\"days\":181}" http://127.0.0.1:3001/clock/advance
    curl.exe -s -H "Content-Type: application/json" -d "{}" http://127.0.0.1:3001/retention/run
    ```
@@ -445,7 +449,7 @@ else may use that database at the same time. Install a development build with th
 6. Connect B and synchronize.
    - **Expect:** B loads everything again. The note and the new task are on both devices. The first task is under
      *Sync conflicts* on B. The third task is gone, and the deleted day does not return on either device.
-7. Stop it, and wait for `Cleanup finished`:
+7. Stop it from the second Command Prompt, and wait for `Cleanup finished` in the first:
 
    ```bat
    type nul > .dayflow\live\stop
