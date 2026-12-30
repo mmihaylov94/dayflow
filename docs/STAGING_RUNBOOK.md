@@ -375,8 +375,8 @@ Windows Command Prompt:
   history (*Settings → System → Clipboard*): turn both off before, or clear it afterwards.
 - `registration-emails`: separated by commas, no spaces. Each account is new only once, so plan them now:
   - your own address. Use it for nothing before [step F6](#f6-your-account-and-whose-data-it-is);
-  - at least three test addresses for stages C and D. One is a Google account (C5); one is used for nothing before
-    [step D6](#d6-a-copy-of-your-real-data);
+  - at least five test addresses for stages C and D. One is a Google account (C5); one is used for nothing before
+    [step D6](#d6-a-copy-of-your-real-data); [step D3](#d3-migration-and-account-wide-restore) needs a new, empty account for each of its parts;
   - one more **Google** account for [step E6](#e6-the-new-apk-on-an-emulator), used for nothing before. Each repetition of
     E6 needs another one. To add an address later, store the longer list, then run `stack.sh apply-config`.
 - **Write `backup-cipher-pass` down and keep it away from AWS**, for example in your password manager and
@@ -515,7 +515,8 @@ sudo curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/latest
 - **Expect:** `000`, then `401`. `200` for root means that B7 is not done.
 - **Stop** at any other answer, and do not attach the policy below.
 - **Keep this session open** and log in to the server once more in a second window. EC2 Instance Connect may need the service
-  that the rule closes; normal `ssh` with your key does not. If the second login fails, go back as described below.
+  that the rule closes; normal `ssh` with your key does not. If the second login fails, go back as described below, do **not** attach
+  the policy, and decide again in [A5](#a5-who-uses-the-metadata-service).
 - **Repeat the check** after every reboot and [every month](#every-month): another firewall program can remove the rule. If it
   prints something else than `000`, detach the policy (below) until the rule holds again.
 - **Go back:** `sudo systemctl disable --now dayflow-metadata.service`, after detaching the policy.
@@ -1474,7 +1475,9 @@ sudo tar -xzf ~/dayflow-staging.tar.gz -C /opt/dayflow --strip-components=1
 ```
 
    Compare the `systemd` files and `host.env.example` with what is installed. A changed PostgreSQL image has its
-   own steps in the [README](../infrastructure/staging/README.md#releases). If an AWS template changed, plan and
+   own steps in the [README](../infrastructure/staging/README.md#releases). If anything else for PostgreSQL or its backups
+   changed, run `sudo bash /opt/dayflow/staging/bin/stack.sh apply-config` after step 4: a release replaces only the backend.
+   If an AWS template changed, plan and
    carry it out as in [B3](#b3-the-aws-foundation). `Modify` is then normal, `Remove` is not, and the last word of the
    `wait` command is `stack-update-complete`.
 3. Start the workflow as in [C1](#c1-the-backend-image) and approve it. With no agent, take the digest from the

@@ -132,9 +132,12 @@ docker exec -it dayflow-staging-postgres-1 psql -U postgres -d dayflow
 | Lacks what the SQL creates, or still has what the SQL drops | Never applied. The usual case after an error in the SQL | `migration.sh <image@digest> --rolled-back <migration>` |
 | Has what the SQL creates, and lacks what it drops | Applied. Only the record is missing, after a crash | `migration.sh <image@digest> --applied <migration>` |
 
-The comparison of step 1 must agree. For a migration that was never applied it shows `[+]` or `[*]` for what the SQL
+**Compare the definition, not only the name:** a check or an index can be dropped and made again under the same name.
+
+Where the comparison of step 1 can show the change, it must agree. For a migration that was never applied it shows `[+]` or `[*]` for what the SQL
 creates or changes, and `[-]` for what it drops. **It alone is no proof:** it cannot show partial indexes, views, rows,
-checks, triggers and functions, and another migration that waits too can be the reason for a line.
+checks, triggers and functions, and another migration that waits too can be the reason for a line. For what it cannot
+show, the database alone decides.
 
 **If you are not sure, or the two do not agree, do not answer.** Restore to the time that `deploy.sh` printed before
 the migration. A wrong `--applied` starts a version on a schema that it does not fit, without any message.
@@ -147,7 +150,8 @@ changes only Prisma's record, never the schema.
 - never applied: a corrected release. If the backend is off, the recorded version serves again too:
   `deploy.sh` with `DAYFLOW_BACKEND_IMAGE` and `DAYFLOW_BACKEND_REVISION` of `/var/lib/dayflow/release.env`. After that a corrected
   release with a `breaking` migration needs `--maintenance` again. If the SQL itself is wrong, the correction has to
-  change a merged migration, which the GitHub check *Backend changes* refuses. That exception is a decision of the owner;
+  change a merged migration, which the GitHub check *Backend changes* refuses. That exception is a decision of the owner. The same
+  check fails for the merge commit on `main` too, so *Deploy staging* refuses that commit; the next merged one can be deployed;
 - applied: the same release once more, or a newer one.
 
 When `promote-restore.sh` stops with this message, the restored moment lies between the failure and the answer:

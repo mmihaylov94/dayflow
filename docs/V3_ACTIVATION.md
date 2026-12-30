@@ -310,7 +310,7 @@ adb -s <emulator-serial> install -r "<backup-folder>\dayflow-installed.apk"
 
    - **Expect:** a failure that names a version downgrade, and the new app still opens with its data.
 6. Run 2 only. Turn flight mode off. Sign in with **Google**, with the account that [step B5](STAGING_RUNBOOK.md#b5-secrets) keeps for this
-   run. Set up sync. **Expect:** the same counts, *This device is synced*. This is the first real test of the Google client
+   run. Set up sync. **Expect:** the same counts, *Sync is set up*. This is the first real test of the Google client
    for `app.dayflow` (AC-AU17). If it says *Your account already has data*, the account was used before: this is no fault of the
    app. Invite another one (B5) and repeat the run in a new emulator.
    - Optional: delete this test account in the app now. After step 7 no app is left that knows it.

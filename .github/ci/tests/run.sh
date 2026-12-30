@@ -496,6 +496,7 @@ check 'android-ci.yml: mobile guard runs at the repository root' true \
 
 backend_text="$(tr -d '\r' < "$backend_wf")"
 for line in \
+  "        run: bash .github/ci/check-migrations.sh \"\$BASE\" \"\$HEAD_COMMIT\"" \
   "        run: pnpm install --frozen-lockfile" \
   "        run: pnpm run boundaries:check" \
   "        run: pnpm --dir packages/contracts run check" \

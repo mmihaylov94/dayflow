@@ -74,7 +74,7 @@ Turn flight mode off. Follow [step F6](STAGING_RUNBOOK.md#f6-your-account-and-wh
 | 23 | Register or sign in with your own address | *Profile* shows exactly this address, and *This device's data isn't synced yet.* | Another address |
 | 24 | Look at Weekly | Your planner, unchanged. Nothing was uploaded yet | Something changed |
 | 25 | *Set up sync* | Your address and this phone's counts. The counts fit | *Your account already has data* appears, or a count is wrong. Cancel |
-| 26 | Export when it offers it, then confirm the upload. Keep the app open | *This device is synced* and *Everything on it is in your account now.* | It asks for decisions about differences: a new account has none |
+| 26 | Export when it offers it, then confirm the upload. Keep the app open | *Sync is set up* and *What was on this device is in your account now.* | It asks for decisions about differences: a new account has none |
 | 27 | Compare the numbers of phone and server ([step F7](STAGING_RUNBOOK.md#f7-compare-phone-and-server)) | The same | The server has fewer |
 | 28 | Look at this week, the Backlog, lists and goals once more | As in part 1 | Something is missing |
 

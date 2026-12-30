@@ -393,7 +393,7 @@ with a disposable backend ([record 4](#records-of-this-task)), and none of them 
 | --- | --- | --- |
 | 1 | A: prepare it as above with every kind of entry. Before the update, export a backup in the old app and write down its counts | The same planner after the update; *Profile* says *Not signed in* |
 | 2 | Sign in, *Set up sync* | The address of the account and the same counts. Nothing is uploaded yet |
-| 3 | Confirm and export the backup. While it uploads: change a task, kill A, open it | The upload goes on by itself. Then *This device is synced* |
+| 3 | Confirm and export the backup. While it uploads: change a task, kill A, open it | The upload goes on by itself. Then *Sync is set up* |
 | 4 | Sign in on B with the same account | The same counts, and the change of row 3 |
 
 **Into an account with data**
