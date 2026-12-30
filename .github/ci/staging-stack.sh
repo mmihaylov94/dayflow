@@ -151,11 +151,15 @@ live up -d --wait --wait-timeout 120 postgres > /dev/null 2>&1
 ready
 
 # ------------------------------------------------------------------------------------------------
-step 'Proxy on the host: the unchanged example configuration'
+step 'Proxy on the host: the example configuration on a port of the loopback'
+# Only the listener differs: port 443 of the runner is not ours and can be taken. The proxy in a
+# container (below) runs the unchanged listener, this one the unchanged upstream.
+sed 's/listen 443 ssl;/listen 127.0.0.1:9443 ssl;/' "$bundle/proxy/nginx.conf.example" > "$work/nginx-host.conf"
+grep -q 'listen 127\.0\.0\.1:9443 ssl;' "$work/nginx-host.conf" || fail 'the listen line of the example changed'
 proxy_files=(--volume "$tls/proxy.pem:/etc/nginx/dayflow/fullchain.pem:ro" --volume "$tls/proxy.key:/etc/nginx/dayflow/privkey.pem:ro")
 docker run --detach --name dayflow-ci-proxy --network host --restart unless-stopped "${proxy_files[@]}" \
-  --volume "$bundle/proxy/nginx.conf.example:/etc/nginx/conf.d/default.conf:ro" "$NGINX" > /dev/null
-export CLIENT_URL="$API" CLIENT_ADDRESS=127.0.0.1
+  --volume "$work/nginx-host.conf:/etc/nginx/conf.d/default.conf:ro" "$NGINX" > /dev/null
+export CLIENT_URL="$API:9443" CLIENT_ADDRESS=127.0.0.1
 ready
 client bodies
 client forged

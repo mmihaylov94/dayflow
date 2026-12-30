@@ -547,6 +547,24 @@ for script in staging-stack.sh staging-recovery.sh; do
 done
 check 'staging-lib.sh: refuses to run outside CI' 2 "$(CI='' bash "$ci_dir/staging-stack.sh" > /dev/null 2>&1 && echo 0 || echo "$?")"
 staging_text="$(cat "$ci_dir"/staging-*.sh "$ci_dir"/staging/* | tr -d '\r')"
+# The list of ports names what holds a port of the runner, without an address or a process ID.
+staging_lib="$(tr -d '\r' < "$ci_dir/staging-lib.sh")"
+eval "$(sed -n '/^port_lines() {$/,/^}$/p' <<< "$staging_lib")"
+sockets='LISTEN 0 4096 127.0.0.1:5000 0.0.0.0:* users:(("docker-proxy",pid=11,fd=4))
+LISTEN 0 4096 *:8080 *:* users:(("systemd",pid=1,fd=9),("weed",pid=12,fd=7))
+LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=13,fd=3))
+ESTAB 0 0 192.0.2.5:443 198.51.100.7:50000 users:(("agent",pid=14,fd=5))
+TIME-WAIT 0 0 192.0.2.5:443 198.51.100.7:50001
+ESTAB 0 0 192.0.2.5:40000 198.51.100.7:443 users:(("curl",pid=15,fd=5))'
+check 'staging-lib.sh: who holds a port, by state, reach and process name' \
+  'port 443: ESTAB on one address, process: agent;port 443: TIME-WAIT on one address, process: none;port 5000: LISTEN on loopback, process: docker-proxy;port 8080: LISTEN on every address, process: systemd weed;' \
+  "$(port_lines '443 5000 8080' <<< "$sockets" | sed 's/^ *1 //' | tr '\n' ';')"
+check 'staging-lib.sh: shows the ports before its first service' show_ports \
+  "$(sed -n '/^build_images() {$/{n;s/^ *//;p;}' <<< "$staging_lib")"
+check 'staging-lib.sh: shows the ports after a failure' 1 \
+  "$(sed -n '/^finish() {$/,/^}$/p' <<< "$staging_lib" | grep -c -x ' *show_ports' || true)"
+check 'staging-stack.sh: the proxy on the host leaves port 443 of the runner alone' 1 \
+  "$(tr -d '\r' < "$ci_dir/staging-stack.sh" | grep -A2 -F -e '--name dayflow-ci-proxy --network host' | grep -c -F '$work/nginx-host.conf:/etc/nginx/conf.d/default.conf:ro' || true)"
 check 'staging scripts: no set -x or xtrace' 0 "$(grep -c -E '^[^#]*(set[[:space:]]+-[A-Za-z]*x|xtrace)' <<< "$staging_text" || true)"
 check 'staging scripts: no compose config output' 0 "$(grep -E '^[^#]*(live|compose)[[:space:]]+config' <<< "$staging_text" | grep -c -v -e '--quiet' || true)"
 check 'staging scripts: no prune and no volume removal' 0 "$(grep -c -E '^[^#]*(docker (system|volume|image|container|network) prune|docker volume rm|down .*(-v|--volumes))' <<< "$staging_text" || true)"

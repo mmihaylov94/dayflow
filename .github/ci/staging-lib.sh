@@ -58,6 +58,31 @@ sanitize() {
 journal() { sudo journalctl --sync; sudo journalctl --quiet --no-pager --output=cat "$@"; }
 backend_log() { journal CONTAINER_NAME=dayflow-staging-backend-1; }
 
+# What the rehearsals bind on the runner itself: the registry, SeaweedFS (S3, master, volume and
+# filer, with gRPC at +10000), Mailpit, the backend and the proxy. 443 is not needed. It stays in the
+# list because something on a runner held it on 2026-12-30, and the log could not say what.
+host_ports='5000 8443 8333 18333 9333 19333 8080 18080 8888 18888 587 8025 3180 9443 443'
+# port_lines <ports>: reads `ss -Htanp`. All states, because a closing connection can block a port
+# too. It prints no address and no process ID.
+port_lines() {
+  awk -v wanted=" $1 " '{
+    parts = split($4, part, ":"); port = part[parts]
+    if (!index(wanted, " " port " ")) next
+    address = substr($4, 1, length($4) - length(port) - 1)
+    reach = "one address"
+    if (address ~ /^(127[.]|[[]::1[]]|[[]::ffff:127[.])/) reach = "loopback"
+    if (address == "0.0.0.0" || address == "*" || address == "[::]") reach = "every address"
+    names = ""; rest = $0
+    while (match(rest, /[(]"[^"]+"/)) { names = names " " substr(rest, RSTART + 2, RLENGTH - 3); rest = substr(rest, RSTART + RLENGTH) }
+    print "port " port ": " $1 " on " reach ", process:" (names == "" ? " none" : names)
+  }' | LC_ALL=C sort | uniq -c
+}
+show_ports() {
+  echo "Who holds the ports $host_ports (count, port, state, process):"
+  sudo ss -Htanp | port_lines "$host_ports"
+  echo '(end of the list)'
+}
+
 finish() {
   local status=$?
   trap - EXIT ERR
@@ -67,6 +92,9 @@ finish() {
     {
       echo '::group::Containers'
       docker ps --all --format '{{.Names}}: {{.Status}}'
+      echo '::endgroup::'
+      echo '::group::Ports'
+      show_ports
       echo '::endgroup::'
       echo '::group::Container logs (last 80 lines, sanitized)'
       journal --lines=80 CONTAINER_TAG=dayflow-ci
@@ -269,6 +297,7 @@ publish() {
 }
 
 build_images() {
+  show_ports
   docker run --detach --name dayflow-ci-registry --restart unless-stopped --publish 127.0.0.1:5000:5000 "$REGISTRY" > /dev/null
   until_true 30 'the registry answers' curl -fsS --max-time 5 http://127.0.0.1:5000/v2/
   docker build --progress plain --file infrastructure/staging/backend.Dockerfile --build-arg "REVISION=$(revision 1)" \
