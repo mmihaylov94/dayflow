@@ -1158,6 +1158,7 @@ A restore and "Use account data" remove what is on this device. So both first ma
 
 - Somebody who types for more than 5 s without a pause puts the replacement off until the next try.
 - Forms of goals, lists and categories are not stored: they end with the process, as before, and one with changes puts the replacement off for as long as it is open.
+- A restore without an account does not ask the forms. It starts on the Backup page, where Goals and Lists are closed already, but a changed category form that a reminder left open behind another screen is closed without a message, as before.
 - If the operator raises the server's chunk limit while an upload with smaller chunks is interrupted, the resumed session is refused as `invalid`. The set-up or restore ends with the notice that the account didn't accept it, nothing is lost, and the user starts again.
 - A merge writes all later marks of repeating tasks in one transaction. With more than 400 of them that change is too large to be sent and waits as an entry in Sync conflicts.
 

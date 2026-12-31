@@ -382,4 +382,23 @@ class BackupRestoreAcceptanceTest {
         rule.onNodeWithText(PlannerText.DISCARD).performClick()
         rule.waitUntil(10_000) { !coordinator.hasUnstoredText }
     }
+
+    /** An untouched form goes behind the Backup page and is open again when the restore replaced nothing (F1-N1). */
+    @Test
+    fun aRestoreThatReplacesNothingBringsAnUntouchedFormBack() {
+        start()
+        rule.onNode(isSelectable() and hasText(PlannerText.PROFILE)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(PlannerText.MENU_GOALS).performClick()
+        rule.awaitText(GoalsText.EMPTY)
+        rule.onNodeWithContentDescription(GoalsText.NEW_GOAL).performClick()
+        rule.awaitText(GoalsText.CREATE)
+        val id = checkNotNull(rule.runOnIdle { coordinator.begin() })
+        rule.awaitText(BackupText.RESTORING)
+        rule.onAllNodesWithText(GoalsText.CREATE).assertCountEquals(0)
+
+        rule.runOnUiThread { coordinator.release(id) }
+        rule.awaitText(GoalsText.CREATE)
+        rule.onAllNodesWithText(BackupText.RESTORING).assertCountEquals(0)
+    }
 }
