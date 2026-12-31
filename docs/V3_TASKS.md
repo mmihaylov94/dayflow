@@ -17,7 +17,7 @@ The remaining tasks run in groups (D-203). A run is one Kordrun task, one branch
 | 3 | V3-17, and the preparation of V3-18 and V3-19 | Migration of existing data, staging definitions and the release procedure |
 | Release stage | The live parts of V3-18 and V3-19 | Staging deployment, live checks and, with a separate owner go-ahead, activation |
 
-Live Google sign-in, Gmail delivery, the restore drill and the two-client runs on staging belong to the release stage. No run benchmarks or tunes performance (D-204).
+Live Google sign-in, Gmail delivery, the restore drill and the two-client runs on staging belong to the release stage. The owner's decisions of 2026-12-31 for that stage are D-209 (an existing planner before sign-in), D-210 (the metadata service of the server), D-211 (release tags) and D-212 (real data on staging). No run benchmarks or tunes performance (D-204).
 
 ## Rules for every task
 

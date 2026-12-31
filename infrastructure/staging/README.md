@@ -34,8 +34,8 @@ command in order, are in the [staging runbook](../../docs/STAGING_RUNBOOK.md).
   protection also **every other process on the host**, and every container with `network_mode: host`:
   the metadata service gives them the credentials of the instance role, and hop limit 1 does not stop
   them. That role reads all parameters, so also the backup key and `backup-cipher-pass`, and with them
-  the whole history of the database. One attacked application on the host is enough. Decide this
-  before the role gets its policy (adaptation point 4).
+  the whole history of the database. One attacked application on the host is enough. So only root may reach
+  the metadata service (D-210), and that must be in force before the role gets its policy (adaptation point 4).
 
 ## Adaptation points
 
@@ -61,15 +61,32 @@ Decide these from the audit of the existing host, before anything is changed the
    starts containers. `preflight.sh` tests this from a container on `bridge`, `dayflow-egress` and
    `dayflow-edge`. It stops when the service is reachable, and also when the answer is unclear; the
    message then names the two results.
-   **It does not test the host itself.** A program that does not run as root, and a container with
-   `network_mode: host`, still reach the service. Either trust each of them with everything that Dayflow
-   stores, or let only root through ([rule by AWS](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-limiting-access.html)).
-   `systemd/dayflow-metadata.service` sets that rule at every start, once it is enabled (runbook, step B9). It cuts off
-   every other program that uses the role without being root, and does not stop a host-network
-   container that runs as root. It covers only IPv4: the IPv6 endpoint must stay
+   **On the host itself only root may reach the service** (D-210, [rule by AWS](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-limiting-access.html)).
+   Otherwise every program without root, and every container with `network_mode: host`, would reach it.
+   `systemd/dayflow-metadata.service` sets that rule at every start, once it is enabled (runbook, step B9).
+   `preflight.sh` asks the service as the user `nobody` and stops if it gets any answer. The rule cuts off
+   every other program that uses the role without being root, so look for those first (runbook, step A5). It does not
+   stop a host-network container that runs as root. It covers only IPv4: the IPv6 endpoint must stay
    [disabled](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-IMDS-existing-instances.html), its default. Another firewall
    program may remove the rule, so check it after each reboot and every month.
 5. **Memory.** The containers may use up to 768 MB each. Check that the host has it to spare.
+
+### Exceptions to the metadata rule
+
+Only for another application that needs the instance role, does not run as root and cannot get credentials of its own. One user
+for each exception, never a group and never a user that Dayflow uses. That user can then read all of Dayflow's
+secrets, so write down who it is and why (runbook, step A5).
+
+`sudo systemctl edit dayflow-metadata.service` opens a file that survives a new version of the unit:
+
+```ini
+[Service]
+ExecStart=/usr/sbin/iptables --wait 10 --insert OUTPUT --proto tcp --destination 169.254.169.254 --match owner --uid-owner <user> --jump ACCEPT
+ExecStop=/usr/sbin/iptables --wait 10 --delete OUTPUT --proto tcp --destination 169.254.169.254 --match owner --uid-owner <user> --jump ACCEPT
+```
+
+Then `sudo systemctl restart dayflow-metadata.service` and the check of step B9. To take an exception back, stop the unit, remove
+the lines and start it again; in the other order the old line stays in the firewall.
 
 ## First installation
 

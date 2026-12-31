@@ -92,21 +92,24 @@ metadata_rule -I -i docker0
 host_fails 'on the network dayflow-egress can reach the instance metadata service' preflight.sh --first-install
 metadata_rule -D -i docker0
 metadata_rule -I
-host_ok preflight.sh --first-install
-metadata_rule -D
-host_fails 'on the network bridge can reach the instance metadata service' preflight.sh --first-install
 
-step 'Programs on the host: the rule by user of README.md lets only root through'
+step 'Programs on the host: the rule by user of README.md lets only root through, and the preflight wants it'
 sudo ip rule add to 169.254.169.254/32 iif lo lookup 4200 priority 100
 reaches() { sudo -u "$1" curl -s -o /dev/null --max-time 5 http://169.254.169.254/latest/meta-data/; }
 reaches nobody || fail 'an ordinary user does not reach the simulated service, so this step would prove nothing'
+host_fails 'programs on this host that are not root can reach the instance metadata service' preflight.sh --first-install
 sudo systemctl enable --now dayflow-metadata.service > /dev/null 2>&1 || fail 'the unit did not start'
 if reaches nobody; then fail 'an ordinary user still reaches the service'; fi
 reaches root || fail 'root no longer reaches the service'
+host_ok preflight.sh --first-install
 sudo systemctl disable --now dayflow-metadata.service > /dev/null 2>&1 || fail 'the unit did not stop'
 reaches nobody || fail 'the rule stayed after the unit had stopped'
 sudo ip rule del to 169.254.169.254/32 iif lo lookup 4200 priority 100
+# It stays on from here, as on the real host.
+sudo systemctl enable --now dayflow-metadata.service > /dev/null 2>&1 || fail 'the unit did not start again'
 ok 'only root reaches the service'
+metadata_rule -D
+host_fails 'on the network bridge can reach the instance metadata service' preflight.sh --first-install
 
 step 'Preflight: hop limit 1 passes too, an unclear answer does not'
 echo hop-limit > "$work/metadata/mode"

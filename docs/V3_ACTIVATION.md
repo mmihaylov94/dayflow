@@ -245,17 +245,18 @@ this device's data*. For the first phone and a new account this must not happen:
 
 You can cancel until the account has accepted the upload. An interrupted upload continues by itself. The app
 keeps its own backup from before the upload until you log out. The reasons for these rules are P-101 in
-[DECISIONS](DECISIONS.md#proposed-defaults-for-review).
+[DECISIONS](DECISIONS.md#proposed-defaults-for-review), approved as D-213.
 
-### One decision for you
+### Your planner before you sign in
 
-D-159 says that an account is required and that there is no guest mode. The code of today requires it only from
-a phone **without** data. An existing planner stays usable for as long as you like without signing in.
+This is decided (D-209), and the code already does it:
 
-Recommendation: keep it so for your phone. It lets you check the upgraded app before anything leaves it, and
-it keeps the planner usable when the server or the sign-in has a problem. If you want a strict requirement, it
-is a separate change with its own design and tests, not part of the activation. Record your decision in
-[DECISIONS](DECISIONS.md) before activation, because AC-DS2 speaks of mandatory authentication.
+- A phone **without** data needs an account (D-159). There is no guest mode.
+- A phone that **already has a planner** keeps it usable without signing in until its data is moved. You can check the
+  upgraded app before anything leaves it, and a problem of the server or the sign-in does not lock you out.
+- *Profile* offers signing in and then moving the data. Nothing is uploaded before you confirm whose data it is.
+- Once the phone belongs to an account, it also works offline. When a session ends, the data stays; logging out
+  removes the planner from the phone after you confirm it.
 
 ## Checks before the phone
 

@@ -63,7 +63,7 @@ v1.1 keeps the weekly planner as the home screen. It still has no daily planning
 
 ## Planned v3 — Accounts and synchronization
 
-On first use, users must connect to the internet and create a Dayflow account or sign in to an existing one. Sign in with Google must support both paths. There is no guest mode. Preserve existing local data during the upgrade (D-159).
+On first use, users must connect to the internet and create a Dayflow account or sign in to an existing one. Sign in with Google must support both paths. There is no guest mode. Preserve existing local data during the upgrade (D-159); a planner from before accounts stays usable without signing in until its data is moved (D-209).
 
 After sign-in, users can reopen the planner, read their data and make changes offline, including during a backend outage. Sync pending changes automatically when connectivity returns. See the [roadmap](ROADMAP.md) for later releases.
 

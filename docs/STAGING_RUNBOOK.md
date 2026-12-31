@@ -18,7 +18,7 @@ is an expectation, not a result.
 The design, the parameters and the meaning of each script are in the
 [staging README](../infrastructure/staging/README.md). Restores and alarms are in
 [RECOVERY](../infrastructure/staging/RECOVERY.md). This document does not repeat them. The choices behind them are P-103 and
-P-104 in [DECISIONS](DECISIONS.md#proposed-defaults-for-review).
+P-104 in [DECISIONS](DECISIONS.md#proposed-defaults-for-review), approved as D-215 and D-216.
 
 ## How to use it
 
@@ -196,13 +196,16 @@ aws cloudwatch get-metric-statistics --namespace AWS/EC2 --metric-name MetadataN
 - **Expect:** a sum of 0 on every day. Also ask yourself whether another container uses AWS through the
   server's role: this metric does not show that.
 - **Stop** if there are calls, or if another container needs the role. Then decide between changing
-  that application and the firewall rule in the
+  that application and the firewall rule for containers in the
   [README](../infrastructure/staging/README.md#adaptation-points).
 
 Step B7 closes the service to containers with a network of their own. It does **not** close it to the
 server's own programs, also those without root, nor to containers in the host's network. Each of them
 could take the server's role, read every Dayflow secret and with the backup key the whole history of the
-database. List them. Linux server:
+database. So it is decided (D-210) that **only root may use the service**, with a firewall rule that you install in
+[step B9](#b9-give-the-server-its-permissions). The preflight stops without it. CI rehearses the rule, not your server.
+
+Before that, find out what the rule would break. First what runs without root, or in the host's network. Linux server:
 
 ```bash
 ps -eo user:32,comm --no-headers | grep -v '^root ' | sort | uniq -c
@@ -210,13 +213,15 @@ sudo docker ps -q | xargs -r sudo docker inspect --format '{{.Name}} network={{.
 ```
 
 - **Expect:** in the first list only services of the system itself, in the second no `network=host`.
-- **Stop** if one of your applications, the proxy or a database is in the first list, or a container has
-  `network=host`. This is your decision, before B9. Write it down:
-  - you trust each of them with everything that Dayflow stores; or
-  - only root may use the service. The rule, its limits and what it can break are in the
-    [README](../infrastructure/staging/README.md#adaptation-points), point 4. CI rehearses the rule, not your server.
-    You install and check it in [step B9](#b9-give-the-server-its-permissions), after B7; or
-  - Dayflow gets a server of its own.
+- For every application of yours, the proxy, a database and every `network=host` container, look in its settings for
+  AWS: a bucket, a region, an AWS library, the `aws` command in a script. One that uses AWS **without** keys of its own
+  uses the server's role. Look at the scheduled jobs of ordinary users too. Write down each application and what you found.
+- **An application that needs the role** should preferably get another way: keys of its own for only what it needs. If that
+  is not possible, make an exception for the one user it runs as
+  ([README](../infrastructure/staging/README.md#exceptions-to-the-metadata-rule)). That user can then read
+  everything that Dayflow stores. Write down the user, the application, the reason and the date.
+- **Stop** if you cannot find out what an application uses, or if a `network=host` container runs as root: the rule does
+  not hold that container. Change it, or give Dayflow a server of its own.
 
 ### A6. A way back for the server itself
 
@@ -261,6 +266,16 @@ gh run list --commit %REVISION%
 
 - **Expect:** no local changes, and *Android CI* and *Backend CI* both successful on this commit.
 - **Stop** if a run failed or is missing. The deploy workflow would refuse the revision too.
+
+This commit is what staging runs; scripts and workflow know it only by its 40 digits and by the image digest. Once you
+have approved it as a candidate, it may also get a **release tag** (D-211): `v3.0.0-rc.1` for the first one. Every later
+revision on staging gets the next number. A tag is never moved or used again. It starts no workflow. The commands, on the
+branch `main`:
+
+```bat
+git tag -a v3.0.0-rc.1 %REVISION% -m "Dayflow 3.0.0, first staging candidate"
+git push origin v3.0.0-rc.1
+```
 
 ### B2. Protect the GitHub environment
 
@@ -491,12 +506,12 @@ Repeat A1 afterwards.
 ### B9. Give the server its permissions
 
 **[ACCESS]** From here the server can read Dayflow's parameters. So can everything that runs as root on it, and
-every program that you accepted in A5.
+every user with an exception from A5.
 
-- **Stop** if A5 has no written decision yet, or if B7 is not done.
+- **Stop** if the findings of A5 are not written down yet, or if B7 is not done.
 
-**Only if you decided in A5 that only root may use the service:** install the rule now, before the server gets its
-permissions. **[HOST]** It cuts off every program that uses the server's role without being root. Windows Command Prompt:
+Install the rule that lets only root use the metadata service now, before the server gets its permissions (D-210).
+**[HOST]** It cuts off every program that uses the server's role without being root, unless A5 found it. Windows Command Prompt:
 
 ```bat
 git show %REVISION%:infrastructure/staging/systemd/dayflow-metadata.service > "%TEMP%\dayflow-metadata.service"
@@ -513,10 +528,13 @@ sudo curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://169.254.169.254/latest
 ```
 
 - **Expect:** `000`, then `401`. `200` for root means that B7 is not done.
+- An exception from A5: install it now as in the [README](../infrastructure/staging/README.md#exceptions-to-the-metadata-rule),
+  and repeat the third command with `sudo -u <that-user>`. Expect `401` for that user and still `000` for `nobody`.
+- Use each of your other applications once. **Stop** if one no longer works, go back as described below and return to A5.
 - **Stop** at any other answer, and do not attach the policy below.
 - **Keep this session open** and log in to the server once more in a second window. EC2 Instance Connect may need the service
   that the rule closes; normal `ssh` with your key does not. If the second login fails, go back as described below, do **not** attach
-  the policy, and decide again in [A5](#a5-who-uses-the-metadata-service).
+  the policy, and look again at [A5](#a5-who-uses-the-metadata-service).
 - **Repeat the check** after every reboot and [every month](#every-month): another firewall program can remove the rule. If it
   prints something else than `000`, detach the policy (below) until the rule holds again.
 - **Go back:** `sudo systemctl disable --now dayflow-metadata.service`, after detaching the policy.
@@ -905,7 +923,7 @@ Repeat the `curl.exe -I` commands of A2 and use each of your applications.
 - **Expect:** the same answers as before Dayflow. **Stop** and go to [stage G](#stage-g-rollback) otherwise.
 
 A reboot of the whole server is a stronger test. It interrupts all your applications: only with a separate
-go-ahead. With the rule of B9, repeat [its check](#b9-give-the-server-its-permissions) after every reboot.
+go-ahead. Repeat [the check of the metadata rule](#b9-give-the-server-its-permissions) after every reboot.
 
 **Record for stage C:** the revision, the digest, the time of the first backup, each table row with its
 result, and the two alert mails.
@@ -1028,11 +1046,27 @@ sudo bash /opt/dayflow/staging/bin/rollback.sh
 
 ### D6. A copy of your real data
 
-**Only with a separate go-ahead, given for this step alone.** The [activation gate](V3_SPEC.md#8-development-safety-and-activation)
+**Only with a separate go-ahead, given for this step alone (D-212).** The [activation gate](V3_SPEC.md#8-development-safety-and-activation)
 asks for this evidence. Your phone is not involved, except to export a file.
 
-Consider first: the copy reaches staging. After you delete the test account, its data stays there for the
-30 days of the grace period, and longer in the backups.
+- **Stop** unless all of this is true:
+  - stage C and the steps D1 to D5 passed with invented data, and their results are written down;
+  - the phone still has its original app and planner, and nothing in this step changes them;
+  - an export of the phone is stored away from it and was proven to be restorable, as in
+    [F1](#f1-a-fresh-export-away-from-the-phone) and [F2](#f2-prove-that-the-export-can-be-restored). Keep it. It is not one
+    of the working copies that you delete at the end.
+
+**How long your data stays on staging.** The files of this repository set these times; only the steps below delete anything earlier.
+
+| Where | How long |
+| --- | --- |
+| The account's rows in the database | Until the account is purged: 30 days after you delete it. During that time you can still take the deletion back |
+| Records of deleted items and of already applied changes, kept for synchronization | 180 days while the account exists; the purge removes them with it |
+| Backups and the archived log | They reach back at least 14 days. The oldest full backup and its log go when a newer full backup is itself 14 days old, so up to about three weeks after the purge |
+| Older versions of backup files in the bucket | 30 more days |
+
+So a copy that you delete today can still be read from the backups for up to about **80 days**, by anybody who has both the bucket
+and the backup key. A backup that is restored in that time brings the account back; the purge then has to run again.
 
 An empty development app opens at *Welcome to Dayflow* and cannot restore a file before you sign in. So the
 data has to be there first: an older development app, from before the accounts, restores the file, and the
@@ -1102,7 +1136,7 @@ Goal: one APK of the everyday app that connects to staging. Until here, the ever
 | Restore drill and complete recovery | D1, D4 |
 | Two devices, migration, account-wide restore | D2, D3 |
 | Version rolled back | D5 |
-| The decision about programs that reach the server's role | A5 |
+| Only root reaches the server's role; every exception is written down | A5, B9 |
 | A copy of your real data migrated | D6 |
 | An update signed with the existing key installs over the old app | The emulator check in [V3_ACTIVATION](V3_ACTIVATION.md) |
 
@@ -1348,6 +1382,9 @@ an account-wide restore here.
 At the end, make a backup of the new state: `sudo bash /opt/dayflow/staging/bin/backup.sh full` on the server, and one
 more export on the phone.
 
+Only when all of this passed on the phone is the release `v3.0.0` (D-211). Tag the merged commit that the installed APK was built
+from, with the commands of [B1](#b1-choose-the-revision) and without `-rc`. If something failed, there is no `v3.0.0` yet.
+
 **Record for stage F:** both SHA-256 of the certificates, the counts of F2 and F7, the smoke test. Keep the
 export of F1 and `dayflow-installed.apk` for at least as long as you might want to go back.
 
@@ -1458,14 +1495,14 @@ sudo docker rm dayflow-staging-backend-1 dayflow-staging-postgres-1
 The last command matters: Docker can start a stopped container again when it starts itself. The database is in its own
 directory and stays. If it says that a container does not exist, that one is gone already.
 
-If you installed the rule of B9, detach the policy first, then remove the rule. Then the proxy file (G4), the DNS record,
+Detach the policy of B9 first, then remove the metadata rule and its exceptions. Then the proxy file (G4), the DNS record,
 and the stacks `dayflow-staging-uptime` and `dayflow-staging-monitoring`.
 Nothing of this deletes data. The volume, the bucket and the images stay and still cost money. Deleting them
 is final and a decision for another day, after a verified export.
 
 ## Later releases
 
-1. Choose a merged revision ([B1](#b1-choose-the-revision)). Read what changed in `infrastructure/staging`.
+1. Choose a merged revision and give it the next release tag ([B1](#b1-choose-the-revision)). Read what changed in `infrastructure/staging`.
 2. If anything there changed, bring the files to the host first. Pack and copy them as in
    [B10](#b10-files-and-settings-on-the-host), then keep the old directory. **[HOST]** Linux server:
 
@@ -1495,15 +1532,15 @@ A release that says it needs `--maintenance` interrupts the service. Follow the 
 - Look at the alarms, the free space, the certificate's end date and the AWS bill. Remove old images
   ([README](../infrastructure/staging/README.md#releases)).
 - Install the system's security updates, at a quiet time.
-- If only root may use the metadata service: repeat [the check of the rule](#b9-give-the-server-its-permissions), after the updates and
-  their reboot.
+- Repeat [the check of the metadata rule](#b9-give-the-server-its-permissions), after the updates and their reboot.
+  Look again whether each exception of A5 is still needed.
 
 ## Remaining risks
 
 - One server and one region: when it is down, synchronization waits. The app keeps working offline.
 - Up to about 5 minutes of the newest changes exist only on the server's disk.
-- Root on the server, and everybody in the group `docker`, can read all Dayflow secrets. So can every program that
-  you accepted in [step A5](#a5-who-uses-the-metadata-service).
+- Root on the server, and everybody in the group `docker`, can read all Dayflow secrets. So can every user
+  with an exception from [step A5](#a5-who-uses-the-metadata-service).
 - A complete loss of the server is not scripted and was not rehearsed
   ([The host is lost](../infrastructure/staging/RECOVERY.md#the-host-is-lost)).
 

@@ -7,7 +7,7 @@ first=false
 if [[ "${1:-}" == --first-install ]]; then first=true; elif (($# > 0)); then die 'usage: preflight.sh [--first-install]'; fi
 load_settings
 
-for tool in docker aws flock timeout mountpoint awk comm; do
+for tool in docker aws flock timeout mountpoint awk comm runuser; do
   command -v "$tool" > /dev/null || die "$tool is not installed"
 done
 version="$(bounded 30 docker compose version --short < /dev/null)" || die 'Docker Compose v2 is not installed'
@@ -97,4 +97,14 @@ for network in bridge dayflow-egress dayflow-edge; do
     && "$data" =~ ^(refused|unreachable|timeout|400|401|403|404|405)$ ]] \
     || die "no clear answer whether containers on the network $network can reach the instance metadata service (container exit $status, token request: ${token:-none}, data request: ${data:-none}); README.md, instance role"
 done
+# The same two requests from the host, as a user who is neither root nor an accepted exception (D-210).
+# The rule refuses the connection. Any answer of the service, even a refusal of its own, means that it is missing.
+status=0
+answer="$(bounded 60 runuser -u nobody -- bash -c "$probe" _ 169.254.169.254 80 < /dev/null)" || status=$?
+token="$(sed -nE 's/^token ([a-z0-9]+)$/\1/p' <<< "$answer")" data="$(sed -nE 's/^data ([a-z0-9]+)$/\1/p' <<< "$answer")"
+if [[ "$token" =~ ^([0-9]+|silent|garbled|interrupted)$ || "$data" =~ ^([0-9]+|silent|garbled|interrupted)$ ]]; then
+  die 'programs on this host that are not root can reach the instance metadata service: is dayflow-metadata.service active? (README.md, instance role)'
+fi
+[[ "$status" == 0 && "$token" =~ ^(refused|unreachable|timeout)$ && "$data" =~ ^(refused|unreachable|timeout)$ ]] \
+  || die "no clear answer whether programs on this host can reach the instance metadata service (exit $status, token request: ${token:-none}, data request: ${data:-none}); README.md, instance role"
 note 'preflight passed'

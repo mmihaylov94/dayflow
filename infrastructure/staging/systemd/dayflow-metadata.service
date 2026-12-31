@@ -1,5 +1,5 @@
-# Optional: of the programs on this host only root reaches the instance metadata service (README.md,
-# instance role). Enable it only after the decision in step A5 of the staging runbook.
+# Of the programs on this host only root reaches the instance metadata service (D-210; README.md, instance
+# role). Enable it in step B9 of the staging runbook, after step A5 has found what else uses the service.
 [Unit]
 Description=Dayflow: only root reaches the instance metadata service
 # A firewall service of the host replaces the rules when it starts.

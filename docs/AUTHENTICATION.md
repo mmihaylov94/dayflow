@@ -14,7 +14,7 @@ The everyday Android application stays offline. The owner approved P-64, P-65, P
 
 | Requirement | Decision |
 | --- | --- |
-| A Dayflow account is mandatory; there is no anonymous or guest mode | D-159 |
+| A Dayflow account is mandatory; there is no anonymous or guest mode. A planner from before accounts stays usable on its device until its data is moved | D-159, D-209 |
 | First use requires an internet connection | D-159 |
 | Google sign-in supports registration and returning users | D-159 |
 | A previously authenticated user keeps offline planner functionality | D-159, D-165 |

@@ -258,6 +258,8 @@ printf 'Filesystem blocks Used Available Capacity Mounted\\nfake 1 1 %s 50%% /\\
   sleep: '#!/usr/bin/env bash\nexit 0\n',
   mountpoint: '#!/usr/bin/env bash\n[[ ! -e "$FAKE/unmounted" ]]\n',
   ss: '#!/usr/bin/env bash\ncat "$FAKE/listening"\n',
+  // Only the preflight uses it, for its question as an ordinary user.
+  runuser: `${logged('runuser')}cat "$FAKE/metadata-host"\n`,
 };
 
 /** A staging host whose release OLD is serving, or an empty one. */
@@ -289,7 +291,7 @@ class Host {
     }
     const migrations = `${INPUTS.migrations.join('\n')}\n`;
     const answers: Record<string, string> = {
-      labels: `${NEW_REVISION} 1\n`, applied: migrations, unfinished: '', known: migrations, archive: '1\n', metadata: 'token silent\ndata 401\n', listening: 'LISTEN\n', members: '', log: '', fail: '', kill: '', meanwhile: '', 'docker-free': '9999999\n',
+      labels: `${NEW_REVISION} 1\n`, applied: migrations, unfinished: '', known: migrations, archive: '1\n', metadata: 'token silent\ndata 401\n', 'metadata-host': 'token refused\ndata refused\n', listening: 'LISTEN\n', members: '', log: '', fail: '', kill: '', meanwhile: '', 'docker-free': '9999999\n',
       info: info(backup('full', NOW - 20 * DAY), backup('full', NOW - 6 * DAY), backup('diff', NOW - 3600)),
       verify: 'stanza: dayflow\nstatus: ok\n',
     };
@@ -442,6 +444,22 @@ describe('preflight.sh', PARALLEL, () => {
     await h.passes('preflight.sh');
     h.write('fake/fail', '--entrypoint bash');
     await h.fails(/no clear answer .*container exit 1/, 'preflight.sh');
+  });
+
+  test('stops when a program of the host that is not root reaches the service, or the answer is unclear', async () => {
+    const h = host();
+    // Also an answer that refuses: the rule lets no answer through at all.
+    for (const answer of ['token 200\ndata 401\n', 'token refused\ndata 401\n', 'token silent\ndata refused\n', 'token 405\ndata 400\n']) {
+      h.write('fake/metadata-host', answer);
+      await h.fails(/: programs on this host that are not root can reach the instance metadata service/, 'preflight.sh');
+    }
+    for (const answer of ['', 'token refused\n', 'token error1\ndata refused\n']) {
+      h.write('fake/metadata-host', answer);
+      await h.fails(/: no clear answer whether programs on this host can reach the instance metadata service/, 'preflight.sh');
+    }
+    h.write('fake/metadata-host', 'token timeout\ndata unreachable\n');
+    assert.match(await h.passes('preflight.sh'), /preflight passed/);
+    assert.match(h.read('fake/log'), /^runuser -u nobody -- bash -c /m);
   });
 
   test('the probe reports one word for each request and nothing of the answer', async () => {
