@@ -72,7 +72,7 @@ internal class RoomMigrations(
     private var shown: String? = null
 
     override val state: StateFlow<MigrationState> =
-        combine(store.observe(), runner.percent, ::stateOf).stateIn(scope, SharingStarted.Eagerly, MigrationState())
+        combine(store.observe(), runner.percent, runner.isUnsaved, ::stateOf).stateIn(scope, SharingStarted.Eagerly, MigrationState())
 
     /** Removes the files that no migration needs any more, or that never belonged to one. Call it once at the start of the app. */
     suspend fun sweep() = lock.exclusively { sweepFiles() }
@@ -103,6 +103,8 @@ internal class RoomMigrations(
         // The reminder lock comes before the database's writer everywhere.
         val marks = attempt { platform.deliveredMarks() } ?: return ConfirmOutcome.Failed
         val (outcome, mayRun) = lock.exclusively {
+            // What the last set-up waited for says nothing about this one.
+            runner.isUnsaved.value = false
             val current = account()
             val stored = store.find()
             val isQuestion = stored != null && stored.isWaiting && stored.record?.step == MigrationStep.CHOICE
@@ -284,7 +286,7 @@ internal class RoomMigrations(
         scope.launch { engine.run(SyncTrigger.MANUAL) }
     }
 
-    private fun stateOf(stored: StoredMigration?, percent: Int?): MigrationState {
+    private fun stateOf(stored: StoredMigration?, percent: Int?, isUnsaved: Boolean): MigrationState {
         val record = stored?.record
         if (stored == null || !stored.isActive) return MigrationState(hasSavedCopy = record?.step == MigrationStep.DONE)
         return MigrationState(
@@ -307,6 +309,7 @@ internal class RoomMigrations(
             isBackupRenewed = record?.renewed == true,
             isCommitted = record?.committed == true,
             hasSavedCopy = record != null,
+            isUnsaved = isUnsaved && record?.step == MigrationStep.DOWNLOAD,
             percent = percent.takeIf { record?.step == MigrationStep.UPLOAD },
             isFinishing = record?.step == MigrationStep.COMMIT,
         )

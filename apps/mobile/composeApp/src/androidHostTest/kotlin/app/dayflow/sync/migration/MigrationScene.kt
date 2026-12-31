@@ -8,6 +8,7 @@ import app.dayflow.account.PendingWipe
 import app.dayflow.account.PlannerWipe
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
+import app.dayflow.account.WRITES_LIMIT
 import app.dayflow.account.WaitingChanges
 import app.dayflow.backup.AndroidPrivateDirectory
 import app.dayflow.backup.BackupAppVersion
@@ -24,6 +25,7 @@ import app.dayflow.backup.PrivateDirectory
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.Sha256BackupDigest
+import app.dayflow.backup.UnsavedWork
 import app.dayflow.backup.seedPopulated
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.DayflowDatabase
@@ -164,6 +166,13 @@ internal class MigrationScene(private val databases: TestDatabases) {
     /** Runs before a chosen document is read into the private copy. */
     var onCopy: suspend (BackupFileHandle) -> Unit = {}
 
+    /** How long the replacement of this device's data waits for what is not stored yet: the app's limit, unless a test means it to run out. */
+    @Volatile
+    var writesLimit = WRITES_LIMIT
+
+    /** Runs before the seal of a file of the migration is read, which it is once more just before the data is replaced. */
+    var onSeal: suspend (path: String) -> Unit = {}
+
     /** The free storage that the private copies see. */
     var freeBytes: Long? = null
 
@@ -259,6 +268,13 @@ internal class MigrationProcess(private val device: MigrationScene) {
     val scheduler = RecordingScheduler()
     var reconciled = 0
         private set
+
+    /** Where a screen of this process lives, as its ViewModel's own scope does. */
+    fun screenScope() = CoroutineScope(SupervisorJob(job) + main)
+
+    /** On what stands in for the main thread. */
+    suspend fun <T> onMain(block: () -> T): T = withContext(main) { block() }
+
     private val platform = object : BackupPlatform {
         override val appVersion = BackupAppVersion("test", 1)
         override suspend fun deliveredMarks() = device.marks
@@ -274,19 +290,27 @@ internal class MigrationProcess(private val device: MigrationScene) {
     val coordinator = RoomBindingCoordinator(database, epoch, device.credentials::installationId)
     val store = MigrationStore(database, epoch)
     val notices = RoomSyncNotices(database, epoch)
-    val directory = AndroidPrivateDirectory(device.root) { null }
+    val directory = AndroidPrivateDirectory(device.root) { null }.let { files ->
+        object : PrivateDirectory by files {
+            override suspend fun seal(path: String): FileSeal? {
+                device.onSeal(path)
+                return files.seal(path)
+            }
+        }
+    }
     private val files = MigrationFiles(database, directory, Sha256BackupDigest, device.clock, platform.appVersion)
     private val conflicts = RoomConflictStore(database)
     val bootstrapper = RoomBootstrapper(
         database, epoch, device.server, RoomServerRowWriter(database, conflicts, device.clock), conflicts, RoomSyncRuntimeStore(database, epoch),
         device.clock, pageRows = 5,
     )
+    val restores = RestoreCoordinator(epoch.value, device.clock)
+    private val unsaved = UnsavedWork(epoch, restores) { device.writesLimit }
     private val runner = MigrationRunner(
         database, epoch, store, files, directory, device.uploads,
         bootstrapper,
-        MergeEntries(database, conflicts, device.clock), notices, platform::deliveredMarks, coordinator::abandonMigration, chunkBytes = 2_048,
+        MergeEntries(database, conflicts, device.clock), notices, platform::deliveredMarks, coordinator::abandonMigration, unsaved, chunkBytes = 2_048,
     )
-    val restores = RestoreCoordinator(epoch.value, device.clock)
     private val copies = AndroidPrivateDirectory(device.copies) { device.documents.files[it.value]?.inputStream() }.let { files ->
         object : PrivateDirectory by files {
             override suspend fun usableBytes() = device.freeBytes ?: files.usableBytes()
@@ -300,7 +324,7 @@ internal class MigrationProcess(private val device: MigrationScene) {
     val journals = ReplaceJournal(database, epoch, notices)
     private val restorer = RestoreRunner(
         epoch, journals, payloads, UploadSession(device.uploads, copies, chunkBytes = 2_048), bootstrapper,
-        LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, restores),
+        LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, restores, unsaved),
     )
     val failures = ArrayList<String>()
     val engine = RoomSyncEngine(
@@ -323,7 +347,7 @@ internal class MigrationProcess(private val device: MigrationScene) {
         scope = CoroutineScope(job + Dispatchers.Unconfined),
     )
     val restore = RoomAccountRestores(
-        database, epoch, journals, payloads, restorer, notices, restores, engine, engine,
+        database, epoch, journals, payloads, restorer, notices, unsaved, engine, engine,
         account = { session()?.let { SetupAccount(it, EMAIL) } },
         syncApi = device.server, migrationApi = device.uploads, digest = Sha256BackupDigest, clock = device.clock,
         scope = CoroutineScope(job + Dispatchers.Unconfined),

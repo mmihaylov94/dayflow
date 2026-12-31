@@ -14,6 +14,7 @@ import app.dayflow.data.rawRows
 import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.migration.MigrationScene
 import app.dayflow.sync.wire.SyncReply
+import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -152,6 +153,42 @@ class LogoutDuringRestoreTest {
             process.ui { continueLogout() }
             awaitQuestion(LogoutProblem.RESTORE_UNCLEAR)
             confirmAndAwaitRemoval()
+        }
+    }
+
+    /**
+     * This device's part waits for a draft that cannot be stored. The user can still leave, and reads that the restore is not
+     * finished; one who stays has the text and the restore as before.
+     */
+    @Test
+    fun aRestoreThatWaitsForTheLastChangeCanBeLeft() {
+        for (isStaying in listOf(true, false)) databases.restoring {
+            backup()
+            val planner = openPlanner()
+            startWaitingRestore()
+            planner.drafts.failure = IOException("refused")
+            planner.type("Typed")
+            goOnline()
+            assertEquals(RunOutcome.OFFLINE, process.run())
+            assertEquals("server-replaced", phase())
+            uploads.calls.clear()
+            askToLogOut()
+            process.ui { continueLogout() }
+            assertNotNull(awaitQuestion(LogoutProblem.RESTORE_UNCLEAR).restoreId)
+            assertEquals("server-replaced", phase())
+            assertEquals("Typed", planner.title())
+            assertEquals(emptyList(), uploads.calls.toList(), "the account has answered already")
+            if (isStaying) {
+                planner.drafts.failure = null
+                process.ui { cancelLogout() }
+                process.background { while (phase() != null) delay(5) }
+                assertEquals("Typed", storedTitle())
+                assertEquals(emptyList(), uploads.calls.toList())
+            } else {
+                confirmAndAwaitRemoval()
+                planner.await("nothing of the account is on the screen") { it.editor == null }
+                assertNull(storedTitle())
+            }
         }
     }
 }

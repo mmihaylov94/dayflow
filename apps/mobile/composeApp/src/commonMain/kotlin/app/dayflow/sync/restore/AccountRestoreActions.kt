@@ -15,12 +15,14 @@ enum class AccountRestorePhase { NONE, UPLOAD, CANCELLING, DEVICE }
 
 /**
  * The restore into the account that is in progress. [percent]: how much of the backup has arrived, while it is being sent.
- * [needsStorage]: the last try on this device failed because the storage is nearly full.
+ * [needsStorage]: the last try on this device failed because the storage is nearly full. [isUnsaved]: it replaced nothing,
+ * because what the user did last on this device could not be stored.
  */
 data class AccountRestoreState(
     val phase: AccountRestorePhase = AccountRestorePhase.NONE,
     val percent: Int? = null,
     val needsStorage: Boolean = false,
+    val isUnsaved: Boolean = false,
 ) {
     val isActive: Boolean get() = phase != AccountRestorePhase.NONE
 }
@@ -51,6 +53,9 @@ enum class ConfirmRestoreOutcome {
 
     /** The copy or the account is not what the user saw. */
     CHANGED,
+
+    /** What the user did last on this device could not be stored, so nothing began. */
+    UNSAVED,
 
     FAILED,
 }

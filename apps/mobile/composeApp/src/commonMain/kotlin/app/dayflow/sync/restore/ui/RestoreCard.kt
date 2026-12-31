@@ -28,12 +28,13 @@ object RestoreTestTags {
 }
 
 /** The one line while a restore is under way. */
-internal enum class RestoreLine { UPLOAD, WAIT, CANCELLING, DEVICE, WAIT_DEVICE, SPACE, UPGRADE, NEWER, ERROR }
+internal enum class RestoreLine { UPLOAD, WAIT, CANCELLING, DEVICE, WAIT_DEVICE, SPACE, UNSAVED, UPGRADE, NEWER, ERROR }
 
 /** The line for [state], or null without a restore. [sync] is what the engine says of itself, which is never shown beside it. */
 internal fun restoreLineOf(state: AccountRestoreState, sync: SyncStatus?): RestoreLine? = when {
     !state.isActive -> null
     state.needsStorage -> RestoreLine.SPACE
+    state.isUnsaved -> RestoreLine.UNSAVED
     sync is SyncStatus.UpgradeRequired -> if (sync.isNewer) RestoreLine.NEWER else RestoreLine.UPGRADE
     state.phase == AccountRestorePhase.CANCELLING -> RestoreLine.CANCELLING
     sync == SyncStatus.Error -> RestoreLine.ERROR
@@ -48,7 +49,7 @@ internal val RestoreLine.icon: ImageVector?
         RestoreLine.WAIT, RestoreLine.WAIT_DEVICE -> PlannerIcons.CloudOff
         RestoreLine.CANCELLING -> PlannerIcons.Pending
         RestoreLine.NEWER -> PlannerIcons.InfoOutline
-        RestoreLine.SPACE, RestoreLine.UPGRADE, RestoreLine.ERROR -> PlannerIcons.ErrorOutline
+        RestoreLine.SPACE, RestoreLine.UNSAVED, RestoreLine.UPGRADE, RestoreLine.ERROR -> PlannerIcons.ErrorOutline
     }
 
 /** What the account card and the Backup page say and offer while a restore is under way, everything but its looks. */
@@ -63,7 +64,7 @@ internal class RestoreCardModel(private val state: AccountRestoreState, sync: Sy
     /** Once the account has the backup there is nothing to cancel any more. */
     fun actions(isFree: Boolean): List<PageAction> = listOfNotNull(
         PageAction(RestoreText.TRY_AGAIN, isFree, PageAction.Style.PRIMARY, onRetry).tagged(RestoreTestTags.RETRY)
-            .takeIf { line == RestoreLine.ERROR || line == RestoreLine.SPACE },
+            .takeIf { line == RestoreLine.ERROR || line == RestoreLine.SPACE || line == RestoreLine.UNSAVED },
         PageAction(RestoreText.CANCEL, isFree, PageAction.Style.PLAIN, onCancel).tagged(RestoreTestTags.CANCEL).takeIf { state.phase == AccountRestorePhase.UPLOAD },
     )
 }

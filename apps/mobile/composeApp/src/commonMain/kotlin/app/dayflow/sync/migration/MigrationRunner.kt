@@ -1,8 +1,9 @@
 package app.dayflow.sync.migration
 
-import app.dayflow.account.WRITES_LIMIT
 import app.dayflow.backup.DeliveredMark
 import app.dayflow.backup.PrivateDirectory
+import app.dayflow.backup.UnsavedWork
+import app.dayflow.backup.UnsavedWorkException
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.PlannerWriter
@@ -28,6 +29,9 @@ internal sealed interface MigrationOutcome {
     /** Only the user can go on, or the migration was given up. */
     data object Waiting : MigrationOutcome
 
+    /** Nothing was replaced, because what the user did last on this device is not stored. Another run tries it again. */
+    data object Unsaved : MigrationOutcome
+
     /** Another run goes on from the stored step. */
     class Failed(val reply: SyncReply<Nothing>) : MigrationOutcome
 
@@ -52,6 +56,7 @@ internal class MigrationRunner(
     private val notices: RoomSyncNotices,
     private val deliveredMarks: suspend () -> List<DeliveredMark>,
     private val release: suspend (SyncNotice.Kind?) -> Unit,
+    private val unsaved: UnsavedWork,
     chunkBytes: Int = UPLOAD_CHUNK_BYTES,
 ) {
     private val writer = PlannerWriter(database, epoch)
@@ -61,10 +66,17 @@ internal class MigrationRunner(
     /** How much of the upload has arrived in this process; null while none is under way. */
     val percent = MutableStateFlow<Int?>(null)
 
-    suspend fun run(session: SyncSession): MigrationOutcome = try {
-        Run(session).toEnd()
-    } finally {
-        percent.value = null
+    /** The account's data waits, because something on this device could not be stored. */
+    val isUnsaved = MutableStateFlow(false)
+
+    suspend fun run(session: SyncSession): MigrationOutcome {
+        var outcome: MigrationOutcome? = null
+        try {
+            return Run(session).toEnd().also { outcome = it }
+        } finally {
+            percent.value = null
+            isUnsaved.value = outcome == MigrationOutcome.Unsaved
+        }
     }
 
     /**
@@ -252,12 +264,17 @@ internal class MigrationRunner(
                     }
                     return MigrationOutcome.Waiting
                 }
-                // The screens start again, so what they are still writing ends first and is then sent like any later change.
-                epoch.awaitWrites(WRITES_LIMIT)
+                // The screens start again, so what they are still writing ends first and is then sent like any later change, and
+                // the text of an open editor is stored, which the planner opens again. The other ways to the end keep the screens.
+                if (!unsaved.settle().isStored) return MigrationOutcome.Unsaved
             }
             // Again: the download can have taken long.
             if (!files.isIntact(record.backup)) return askForExport(record, uploadId)
-            val report = if (isMerge) replaceRows(record, staged.moreWaiting) else epoch.reportingRefused { replaceRows(record, staged.moreWaiting) }
+            val report = try {
+                if (isMerge) replaceRows(record, staged.moreWaiting) else epoch.reportingRefused { replaceRows(record, staged.moreWaiting) }
+            } catch (_: UnsavedWorkException) {
+                return MigrationOutcome.Unsaved
+            }
             record.upload?.let { files.delete(it) }
             return MigrationOutcome.Bound(report.remindersChanged)
         }
@@ -277,6 +294,7 @@ internal class MigrationRunner(
                     isMerge -> notices.add(SyncNotice.Kind.DONE, database.syncStateDao().findOpenConflictIds().size)
                     else -> notices.add(SyncNotice.Kind.ACCOUNT_DATA)
                 }
+                if (!isMerge) unsaved.requireSettled()
                 added
             }
         }

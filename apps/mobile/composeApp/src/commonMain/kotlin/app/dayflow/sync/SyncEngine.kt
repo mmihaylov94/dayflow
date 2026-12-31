@@ -256,7 +256,7 @@ internal class RoomSyncEngine(
         when (val outcome = restore.run(session)) {
             RestoreProgress.Ended -> null
             // The user has to look at the last result first.
-            RestoreProgress.Waiting -> retry(Verdict.Retry(SyncFailure.LOCAL))
+            RestoreProgress.Waiting, RestoreProgress.Unsaved -> retry(Verdict.Retry(SyncFailure.LOCAL))
             RestoreProgress.WrongAccount -> stop(SyncBlock.ACCOUNT, session)
             is RestoreProgress.Failed -> onRefused(outcome.reply, session)
         }
@@ -282,6 +282,7 @@ internal class RoomSyncEngine(
             return when (outcome) {
                 is MigrationOutcome.Bound -> null.also { if (outcome.remindersChanged) app.reconcileReminders() }
                 MigrationOutcome.Waiting -> RunOutcome.NOT_BOUND
+                MigrationOutcome.Unsaved -> retry(Verdict.Retry(SyncFailure.LOCAL))
                 MigrationOutcome.WrongAccount -> stop(SyncBlock.ACCOUNT, session)
                 is MigrationOutcome.Failed -> onRefused(outcome.reply, session)
             }

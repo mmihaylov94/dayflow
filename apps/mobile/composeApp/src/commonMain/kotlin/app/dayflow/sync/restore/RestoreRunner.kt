@@ -24,6 +24,9 @@ internal sealed interface RestoreProgress {
     /** The result of an earlier restore is still on the screen. */
     data object Waiting : RestoreProgress
 
+    /** The account has the backup, and this device gets it once what the user did last is stored. */
+    data object Unsaved : RestoreProgress
+
     /** Another run goes on from the stored phase. */
     class Failed(val reply: SyncReply<Nothing>) : RestoreProgress
 
@@ -53,12 +56,19 @@ internal class RestoreRunner(
     /** The last try on this device failed, and there is hardly any storage left. */
     val isShortOfSpace = MutableStateFlow(false)
 
+    /** The last try on this device stopped before it replaced anything, because something here could not be stored. */
+    val isUnsaved = MutableStateFlow(false)
+
     suspend fun isActive(): Boolean = journals.find() != null
 
-    suspend fun run(session: SyncSession): RestoreProgress = try {
-        Run(session).toEnd()
-    } finally {
-        percent.value = null
+    suspend fun run(session: SyncSession): RestoreProgress {
+        var progress: RestoreProgress? = null
+        try {
+            return Run(session).toEnd().also { progress = it }
+        } finally {
+            percent.value = null
+            isUnsaved.value = progress == RestoreProgress.Unsaved
+        }
     }
 
     private class DamagedCopyException : Exception("The private copy of the backup is damaged")
@@ -175,13 +185,19 @@ internal class RestoreRunner(
                 is StageOutcome.Failed -> return RestoreProgress.Failed(outcome.reply)
                 StageOutcome.WrongAccount -> return RestoreProgress.WrongAccount
             }
-            try {
-                if (!localPhase.run(session, journal, staged.moreWaiting, started)) return RestoreProgress.Waiting
+            val end = try {
+                localPhase.run(session, journal, staged.moreWaiting, started)
             } catch (e: Exception) {
                 isShortOfSpace.value = payloads.isShortOfSpace()
                 throw e
             }
-            isShortOfSpace.value = false
+            // A full storage is also why a draft cannot be stored, and then it is what the user has to know.
+            isShortOfSpace.value = end == LocalPhase.End.UNSAVED && payloads.isShortOfSpace()
+            when (end) {
+                LocalPhase.End.WAITING -> return RestoreProgress.Waiting
+                LocalPhase.End.UNSAVED -> return RestoreProgress.Unsaved
+                LocalPhase.End.DONE -> Unit
+            }
             payloads.delete(journal.restoreId)
             return RestoreProgress.Ended
         }

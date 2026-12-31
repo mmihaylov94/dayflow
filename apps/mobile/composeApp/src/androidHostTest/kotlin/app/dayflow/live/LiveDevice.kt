@@ -41,6 +41,7 @@ import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreOutcome
 import app.dayflow.backup.Sha256BackupDigest
 import app.dayflow.backup.SharedPreferencesPostRestoreNotice
+import app.dayflow.backup.UnsavedWork
 import app.dayflow.data.AndroidSha1Digest
 import app.dayflow.data.CategoryRepository
 import app.dayflow.data.DataEpochCounter
@@ -235,16 +236,17 @@ internal class LiveDevice(
         private val migrationStore = MigrationStore(database, epoch)
         private val directory = AndroidPrivateDirectory(migrationFiles(context)) { null }
         private val setupFiles = MigrationFiles(database, directory, Sha256BackupDigest, clock, platform.appVersion)
+        private val unsaved = UnsavedWork(epoch, restoring)
         private val migrationRunner = MigrationRunner(
             database, epoch, migrationStore, setupFiles, directory, uploads, bootstrapper,
-            MergeEntries(database, RoomConflictStore(database), clock), notices, platform::deliveredMarks, coordinator::abandonMigration, chunkBytes,
+            MergeEntries(database, RoomConflictStore(database), clock), notices, platform::deliveredMarks, coordinator::abandonMigration, unsaved, chunkBytes,
         )
         private val copies = AndroidPrivateDirectory(restoreFiles(context)) { documents.files[it.value]?.inputStream() }
         val journals = ReplaceJournal(database, epoch, notices)
         private val payloads = RestorePayload(copies, documents, Sha256BackupDigest, clock, platform.appVersion)
         private val restorer = RestoreRunner(
             epoch, journals, payloads, UploadSession(uploads, copies, chunkBytes), bootstrapper,
-            LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, restoring),
+            LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, restoring, unsaved),
         )
         val engine = RoomSyncEngine(
             database = database,
@@ -274,7 +276,7 @@ internal class LiveDevice(
             syncApi = api, migrationApi = uploads, documents = documents, digest = Sha256BackupDigest, platform = platform, scope = started,
         )
         val restores = RoomAccountRestores(
-            database, epoch, journals, payloads, restorer, notices, restoring, engine, engine, account,
+            database, epoch, journals, payloads, restorer, notices, unsaved, engine, engine, account,
             syncApi = api, migrationApi = uploads, digest = Sha256BackupDigest, clock = clock, scope = started,
         )
         val main = Dispatchers.Default.limitedParallelism(1)

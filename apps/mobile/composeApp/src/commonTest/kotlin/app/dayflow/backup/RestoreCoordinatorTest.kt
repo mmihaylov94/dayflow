@@ -106,9 +106,13 @@ class RestoreCoordinatorTest {
     fun theOpenEditorIsAskedToSaveItsDraft() = runTest(timeout = 30.seconds) {
         coordinator.flushDraft()
         var saved = 0
-        coordinator.setDraftFlush { saved++ }
+        val editor = object : OpenEditor {
+            override val hasUnstoredText = false
+            override suspend fun store() = DraftFlush.STORED.also { saved++ }
+        }
+        coordinator.addEditor(editor)
         coordinator.flushDraft()
-        coordinator.setDraftFlush(null)
+        coordinator.removeEditor(editor)
         coordinator.flushDraft()
         assertEquals(1, saved)
     }

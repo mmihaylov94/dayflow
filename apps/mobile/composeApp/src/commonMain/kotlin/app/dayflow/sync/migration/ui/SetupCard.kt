@@ -50,7 +50,7 @@ object SetupTestTags {
 
 /** The one line on the account card while a set-up is under way. */
 internal enum class SetupLine {
-    UPLOAD, WAIT, WAIT_DOWNLOAD, FINISH, DOWNLOAD, CANCELLING, EXPORT, CHOICE, CHOICE_EMPTY, FRESH_EXPORT, UPGRADE, NEWER, ERROR
+    UPLOAD, WAIT, WAIT_DOWNLOAD, UNSAVED, FINISH, DOWNLOAD, CANCELLING, EXPORT, CHOICE, CHOICE_EMPTY, FRESH_EXPORT, UPGRADE, NEWER, ERROR
 }
 
 /**
@@ -64,7 +64,7 @@ internal fun setupLineOf(state: MigrationState, sync: SyncStatus?): SetupLine? {
         MigrationPhase.CHOICE -> return if (state.reason == ChoiceReason.ACCOUNT_EMPTY) SetupLine.CHOICE_EMPTY else SetupLine.CHOICE
         MigrationPhase.CANCELLING -> SetupLine.CANCELLING
         MigrationPhase.UPLOAD -> SetupLine.WAIT
-        MigrationPhase.DOWNLOAD -> SetupLine.WAIT_DOWNLOAD
+        MigrationPhase.DOWNLOAD -> if (state.isUnsaved) return SetupLine.UNSAVED else SetupLine.WAIT_DOWNLOAD
     }
     return when (sync) {
         is SyncStatus.UpgradeRequired -> if (sync.isNewer) SetupLine.NEWER else SetupLine.UPGRADE
@@ -85,7 +85,7 @@ internal val SetupLine.icon: ImageVector?
         SetupLine.WAIT, SetupLine.WAIT_DOWNLOAD -> PlannerIcons.CloudOff
         SetupLine.CANCELLING, SetupLine.EXPORT -> PlannerIcons.Pending
         SetupLine.CHOICE, SetupLine.CHOICE_EMPTY, SetupLine.NEWER -> PlannerIcons.InfoOutline
-        SetupLine.FRESH_EXPORT, SetupLine.UPGRADE, SetupLine.ERROR -> PlannerIcons.ErrorOutline
+        SetupLine.UNSAVED, SetupLine.FRESH_EXPORT, SetupLine.UPGRADE, SetupLine.ERROR -> PlannerIcons.ErrorOutline
     }
 
 /** One status with its icon, title and text. [percent]: how far [progress] is, if that is known. */
@@ -122,7 +122,7 @@ internal class SetupCardModel(private val setup: SetupViewModel, sync: SyncStatu
             null -> if (hasUnboundData) listOf(action(SetupText.TITLE, SetupTestTags.START, isPrimary = true, onClick = setup::open)) else emptyList()
             SetupLine.EXPORT, SetupLine.CHOICE, SetupLine.CHOICE_EMPTY, SetupLine.FRESH_EXPORT ->
                 listOfNotNull(action(SetupText.CONTINUE, SetupTestTags.CONTINUE, isPrimary = true, onClick = setup::goOn), cancel)
-            SetupLine.ERROR -> listOfNotNull(action(SetupText.TRY_AGAIN, SetupTestTags.RETRY, isPrimary = true, onClick = setup::retry), cancel)
+            SetupLine.ERROR, SetupLine.UNSAVED -> listOfNotNull(action(SetupText.TRY_AGAIN, SetupTestTags.RETRY, isPrimary = true, onClick = setup::retry), cancel)
             SetupLine.UPLOAD, SetupLine.WAIT, SetupLine.WAIT_DOWNLOAD, SetupLine.FINISH, SetupLine.DOWNLOAD, SetupLine.UPGRADE,
             SetupLine.NEWER,
             -> listOfNotNull(cancel)

@@ -356,7 +356,7 @@ private fun PlannerRoot(
     val state = viewModel.uiState
     // While a restore runs or its result waits, the Backup screen stays in front, also after recreation.
     val isRestoreInFront = mustShowRestore(restoreState, accounts?.uiState?.logout)
-    LaunchedEffect(isRestoreInFront, state.destination) {
+    LaunchedEffect(isRestoreInFront, state.destination, state.editor == null) {
         if (isRestoreInFront && backupViewModel != null) viewModel.showRestoreInProgress()
     }
     val listsState = listsViewModel.uiState

@@ -31,7 +31,7 @@ class DataEpochCounter internal constructor() {
     private val writes = MutableStateFlow(emptySet<Job>())
 
     /** The current epoch; observers adopt a replacement when it grows. [keepsDataSince] tells what kind it was. */
-    val value: StateFlow<Long> = EpochFlow(current, lastOther, writes)
+    val value: StateFlow<Long> = EpochFlow(current, lastOther, writes, ::onRefused)
 
     /** The last epoch that reported what it refused, and how many writes that were. */
     private val lastReporting = MutableStateFlow(0L)
@@ -62,9 +62,14 @@ class DataEpochCounter internal constructor() {
     /** A write of a screen is still on its way, for example a draft that is saved a moment after the last letter. */
     internal val hasOpenWrites: Boolean get() = writes.value.isNotEmpty()
 
-    /** Lets the writes that are on their way end, for at most [limit]. Never from inside a transaction, which they may need. */
-    internal suspend fun awaitWrites(limit: Duration) {
-        withTimeoutOrNull(limit) { writes.first { it.isEmpty() } }
+    /**
+     * Lets the writes that are on their way end, for at most [limit]. False: some have not. Never from inside a transaction,
+     * which they may need.
+     */
+    internal suspend fun awaitWrites(limit: Duration): Boolean = withTimeoutOrNull(limit) { awaitWrites() } != null
+
+    internal suspend fun awaitWrites() {
+        writes.first { it.isEmpty() }
     }
 
     /**
@@ -82,14 +87,23 @@ class DataEpochCounter internal constructor() {
 
 /** The epoch, with the last one that brought other data: a backup, an account's first download or an emptied planner. */
 @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
-private class EpochFlow(current: StateFlow<Long>, val lastOther: StateFlow<Long>, val writes: MutableStateFlow<Set<Job>>) :
-    StateFlow<Long> by current
+private class EpochFlow(
+    current: StateFlow<Long>,
+    val lastOther: StateFlow<Long>,
+    val writes: MutableStateFlow<Set<Job>>,
+    val onRefused: (started: Long) -> Unit,
+) : StateFlow<Long> by current
 
 /**
  * Whether every replacement after [epoch] brought the same account's data again (a reset or a repair). False for a flow that
  * does not come from a [DataEpochCounter]: other data is the assumption that never mixes two planners.
  */
 internal fun StateFlow<Long>.keepsDataSince(epoch: Long): Boolean = this is EpochFlow && lastOther.value <= epoch
+
+/** What the user did under epoch [epoch] came too late to be written at all, which counts as a write that was refused. */
+internal fun StateFlow<Long>.refuse(epoch: Long) {
+    (this as? EpochFlow)?.onRefused?.invoke(epoch)
+}
 
 /**
  * Launches a write of a screen that shows the data of epoch [epoch] of [epochs]. Once other data is there it writes nothing

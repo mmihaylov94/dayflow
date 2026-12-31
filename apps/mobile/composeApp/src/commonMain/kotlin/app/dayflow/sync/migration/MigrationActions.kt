@@ -69,7 +69,8 @@ enum class ChoiceReason {
 /**
  * [counts] is what the automatic backup holds. [isBackupRenewed]: the first one was damaged, so another export is asked for.
  * [isCommitted]: the account has this device's data, so it is too late to cancel. [percent] is how much of the upload has
- * arrived, null while that is not known, and [isFinishing] says that all of it has.
+ * arrived, null while that is not known, and [isFinishing] says that all of it has. [isUnsaved]: the account's data waits,
+ * because what the user did last on this device could not be stored.
  */
 data class MigrationState(
     val phase: MigrationPhase = MigrationPhase.NONE,
@@ -83,6 +84,7 @@ data class MigrationState(
     val hasSavedCopy: Boolean = false,
     val percent: Int? = null,
     val isFinishing: Boolean = false,
+    val isUnsaved: Boolean = false,
 )
 
 sealed interface MigrationLook {

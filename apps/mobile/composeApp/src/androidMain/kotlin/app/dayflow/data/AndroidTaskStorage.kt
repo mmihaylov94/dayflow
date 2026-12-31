@@ -17,6 +17,7 @@ import app.dayflow.backup.BackupStore
 import app.dayflow.backup.PendingRestoreMarker
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.Sha256BackupDigest
+import app.dayflow.backup.UnsavedWork
 import app.dayflow.sync.RoomSyncEngine
 import app.dayflow.sync.SessionSource
 import app.dayflow.sync.SyncConnection
@@ -166,9 +167,10 @@ fun createSyncConnection(
     val store = MigrationStore(database, epoch)
     val directory = AndroidPrivateDirectory(context, migrationFiles(context))
     val files = MigrationFiles(database, directory, Sha256BackupDigest, clock, platform.appVersion)
+    val unsaved = UnsavedWork(epoch, coordinator)
     val runner = MigrationRunner(
         database, epoch, store, files, directory, uploads, bootstrapper,
-        MergeEntries(database, RoomConflictStore(database), clock), notices, platform::deliveredMarks, bindings::abandonMigration,
+        MergeEntries(database, RoomConflictStore(database), clock), notices, platform::deliveredMarks, bindings::abandonMigration, unsaved,
     )
     val documents = AndroidBackupFileIo(context)
     val copies = AndroidPrivateDirectory(context, restoreFiles(context))
@@ -176,7 +178,7 @@ fun createSyncConnection(
     val payloads = RestorePayload(copies, documents, Sha256BackupDigest, clock, platform.appVersion)
     val restorer = RestoreRunner(
         epoch, journals, payloads, UploadSession(uploads, copies), bootstrapper,
-        LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, coordinator),
+        LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, coordinator, unsaved),
     )
     val syncEngine = RoomSyncEngine(
         database = database,
@@ -199,7 +201,7 @@ fun createSyncConnection(
         syncApi = api, migrationApi = uploads, documents = documents, digest = Sha256BackupDigest, platform = platform, scope = scope,
     )
     val restores = RoomAccountRestores(
-        database, epoch, journals, payloads, restorer, notices, coordinator, syncEngine, syncEngine, account,
+        database, epoch, journals, payloads, restorer, notices, unsaved, syncEngine, syncEngine, account,
         syncApi = api, migrationApi = uploads, digest = Sha256BackupDigest, clock = clock, scope = scope,
     )
     return SyncConnection(syncEngine, scheduler, migrations, restores, notices)

@@ -73,7 +73,7 @@ sealed interface RestoreState {
 class RestoreCoordinator(val dataEpoch: StateFlow<Long>, private val clock: Clock = Clock.System) {
     private val current = MutableStateFlow<RestoreState>(RestoreState.Idle)
     private val lastId = MutableStateFlow(0L)
-    private val draftFlush = MutableStateFlow<(suspend () -> Unit)?>(null)
+    private val editors = MutableStateFlow(emptyList<OpenEditor>())
 
     val state: StateFlow<RestoreState> = current.asStateFlow()
 
@@ -102,20 +102,17 @@ class RestoreCoordinator(val dataEpoch: StateFlow<Long>, private val clock: Cloc
         current.compareAndSet(RestoreState.Restoring(id), RestoreState.Idle)
     }
 
-    /** [flush] writes what the open editor holds and has not saved yet; null when no editor is open. */
-    fun setDraftFlush(flush: (suspend () -> Unit)?) {
-        draftFlush.value = flush
-    }
+    /** A planner with an [editor] of its own is there. A second one can come before the first is gone, and either can stay. */
+    fun addEditor(editor: OpenEditor) = editors.update { it + editor }
 
-    /** The planner that set [flush] is gone. The one of a planner that came after it stays. */
-    fun clearDraftFlush(flush: suspend () -> Unit) {
-        draftFlush.compareAndSet(flush, null)
-    }
+    /** The planner of [editor] is gone. */
+    fun removeEditor(editor: OpenEditor) = editors.update { it - editor }
 
-    /** Saves the open editor's draft before its data is replaced. It returns when the draft is stored. */
-    suspend fun flushDraft() {
-        draftFlush.value?.invoke()
-    }
+    /** Has every open editor store its draft, and says what came of it: of several, the answer that needs the most care. */
+    suspend fun flushDraft(): DraftFlush = editors.value.maxOfOrNull { it.store() } ?: DraftFlush.NOTHING
+
+    /** Whether an editor holds something that is only on the screen. For any thread; it waits for nothing. */
+    val hasUnstoredText: Boolean get() = editors.value.any { it.hasUnstoredText }
 
     /** Restoring [id] -> Finished with [outcome]; ignored for another id. */
     fun finish(id: Long, outcome: RestoreOutcome) {

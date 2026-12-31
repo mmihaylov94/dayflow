@@ -18,7 +18,9 @@ import app.dayflow.testing.TestClock
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -125,5 +127,22 @@ class AccountRestoreDraftTest {
         }
         withContext(Dispatchers.Default) { withTimeout(20.seconds) { coordinator.flushDraft() } }
         assertEquals(listOf("Of the second"), database.backupDao().drafts().map { it.title })
+    }
+
+    /** The other way round: a second planner that has come and gone does not stop the first from being asked. */
+    @Test
+    fun thePlannerThatStaysIsStillAsked() = runBlocking {
+        val database = databases.open(databases.newName())
+        val first = planner(database)
+        val second = planner(database)
+        onMain {
+            ViewModelStore().apply { put("planner", second) }.clear()
+            first.startNewTask(TestCategories.FITNESS.id)
+            first.updateTitle("Of the first")
+        }
+        assertTrue(coordinator.hasUnstoredText)
+        assertEquals(DraftFlush.STORED, withContext(Dispatchers.Default) { withTimeout(20.seconds) { coordinator.flushDraft() } })
+        assertEquals(listOf("Of the first"), database.backupDao().drafts().map { it.title })
+        assertFalse(coordinator.hasUnstoredText)
     }
 }

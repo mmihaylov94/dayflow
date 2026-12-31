@@ -5,12 +5,11 @@ import androidx.room.useReaderConnection
 import app.dayflow.account.BindingState
 import app.dayflow.account.LAST_SYNC_LIMIT
 import app.dayflow.account.UnfinishedWork
-import app.dayflow.account.WRITES_LIMIT
 import app.dayflow.account.attempt
 import app.dayflow.account.waitingChanges
 import app.dayflow.backup.BackupDigest
 import app.dayflow.backup.BackupFileHandle
-import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.UnsavedWork
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.PlannerWriter
@@ -48,7 +47,7 @@ internal class RoomAccountRestores(
     private val payloads: RestorePayload,
     private val runner: RestoreRunner,
     private val notices: RoomSyncNotices,
-    private val coordinator: RestoreCoordinator,
+    private val unsaved: UnsavedWork,
     private val engine: SyncEngine,
     private val lock: SyncLock,
     private val account: suspend () -> SetupAccount?,
@@ -69,7 +68,7 @@ internal class RoomAccountRestores(
     private var copying: String? = null
 
     override val state: StateFlow<AccountRestoreState> =
-        combine(journals.observe(), runner.percent, runner.isShortOfSpace, ::stateOf).stateIn(scope, SharingStarted.Eagerly, AccountRestoreState())
+        combine(journals.observe(), runner.percent, runner.isShortOfSpace, runner.isUnsaved, ::stateOf).stateIn(scope, SharingStarted.Eagerly, AccountRestoreState())
 
     init {
         scope.launch {
@@ -145,9 +144,9 @@ internal class RoomAccountRestores(
             SyncReply.NoAnswer -> return ConfirmRestoreOutcome.OFFLINE
             else -> return ConfirmRestoreOutcome.FAILED
         }
-        // What was typed before the confirmation belongs to what the restore replaces.
-        withTimeoutOrNull(WRITES_LIMIT) { coordinator.flushDraft() }
-        epoch.awaitWrites(WRITES_LIMIT)
+        // What was typed before the confirmation belongs to what the restore replaces. When it cannot be stored, nobody could
+        // tell it from what is typed afterwards, so the restore does not begin.
+        if (!unsaved.settle().isStored) return ConfirmRestoreOutcome.UNSAVED
         val outcome = lock.exclusively {
             val now = account()
             val copy = prepared?.takeIf { it.id == id && it.accountId == now?.session?.accountId } ?: return@exclusively ConfirmRestoreOutcome.CHANGED
@@ -156,6 +155,7 @@ internal class RoomAccountRestores(
             prepared = null
             // What an earlier restore ran into says nothing about this one, which can be another account's.
             runner.isShortOfSpace.value = false
+            runner.isUnsaved.value = false
             ConfirmRestoreOutcome.STARTED
         }
         if (outcome == ConfirmRestoreOutcome.STARTED) startRun()
@@ -229,9 +229,9 @@ internal class RoomAccountRestores(
         scope.launch { engine.run(SyncTrigger.MANUAL) }
     }
 
-    private fun stateOf(journal: SyncReplaceJournalEntity?, percent: Int?, isShortOfSpace: Boolean): AccountRestoreState = when {
+    private fun stateOf(journal: SyncReplaceJournalEntity?, percent: Int?, isShortOfSpace: Boolean, isUnsaved: Boolean): AccountRestoreState = when {
         journal == null -> AccountRestoreState()
-        journal.step == RestorePhase.SERVER_REPLACED -> AccountRestoreState(AccountRestorePhase.DEVICE, needsStorage = isShortOfSpace)
+        journal.step == RestorePhase.SERVER_REPLACED -> AccountRestoreState(AccountRestorePhase.DEVICE, needsStorage = isShortOfSpace, isUnsaved = isUnsaved)
         journal.cancelRequested -> AccountRestoreState(AccountRestorePhase.CANCELLING)
         else -> AccountRestoreState(AccountRestorePhase.UPLOAD, percent.takeIf { journal.step == RestorePhase.UPLOADING })
     }

@@ -148,7 +148,7 @@ class RestoreScreensTest {
     @Test
     fun withoutAConnectionItAsksAgainAndNothingIsLost() = page { test ->
         choose()
-        for (outcome in listOf(ConfirmRestoreOutcome.OFFLINE, ConfirmRestoreOutcome.FAILED)) {
+        for (outcome in listOf(ConfirmRestoreOutcome.OFFLINE, ConfirmRestoreOutcome.UNSAVED, ConfirmRestoreOutcome.FAILED)) {
             restore.confirmed = { outcome }
             model.requestReplace()
             assertNull(preview.problem)
@@ -319,8 +319,8 @@ class RestoreScreensTest {
 
     private fun AccountScene.card() = AccountCardModel(accounts, ConflictCounts(0, 0), TIMES, setup, null)
 
-    private fun TestScope.show(phase: AccountRestorePhase, percent: Int? = null, needsStorage: Boolean = false) {
-        restore.state.value = AccountRestoreState(phase, percent, needsStorage)
+    private fun TestScope.show(phase: AccountRestorePhase, percent: Int? = null, needsStorage: Boolean = false, isUnsaved: Boolean = false) {
+        restore.state.value = AccountRestoreState(phase, percent, needsStorage, isUnsaved)
         runCurrent()
     }
 
@@ -359,6 +359,18 @@ class RestoreScreensTest {
         card().actions.tap("Try again")
         test.runCurrent()
         assertEquals(1, runs)
+        // F001-1: the last try waited for something that could not be stored. That is no matter of the connection.
+        for (status in listOf(OFFLINE, SyncStatus.Error)) {
+            engine(test, status, pending = 2)
+            test.show(AccountRestorePhase.DEVICE, isUnsaved = true)
+            assertEquals("The restore waits for your last change", card().setupStatus?.title)
+            assertFalse("Cancel restore" in card().actions.labels)
+        }
+        card().actions.tap("Try again")
+        test.runCurrent()
+        assertEquals(2, runs)
+        test.show(AccountRestorePhase.DEVICE, needsStorage = true, isUnsaved = true)
+        assertEquals("Not enough free storage", card().setupStatus?.title, "why it could not be stored")
         RestoreLine.entries.map(RestoreText::line).forEach { (title, text) -> assertPlain(title); assertPlain(text) }
         test.show(AccountRestorePhase.NONE)
         assertNotNull(card().sync)

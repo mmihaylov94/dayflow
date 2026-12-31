@@ -255,6 +255,11 @@ class SetupScreensTest {
         val download = MigrationState(MigrationPhase.DOWNLOAD, MigrationChoice.ACCOUNT)
         check(download, syncing, "Getting your account's data…", GOES_ON, "Cancel")
         check(download, offline, "Waiting for a connection", "Setting up sync goes on by itself. $GOES_ON", "Cancel")
+        check(
+            download.copy(isUnsaved = true), offline, "Setting up sync waits for your last change",
+            "This device gets your account's data once your last change here is saved. If a task is open, save it or discard it.",
+            "Try again", "Cancel",
+        )
         check(download.copy(isCommitted = true), syncing, "Getting your account's data…", GOES_ON)
         check(
             MigrationState(MigrationPhase.CANCELLING), offline, "Cancels when you're online again",

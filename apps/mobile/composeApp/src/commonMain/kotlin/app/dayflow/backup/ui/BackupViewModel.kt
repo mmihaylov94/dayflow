@@ -372,7 +372,7 @@ class BackupViewModel(
                     onAccountRestoreStarted()
                 }
                 ConfirmRestoreOutcome.CHANGED -> if (isShown) uiState = uiState.copy(phase = BackupPhase.NotNow(RestoreText.CHANGED))
-                ConfirmRestoreOutcome.OFFLINE, ConfirmRestoreOutcome.FAILED ->
+                ConfirmRestoreOutcome.OFFLINE, ConfirmRestoreOutcome.UNSAVED, ConfirmRestoreOutcome.FAILED ->
                     if (isShown) uiState = uiState.copy(phase = preview.copy(isConfirming = false, problem = outcome, export = BackupPhase.Idle))
             }
         }
