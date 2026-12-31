@@ -1,6 +1,5 @@
 # Insert before general allow rules, preserving administrative local socket access.
 host dayflow dayflow_runtime  <api-db-ip>/32 scram-sha-256
-host dayflow dayflow_runtime  <purge-db-ip>/32 scram-sha-256
 host dayflow dayflow_migrator <migration-db-ip>/32 scram-sha-256
 host all dayflow_runtime,dayflow_migrator all reject
 host dayflow all all reject

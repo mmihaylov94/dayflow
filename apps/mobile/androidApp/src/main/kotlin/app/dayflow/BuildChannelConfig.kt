@@ -1,14 +1,14 @@
 package app.dayflow
 
-/** The Android build channels (D-194): the owner's offline planner and the connected v3 development app. */
+/** The Android build channels (D-194): the owner's planner and the connected v3 development app. */
 enum class BuildChannel { Everyday, Dev }
 
 /**
  * This build's channel configuration, fixed at build time by the `channel` flavor in `androidApp/build.gradle.kts`.
  * [DayflowApplication] hands it to the channel's `createAccounts` (V3-14).
  *
- * @property accountsEnabled false in everyday until the activation gate V3-19 (D-166).
- * @property backendBaseUrl null when the channel has no backend (everyday).
+ * @property accountsEnabled enabled in both channels.
+ * @property backendBaseUrl null when the channel has no backend.
  */
 data class BuildChannelConfig(
     val channel: BuildChannel,

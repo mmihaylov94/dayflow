@@ -1,71 +1,66 @@
-name: dayflow-shared
-
-x-service: &service
+name: dayflow
+x-app: &app
+  image: ${DAYFLOW_IMAGE:-ghcr.io/mmihaylov94/dayflow-backend:latest}
   init: true
   read_only: true
+  tmpfs: ["/tmp"]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
-  pids_limit: 200
-  stop_grace_period: 75s
   logging:
-    driver: json-file
-    options: { max-size: 10m, max-file: "5" }
-
-x-backend: &backend
-  <<: *service
-  image: ${DAYFLOW_BACKEND_IMAGE:?use bin/deploy.sh}
-  user: "1000:1000"
-  mem_limit: 512m
-  tmpfs: ["/tmp"]
+    driver: local
 
 services:
-  backend:
-    <<: *backend
-    restart: on-failure
-    env_file: &runtime
-      - path: ${DAYFLOW_RUNTIME_DIR:?}/backend.env
-        format: raw
+  migrate:
+    <<: *app
+    mem_limit: 384m
     networks:
-      db: { ipv4_address: "${DAYFLOW_API_ADDRESS:?}" }
+      db: { ipv4_address: "${MIGRATE_IP:?}" }
+    environment:
+      DATABASE_URL: postgresql://dayflow_migrator:${MIGRATOR_PASSWORD:?}@postgres:5432/dayflow
+    volumes:
+      - ./postgres/grants.sql:/grants.sql:ro
+    command:
+      - sh
+      - -ec
+      - |
+        node node_modules/prisma/build/index.js migrate deploy
+        node node_modules/prisma/build/index.js db execute --file /grants.sql
+  backend:
+    <<: *app
+    restart: unless-stopped
+    mem_limit: 384m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    networks:
+      db: { ipv4_address: "${API_IP:?}" }
       proxy: {}
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATABASE_URL: postgresql://dayflow_runtime:${RUNTIME_PASSWORD:?}@postgres:5432/dayflow
+      AUTH_SECRET: ${AUTH_SECRET:?}
+      REGISTRATION_EMAILS: ${REGISTRATION_EMAILS:?}
+      GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:?}
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: "587"
+      SMTP_SECURITY: starttls
+      SMTP_USER: ${SMTP_USER:?}
+      SMTP_FROM: ${SMTP_USER:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+      TRUSTED_PROXY_ADDRESSES: ${TRAEFIK_IP:?}
     labels:
       traefik.enable: "true"
-      traefik.docker.network: "${DAYFLOW_PROXY_NETWORK:?}"
+      traefik.docker.network: dayflow-proxy
       traefik.http.routers.dayflow.rule: "Host(`dayflow-api.mihaylov.io`)"
-      traefik.http.routers.dayflow.entrypoints: "${DAYFLOW_ENTRYPOINT:?}"
+      traefik.http.routers.dayflow.entrypoints: "${TRAEFIK_ENTRYPOINT:?}"
       traefik.http.routers.dayflow.tls: "true"
-      traefik.http.routers.dayflow.tls.certresolver: "${DAYFLOW_RESOLVER:?}"
+      traefik.http.routers.dayflow.tls.certresolver: "${TRAEFIK_RESOLVER:?}"
       traefik.http.services.dayflow.loadbalancer.server.port: "3000"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1))"]
       interval: 15s
-      timeout: 6s
+      timeout: 5s
       retries: 4
-      start_period: 60s
-      start_interval: 2s
-
-  # The release step: bin/deploy.sh runs it with the new image before the switch.
-  migrate:
-    <<: *backend
-    mem_limit: 384m
-    profiles: [jobs]
-    command: ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
-    env_file:
-      - path: ${DAYFLOW_RUNTIME_DIR:?}/migrate.env
-        format: raw
-    networks:
-      db: { ipv4_address: "${DAYFLOW_MIGRATE_ADDRESS:?}" }
-
-  # Hourly, through bin/purge.sh.
-  purge:
-    <<: *backend
-    mem_limit: 256m
-    profiles: [jobs]
-    command: ["node", "dist/purge.js"]
-    env_file: *runtime
-    networks:
-      db: { ipv4_address: "${DAYFLOW_PURGE_ADDRESS:?}" }
-
 networks:
-  db: { external: true, name: "${DAYFLOW_DB_NETWORK:?}" }
-  proxy: { external: true, name: "${DAYFLOW_PROXY_NETWORK:?}" }
+  db: { external: true, name: dayflow-db }
+  proxy: { external: true, name: dayflow-proxy }

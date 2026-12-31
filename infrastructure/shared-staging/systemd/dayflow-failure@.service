@@ -1,8 +1,0 @@
-# Sends one alert that names the failed unit (the instance name).
-[Unit]
-Description=Dayflow failure alert for %i
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/bash /opt/dayflow/staging/bin/notify-failure.sh %i
-TimeoutStartSec=60

@@ -26,25 +26,23 @@ android {
         applicationId = "app.dayflow"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "3.0.0"
     }
 
     buildFeatures {
         buildConfig = true
     }
 
-    // Build channels (D-194, docs/V3_SPEC.md section 8). They exist only in this module. A dependency that adds
-    // manifest components or INTERNET (WorkManager, Credential Manager, Ktor) is declared with devImplementation.
     flavorDimensions += "channel"
     productFlavors {
-        // The owner's installed offline planner: application ID, name, icon and signing stay as they were.
+        // The owner's installed planner: application ID, name, icon and signing stay as they were.
         create("everyday") {
             dimension = "channel"
             isDefault = true
             buildConfigField("String", "BUILD_CHANNEL", "\"everyday\"")
-            buildConfigField("boolean", "ACCOUNTS_ENABLED", "false")
-            buildConfigField("String", "BACKEND_BASE_URL", "\"\"")
+            buildConfigField("boolean", "ACCOUNTS_ENABLED", "true")
+            buildConfigField("String", "BACKEND_BASE_URL", "\"https://dayflow-api.mihaylov.io\"")
         }
         // Installs beside everyday with its own data. BACKEND_BASE_URL is set in onVariants below.
         create("dev") {
@@ -67,16 +65,14 @@ dependencies {
     implementation(project(":composeApp"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)
-    // Accounts (V3-14), dev only: the HTTP engine and Google sign-in. checkEveryday*MergedManifest rejects them there.
-    "devImplementation"(libs.ktor.client.android)
-    "devImplementation"(libs.androidx.credentials)
-    "devImplementation"(libs.androidx.credentials.play.services)
-    "devImplementation"(libs.googleid)
-    // Background synchronization (V3-15a), dev only, for the same reason.
-    "devImplementation"(libs.androidx.work.runtime)
+    implementation(libs.ktor.client.android)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.googleid)
+    implementation(libs.androidx.work.runtime)
     constraints {
-        "devImplementation"(libs.androidx.fragment) {
-            because("The dev app contains it; without this, compilation and lint see 1.2.5, which breaks registerForActivityResult")
+        implementation(libs.androidx.fragment) {
+            because("The app contains it; without this, compilation and lint see 1.2.5, which breaks registerForActivityResult")
         }
     }
 }
@@ -161,13 +157,9 @@ abstract class CheckMergedManifest : DefaultTask() {
             addAll(identityViolations(manifest, application, everyday))
             addAll(permissionViolations(manifest, everyday))
             addAll(componentViolations(application, everyday))
-            if (everyday) {
-                addAll(connectedAttributeViolations(application))
-                addAll(dependencyViolations())
-            } else {
-                addAll(namespaceViolations(manifest, application))
-                addAll(connectedResourceViolations(application))
-            }
+            if (everyday) addAll(dependencyViolations())
+            else addAll(namespaceViolations(manifest, application))
+            addAll(connectedResourceViolations(application, everyday))
             addAll(buildConfigViolations(everyday))
         }
         if (violations.isNotEmpty()) {
@@ -193,6 +185,7 @@ abstract class CheckMergedManifest : DefaultTask() {
         if (manifest.hasAndroid("sharedUserId")) {
             add("android:sharedUserId is set. Remove it: the two apps must not share data access.")
         }
+        if (everyday && (manifest.android("versionCode").toIntOrNull() ?: 0) < 2) add("Everyday needs version code 2 or later.")
         val versionName = manifest.android("versionName")
         if (!everyday && !versionName.endsWith("-dev")) {
             add("Version name is '$versionName', expected the suffix '-dev'. Keep versionNameSuffix: it marks dev's backups.")
@@ -231,14 +224,7 @@ abstract class CheckMergedManifest : DefaultTask() {
             if (INTERNET !in used) add("$INTERNET is missing. Declare it in androidApp/src/dev/AndroidManifest.xml.")
             return@buildList
         }
-        if (INTERNET in used) {
-            add(
-                "$INTERNET is present. The everyday app stays offline until the activation gate V3-19 (P-87, D-166). " +
-                    "Declare the dependency that adds it with devImplementation, or remove the permission in the " +
-                    "everyday manifest with tools:node=\"remove\".",
-            )
-        }
-        (used - APPROVED_PERMISSIONS - INTERNET).forEach { add("Unapproved permission $it. $HOW_TO_REMOVE") }
+        (used - APPROVED_PERMISSIONS).forEach { add("Unapproved permission $it. $HOW_TO_REMOVE") }
     }
 
     private fun componentViolations(application: Element, everyday: Boolean) = buildList {
@@ -286,30 +272,27 @@ abstract class CheckMergedManifest : DefaultTask() {
         }
     }
 
-    private fun connectedAttributeViolations(application: Element) =
-        listOf("usesCleartextTraffic", "networkSecurityConfig").filter { application.hasAndroid(it) }.map {
-            "android:$it is set. The everyday app has no network until V3-19 (P-87, D-166); move it to the dev manifest."
-        } + listOf("dataExtractionRules", "fullBackupContent", "allowBackup").filter { application.hasAndroid(it) }.map {
-            "android:$it is set. The everyday backup policy changes only at V3-19 (P-90, D-198); move it to the dev manifest."
+    private fun dependencyViolations() = buildList {
+        val modules = runtimeModules.get().map { it.substringBeforeLast(':') }.toSet()
+        for (required in listOf("io.ktor:ktor-client-android", "androidx.credentials:credentials",
+            "androidx.credentials:credentials-play-services-auth", "com.google.android.libraries.identity.googleid:googleid",
+            "androidx.work:work-runtime")) {
+            if (modules.none { it == required || it == "$required-jvm" || it == "$required-android" }) add("Missing $required")
         }
-
-    /** Everyday may hold the shared account and sync code, which cannot connect without an engine, and nothing else of it. */
-    private fun dependencyViolations() = runtimeModules.get().filter { CONNECTED_MODULE.containsMatchIn(it) }.sorted().map {
-        "The runtime classpath holds $it, an HTTP engine, a Google sign-in library or WorkManager. Declare what adds it with devImplementation (D-166)."
+        modules.filter { OTHER_ENGINE.containsMatchIn(it) }.forEach { add("Unexpected HTTP engine $it") }
     }
 
-    /** Dev's network and backup rules are exactly the approved ones, in the files that end up in the app. */
-    private fun connectedResourceViolations(application: Element) = buildList {
+    private fun connectedResourceViolations(application: Element, everyday: Boolean) = buildList {
         if (application.hasAndroid("usesCleartextTraffic")) add("android:usesCleartextTraffic is set. The network security config decides that.")
         if (application.android("allowBackup") == "false") add("android:allowBackup is false. Device transfer ignores it; keep the extraction rules.")
         mapOf(
-            "networkSecurityConfig" to NETWORK_CONFIG,
+            "networkSecurityConfig" to (if (everyday) setOf(HTTPS_ONLY) else NETWORK_CONFIG),
             "dataExtractionRules" to setOf(EXCLUDED.map { "cloud-backup $it" }, EXCLUDED.map { "device-transfer $it" }).flatten().toSet(),
             "fullBackupContent" to EXCLUDED,
         ).forEach { (attribute, approved) ->
             val reference = application.android(attribute)
             val files = xmlResources(reference)
-            if (files.isEmpty()) add("android:$attribute is '$reference', which is no XML resource of this app. Restore it in androidApp/src/dev.")
+            if (files.isEmpty()) add("android:$attribute is '$reference', which is no XML resource of this app. Restore it in androidApp/src.")
             files.forEach { file ->
                 val found = parse(file).leaves()
                 (approved - found).forEach { add("$file lacks the approved rule '$it'. Restore it.") }
@@ -353,10 +336,13 @@ abstract class CheckMergedManifest : DefaultTask() {
             if (values[field] != expected) add("BuildConfig.$field is ${values[field]}, expected $expected for this channel.")
         }
         expect("BUILD_CHANNEL", if (everyday) "\"everyday\"" else "\"dev\"")
-        expect("ACCOUNTS_ENABLED", if (everyday) "false" else "true")
+        expect("ACCOUNTS_ENABLED", "true")
         if (everyday) {
-            expect("BACKEND_BASE_URL", "\"\"")
-            if ("GOOGLE_SERVER_CLIENT_ID" in values) add("BuildConfig.GOOGLE_SERVER_CLIENT_ID exists. It belongs to dev only.")
+            expect("BACKEND_BASE_URL", "\"https://dayflow-api.mihaylov.io\"")
+            val id = values["GOOGLE_SERVER_CLIENT_ID"]?.trim('"')
+            if (id == null || !Regex("""(\d+(-[A-Za-z0-9_-]+)?\.apps\.googleusercontent\.com)?""").matches(id)) {
+                add("Invalid Google Web client ID")
+            }
         } else if (!DEV_BACKEND.containsMatchIn(values["BACKEND_BASE_URL"].orEmpty().trim('"'))) {
             add("BuildConfig.BACKEND_BASE_URL is neither https nor http to the emulator host (dayflow.dev.backendUrl).")
         }
@@ -408,16 +394,13 @@ abstract class CheckMergedManifest : DefaultTask() {
         val COMPONENT_TAGS = setOf("activity", "activity-alias", "service", "receiver", "provider")
         val EVERYDAY_NAMESPACE = Regex("""app\.dayflow(?!\.dev(\.|$))(\..*)?""")
 
-        /** Any Ktor client engine, every library of Google sign-in, and WorkManager. */
-        val CONNECTED_MODULE = Regex(
-            "^(io\\.ktor:ktor-client-(android|okhttp|cio|java|jetty|apache|curl|darwin|winhttp|mock)|com\\.squareup\\.okhttp|" +
-                "androidx\\.credentials:|androidx\\.work:|com\\.google\\.android\\.gms:|com\\.google\\.android\\.libraries\\.identity)",
-        )
+        val OTHER_ENGINE = Regex("""^(io\.ktor:ktor-client-(okhttp|cio|java|jetty|apache|curl|darwin|winhttp|mock)|com\.squareup\.okhttp)""")
         val DEV_BACKEND = Regex("^(https://|http://10\\.0\\.2\\.2(:\\d+)?(/|$))")
 
         // Dev's approved rules (V3-14, P-90), as leaves() reads them.
+        const val HTTPS_ONLY = "base-config cleartextTrafficPermitted=false trust-anchors certificates src=system"
         val NETWORK_CONFIG = setOf(
-            "base-config cleartextTrafficPermitted=false trust-anchors certificates src=system",
+            HTTPS_ONLY,
             "domain-config cleartextTrafficPermitted=true domain includeSubdomains=false 10.0.2.2",
         )
         val EXCLUDED = setOf(
@@ -430,8 +413,14 @@ abstract class CheckMergedManifest : DefaultTask() {
             "exclude domain=root path=no_backup/restore/",
         )
 
-        // The approved everyday baseline: the merged manifest before the build channels (2026-12-27).
+        // The approved everyday baseline: connected staging.
         val APPROVED_PERMISSIONS = setOf(
+            INTERNET,
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.WAKE_LOCK",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.USE_BIOMETRIC",
+            "android.permission.USE_FINGERPRINT",
             "android.permission.POST_NOTIFICATIONS",
             "android.permission.SCHEDULE_EXACT_ALARM",
             "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -439,6 +428,20 @@ abstract class CheckMergedManifest : DefaultTask() {
         )
 
         val APPROVED_COMPONENTS = mapOf(
+            "activity androidx.credentials.playservices.controllers.identityauth.HiddenActivity" to Approved(false),
+            "activity androidx.credentials.playservices.controllers.identitycredentials.IdentityCredentialApiHiddenActivity" to Approved(false),
+            "service androidx.credentials.playservices.CredentialProviderMetadataHolder" to Approved(false),
+            "activity com.google.android.gms.auth.api.signin.internal.SignInHubActivity" to Approved(false),
+            "activity com.google.android.gms.common.api.GoogleApiActivity" to Approved(false),
+            "service com.google.android.gms.auth.api.signin.RevocationBoundService" to Approved(
+                true, "com.google.android.gms.auth.api.signin.permission.REVOCATION_NOTIFICATION"),
+            "service androidx.work.impl.background.systemjob.SystemJobService" to Approved(true, "android.permission.BIND_JOB_SERVICE"),
+            "service androidx.work.impl.foreground.SystemForegroundService" to Approved(false),
+            "receiver androidx.work.impl.utils.ForceStopRunnable\$BroadcastReceiver" to Approved(false),
+            "receiver androidx.work.impl.background.systemalarm.RescheduleReceiver" to Approved(
+                false, filters = setOf(setOf("action android.intent.action.BOOT_COMPLETED"))),
+            "receiver androidx.work.impl.diagnostics.DiagnosticsReceiver" to Approved(
+                true, "android.permission.DUMP", setOf(setOf("action androidx.work.diagnostics.REQUEST_DIAGNOSTICS"))),
             "activity app.dayflow.MainActivity" to Approved(
                 exported = true,
                 filters = setOf(setOf("action android.intent.action.MAIN", "category android.intent.category.LAUNCHER")),
@@ -470,6 +473,7 @@ abstract class CheckMergedManifest : DefaultTask() {
             "provider androidx.startup.InitializationProvider" to Approved(exported = false),
         )
         val APPROVED_INITIALIZERS = setOf(
+            "androidx.work.WorkManagerInitializer",
             "androidx.emoji2.text.EmojiCompatInitializer",
             "androidx.lifecycle.ProcessLifecycleInitializer",
             "androidx.profileinstaller.ProfileInstallerInitializer",
@@ -490,6 +494,12 @@ androidComponents.onVariants { variant ->
         // Lazy, so an invalid URL fails dev builds only and the value never reaches everyday.
         buildConfigFields.put("BACKEND_BASE_URL", devBackendUrl.map { BuildConfigField("String", "\"$it\"", null) })
         buildConfigFields.put("GOOGLE_SERVER_CLIENT_ID", devGoogleClientId.map { BuildConfigField("String", "\"$it\"", null) })
+    } else {
+        val client = providers.gradleProperty("dayflow.everyday.googleServerClientId").orElse("").map {
+            require(Regex("""(\d+(-[A-Za-z0-9_-]+)?\.apps\.googleusercontent\.com)?""").matches(it)) { "Invalid Google Web client ID" }
+            BuildConfigField("String", "\"$it\"", null)
+        }
+        buildConfigFields.put("GOOGLE_SERVER_CLIENT_ID", client)
     }
 
     val variantName = variant.name.replaceFirstChar { it.uppercase() }

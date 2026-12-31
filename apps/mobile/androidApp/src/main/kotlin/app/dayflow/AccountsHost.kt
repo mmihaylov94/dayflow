@@ -5,11 +5,7 @@ import app.dayflow.account.AccountBindingStore
 import app.dayflow.data.DayflowStorage
 import app.dayflow.sync.SyncConnection
 
-/**
- * What a channel needs to build its accounts. Each channel's source set has its own
- * `createAccounts(host: AccountsHost): AccountController?`: everyday returns null, so it holds no account client, engine
- * or Google code (D-166), and dev wires the real ones.
- */
+/** Account and sync dependencies shared by both channels. */
 class AccountsHost(
     val application: Application,
     val config: BuildChannelConfig,

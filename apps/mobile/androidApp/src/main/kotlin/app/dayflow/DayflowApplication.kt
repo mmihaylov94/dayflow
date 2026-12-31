@@ -99,7 +99,7 @@ class DayflowApplication : Application(), ReminderHost {
         )
     }
 
-    /** The channel's accounts (V3-14): null in everyday, whose planner then waits for nothing. First used after [onCreate]. */
+    /** The channel's accounts (V3-14): shared by both channels. First used after [onCreate]. */
     val accounts: AccountController? by lazy {
         createAccounts(AccountsHost(this, buildChannelConfig, storage, sync))
     }
@@ -112,7 +112,7 @@ class DayflowApplication : Application(), ReminderHost {
         if (buildChannelConfig.accountsEnabled && buildChannelConfig.backendBaseUrl != null) LogoutMarker(this) else null
     }
 
-    /** The channel's synchronization, set in [onCreate]: null in everyday, which has no engine and no work. */
+    /** The channel's synchronization, set in [onCreate]: shared by both channels. */
     var sync: SyncConnection? = null
         private set
 
