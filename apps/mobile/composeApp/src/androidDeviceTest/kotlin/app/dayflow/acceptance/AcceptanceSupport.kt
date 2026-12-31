@@ -91,7 +91,8 @@ fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
 /**
  * Recreates the activity as a rotation does: its view models stay, its views and windows (dialogs too) go. The rule
  * sets content only once, so the app is set again on the new activity, over the same operations as [startApp] got;
- * pass the same ones. What shows afterwards comes only from the kept view models (and saved state).
+ * pass the same ones. What shows afterwards comes only from the kept view models (and saved state). [recreate] is what
+ * makes the activity again, for example [rotateToLandscape].
  */
 fun AndroidComposeTestRule<ActivityScenarioRule<AcceptanceHostActivity>, AcceptanceHostActivity>.recreateApp(
     fake: FakeTaskOperations,
@@ -101,8 +102,9 @@ fun AndroidComposeTestRule<ActivityScenarioRule<AcceptanceHostActivity>, Accepta
     goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
     accounts: AccountController? = null,
     conflicts: ConflictResolver? = null,
+    recreate: () -> Unit = { activityRule.scenario.recreate() },
 ) {
-    activityRule.scenario.recreate()
+    recreate()
     activityRule.scenario.onActivity { activity ->
         activity.setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts, conflicts) }
     }

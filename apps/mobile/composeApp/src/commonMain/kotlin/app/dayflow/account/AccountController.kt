@@ -794,7 +794,7 @@ class AccountController(
         if (form == null || gate != PlannerGate.OPEN) return
         waiting?.cancel()
         unclearDeletion = null
-        missed = form.copy(password = "", newPassword = "", code = "", waitSeconds = 0, focus = null)
+        missed = form.copy(password = "", newPassword = "", code = "", waitSeconds = 0, focus = null, focused = null)
         uiState = uiState.copy(form = null)
     }
 
@@ -853,6 +853,9 @@ class AccountController(
     fun setCode(value: String) = enter(AccountField.CODE) { copy(code = value.filter { it in '0'..'9' }.take(CODE_LENGTH)) }
 
     fun acknowledgeFocus() = edit { copy(focus = null) }
+
+    /** Focus went to [field]; null: to the page's message. */
+    fun onFocused(field: AccountField?) = edit { copy(focused = field) }
 
     /** Enters the code of the next older challenge that has not expired. */
     fun useEarlierCode() = chooseChallenge { it + 1 }
@@ -954,7 +957,7 @@ class AccountController(
         if (!mayUse(form.page) || !form.canSend) return
         uiState = uiState.copy(
             notice = null,
-            form = form.copy(progress = progress, errors = emptyMap(), alert = null, info = null, focus = null),
+            form = form.copy(progress = progress, errors = emptyMap(), alert = null, info = null, focus = null, focused = null),
         )
         request = scope.launch {
             try {

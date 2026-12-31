@@ -331,6 +331,8 @@ data class AccountForm(
     val isCodeSent: Boolean = false,
     /** The field that should take focus once. */
     val focus: AccountField? = null,
+    /** The field the user is in. A screen that is made again gives it focus again, before any message shown earlier. */
+    val focused: AccountField? = null,
 ) {
     /** One request at a time, and none before the server's wait is over. */
     val canSend: Boolean get() = progress == null && waitSeconds == 0L
