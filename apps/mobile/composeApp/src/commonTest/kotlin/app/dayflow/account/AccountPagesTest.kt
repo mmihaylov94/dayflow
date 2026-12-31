@@ -340,7 +340,10 @@ class AccountPagesTest {
         assertEquals(AccountFieldError.CODE_WRONG, form.errors[AccountField.CODE])
         assertEquals("deletion stored code 012345", api.calls.last())
 
+        act { onFocused(AccountField.CODE) }
+        assertEquals(AccountField.CODE, form.focused)
         act { chooseDeletionWay(DeletionWay.GOOGLE) }
+        assertNull(form.focused, "the other way has no such field")
         api.requestDeletion = refused(AuthProblem.INVALID_CREDENTIALS)
         act { submit() }
         assertEquals(AccountAlert.GOOGLE_NOT_YOURS, form.alert)

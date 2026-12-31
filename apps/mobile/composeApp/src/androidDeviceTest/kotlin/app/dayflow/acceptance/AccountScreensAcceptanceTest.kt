@@ -182,6 +182,8 @@ class AccountScreensAcceptanceTest {
         assertEquals("123", editable(AccountText.CODE))
         rule.onAllNodesWithText(PASSWORD).assertCountEquals(0)
 
+        // The field had the focus, so the keyboard opens again by itself, and the page moves with it.
+        awaitOpenKeyboard()
         button("Verify email").performClick()
         rule.awaitText("Enter all 6 digits of the code.")
         openKeyboard(AccountText.CODE)

@@ -1201,7 +1201,7 @@ class AccountController(
     /** Another way to prove who it is. A code that was asked for stays usable, and so does the server's wait. */
     fun chooseDeletionWay(way: DeletionWay) = edit {
         if (page != AccountPage.DELETE_PROOF || progress != null || this.way == way) return@edit this
-        copy(way = way, password = "", code = "", errors = emptyMap(), alert = alert.takeIf { waitSeconds > 0 }, info = null)
+        copy(way = way, password = "", code = "", errors = emptyMap(), alert = alert.takeIf { waitSeconds > 0 }, info = null, focused = null)
             .let { it.copy(focus = it.firstEmptyField()) }
     }
 
