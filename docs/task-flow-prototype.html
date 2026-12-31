@@ -2820,7 +2820,7 @@ const setupLines={
   choice:{glyph:'InfoOutline',title:'Setting up sync needs your choice',text:'Your account has data of its own now. Nothing was uploaded.'},
   'fresh-export':{glyph:'ErrorOutline',title:'Setting up sync needs a new backup',text:'The copy Dayflow made can’t be read any more. Export a backup to go on. Nothing on this device was changed.'},
   'wait-download':{glyph:'CloudOff',title:'Waiting for a connection',text:'Setting up sync goes on by itself. You can keep planning. Changes are synced afterwards.'},
-  'wait-saved':{glyph:'ErrorOutline',title:'Setting up sync waits for your last change',text:'This device gets your account’s data once your last change here is saved. If a task is open, save it or discard it.'},
+  'wait-saved':{glyph:'ErrorOutline',title:'Setting up sync waits for your last change',text:'This device gets your account’s data once your last change here is saved. If a task, goal, list or category is still open, save it or discard it, then try again.'},
   'choice-empty':{glyph:'InfoOutline',title:'Setting up sync needs your choice',text:'Your account is empty now. Nothing on this device has changed.'},
   upgrade:{glyph:'ErrorOutline',title:'Update Dayflow to sync',text:'This version can’t sync any more. You can keep planning. Your tasks are still on this device.'},
   newer:{glyph:'InfoOutline',title:'This version can’t sync yet',text:'It’s newer than the Dayflow service. Setting up sync goes on by itself once the service is updated. You can keep planning.'},
@@ -2917,7 +2917,7 @@ const restoreLines={
   local:{busy:true,title:'Replacing the data on this device…',text:'Your account already has the backup’s data.'},
   space:{glyph:'ErrorOutline',title:'Not enough free storage',text:'Your account already has the backup’s data. Free some storage, and this device gets it too.'},
   'wait-local':{glyph:'CloudOff',title:'The restore waits for a connection',text:'Your account already has the backup’s data. This device gets it when you’re online again. Your changes are kept.'},
-  'wait-saved':{glyph:'ErrorOutline',title:'The restore waits for your last change',text:'Your account already has the backup’s data. This device gets it once your last change here is saved. If a task is open, save it or discard it.'},
+  'wait-saved':{glyph:'ErrorOutline',title:'The restore waits for your last change',text:'Your account already has the backup’s data. This device gets it once your last change here is saved. If a task, goal, list or category is still open, save it or discard it, then try again.'},
   upgrade:{glyph:'ErrorOutline',title:'Update Dayflow to sync',text:'This version can’t sync any more, so the restore waits. You can keep planning. Your changes are kept.'},
   newer:{glyph:'InfoOutline',title:'This version can’t sync yet',text:'It’s newer than the Dayflow service. The restore goes on by itself once the service is updated. You can keep planning.'},
   error:{glyph:'ErrorOutline',title:'Couldn’t finish the restore',text:'Something went wrong. Dayflow will try again by itself. Your changes are kept.'}
@@ -2939,7 +2939,7 @@ function accountRestorePage(){
   const head=text=>'<h3 id="backup-heading" tabindex="-1">'+text+'</h3>';
   if(r.step==='prepare')return '<div class="backup-step"><div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span><strong id="backup-heading" tabindex="-1">Making a private copy…</strong><small class="meta">Dayflow checks the file and keeps a copy, so the restore can finish even if the file is moved.</small></span></div></div>';
   if(restoreBlocks[r.step])return '<div class="backup-step">'+head('Can’t restore now')+'<p>'+restoreBlocks[r.step]+'</p><p>Nothing on this device has changed.</p></div>';
-  const why=r.step==='unsaved'?'Your last change on this device isn’t saved yet, so nothing was restored. If a task is open, save it or discard it, then try again.':r.step==='failed'?'Something went wrong, and nothing was restored. Try again.':r.step==='offline'?'Connect to the internet to restore. The backup replaces your account’s data, so Dayflow has to reach it.':'';
+  const why=r.step==='unsaved'?'Your last change on this device isn’t saved yet, so nothing was restored. If a task, goal, list or category is still open, save it or discard it, then try again.':r.step==='failed'?'Something went wrong, and nothing was restored. Try again.':r.step==='offline'?'Connect to the internet to restore. The backup replaces your account’s data, so Dayflow has to reach it.':'';
   return '<div class="backup-step">'+head('Restore this backup?')+'<p class="meta small">Backup from '+esc(backupWhen(addDays(today,-12)+'T18:30:00',{dateStyle:'full',timeStyle:'short'}))+'</p><section aria-labelledby="backup-contents"><h4 class="subhead" id="backup-contents">In this backup</h4>'+setupCounts()+'</section>'+
     '<section class="backup-card warn" aria-labelledby="backup-replace"><h4 id="backup-replace">Replaces everything in your account</h4><p>Restoring replaces all tasks, lists, categories and goals of '+esc(sim.account.email)+', on every device. It doesn’t merge.</p><p>Your unsaved task draft and display settings are replaced on this device only.</p></section>'+(why?alertCard(why):'')+'</div>';
 }

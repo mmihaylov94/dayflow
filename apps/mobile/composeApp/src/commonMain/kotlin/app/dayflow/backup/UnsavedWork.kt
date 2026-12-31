@@ -22,7 +22,7 @@ enum class DraftFlush {
     /** The write ended without an answer, for example because other data has come in. */
     CANCELLED,
 
-    /** The storage refused it, or the editor cannot be expressed as a draft. */
+    /** The storage refused it, or there is no draft for it: a form, or an editor that cannot be expressed as one. */
     FAILED,
 
     /** Nobody knows yet: the write goes on, and the next try finds what became of it. */
@@ -33,7 +33,7 @@ enum class DraftFlush {
     val isStored: Boolean get() = this == NOTHING || this == UNCHANGED || this == STORED
 }
 
-/** The task editor of one planner, for whoever is about to replace the planner's data. */
+/** The task editor of one planner, or a form ([OpenForm]), for whoever is about to replace the planner's data. */
 interface OpenEditor {
     /**
      * Whether it holds something the user typed or chose that the stored draft has not. Read from any thread, also while the
@@ -45,13 +45,30 @@ interface OpenEditor {
     suspend fun store(): DraftFlush
 }
 
+/**
+ * A goal, list or category form for whoever is about to replace the planner's data. It has no stored draft, so what was
+ * changed in it holds the replacement back until the user saves or discards it. One that is being saved is waited for.
+ */
+internal class OpenForm(private val isChanged: () -> Boolean, private val isSaving: () -> Boolean) : OpenEditor {
+    override val hasUnstoredText: Boolean get() = isChanged()
+
+    /** Its text would go without a word: a save that is on its way is refused by itself. */
+    val isLostOnReset: Boolean get() = isChanged() && !isSaving()
+
+    override suspend fun store(): DraftFlush = when {
+        !isChanged() -> DraftFlush.NOTHING
+        isSaving() -> DraftFlush.SUPERSEDED
+        else -> DraftFlush.FAILED
+    }
+}
+
 /** Rolls back a replacement that would take with it what the user has just typed or changed. */
 internal class UnsavedWorkException : Exception("A change of this device is not stored yet")
 
 /**
  * What is not stored yet when this device's data is about to be replaced: the writes of the screens that are on their way and
  * the text in an open editor. Whoever replaces the data calls [settle] first, then replaces only if [DraftFlush.isStored],
- * and calls [requireSettled] as the last thing in the transaction.
+ * and calls [requireSettled] as the last thing in the transaction, when everything is written.
  */
 internal class UnsavedWork(
     private val epoch: DataEpochCounter,

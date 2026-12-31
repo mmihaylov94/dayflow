@@ -70,7 +70,7 @@ internal object RestoreText {
         ConfirmRestoreOutcome.OFFLINE -> "Connect to the internet to restore. The backup replaces your account's data, so Dayflow has to reach it."
         ConfirmRestoreOutcome.CHANGED -> CHANGED
         ConfirmRestoreOutcome.UNSAVED -> "Your last change on this device isn't saved yet, so nothing was restored. " +
-            "If a task is open, save it or discard it, then try again."
+            SyncText.SAVE_OPEN
         ConfirmRestoreOutcome.FAILED -> "Something went wrong, and nothing was restored. Try again."
     }
 
@@ -84,7 +84,7 @@ internal object RestoreText {
             "Your account already has the backup's data. This device gets it when you're online again. $KEPT"
         RestoreLine.SPACE -> "Not enough free storage" to "Your account already has the backup's data. Free some storage, and this device gets it too."
         RestoreLine.UNSAVED -> "The restore waits for your last change" to "Your account already has the backup's data. " +
-            "This device gets it once your last change here is saved. If a task is open, save it or discard it."
+            "This device gets it once your last change here is saved. ${SyncText.SAVE_OPEN}"
         RestoreLine.UPGRADE -> SyncText.UPGRADE to "This version can't sync any more, so the restore waits. You can keep planning. $KEPT"
         RestoreLine.NEWER -> SyncText.NEWER to
             "It's newer than the Dayflow service. The restore goes on by itself once the service is updated. You can keep planning."

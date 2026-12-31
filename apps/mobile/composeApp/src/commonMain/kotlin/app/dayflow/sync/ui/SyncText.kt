@@ -64,6 +64,9 @@ internal object SyncText {
     const val NEWER = "This version can't sync yet"
     const val ERROR = "Couldn't sync"
 
+    /** What the user can do about a replacement that waits: text may be open that has no other place yet. */
+    const val SAVE_OPEN = "If a task, goal, list or category is still open, save it or discard it, then try again."
+
     fun changes(count: Int): String = if (count == 1) "1 change" else "$count changes"
 
     fun title(state: SyncState, pending: Int): String = when (state) {

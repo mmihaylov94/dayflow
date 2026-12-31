@@ -5,8 +5,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.dayflow.backup.OpenForm
+import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.data.CategoryOperations
 import app.dayflow.data.ListOperations
+import app.dayflow.data.refuse
 import app.dayflow.lists.AlreadyScheduled
 import app.dayflow.lists.CategoryUnknown
 import app.dayflow.lists.ImportResult
@@ -78,6 +81,7 @@ class ListsViewModel(
     private val categories: CategoryOperations,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val dataEpoch: StateFlow<Long>? = null,
+    private val restore: RestoreCoordinator? = null,
 ) : ViewModel(coroutineScope) {
 
     var uiState: ListsUiState by mutableStateOf(ListsUiState())
@@ -89,6 +93,15 @@ class ListsViewModel(
     private var lastMessageId = 0L
     private var lastRequestId = 0L
     private var lastFlowToken = 0L
+
+    /** Something the user typed or chose here is not saved ([ListsUiState.hasChanges]), and no replacement may take it ([OpenForm]). */
+    internal val hasChangedForm: Boolean get() = openForm.hasUnstoredText
+
+    private val openForm = OpenForm(isChanged = { uiState.hasChanges }, isSaving = { uiState.isSavingChanges })
+
+    override fun onCleared() {
+        restore?.removeEditor(openForm)
+    }
 
     /** The data epoch this state belongs to (v2 section 5, D-147); write launches are tagged with it ([launchWrite]). */
     private var viewEpoch: Long = dataEpoch?.value ?: 0L
@@ -107,7 +120,10 @@ class ListsViewModel(
             epochs.collect {
                 if (it > viewEpoch) {
                     // The same account's data came again: what is open and typed here stays, and the observations refresh it.
-                    if (!epochs.keepsDataSince(viewEpoch)) resetForReplacedData()
+                    if (!epochs.keepsDataSince(viewEpoch)) {
+                        if (openForm.isLostOnReset) epochs.refuse(viewEpoch)
+                        resetForReplacedData()
+                    }
                     viewEpoch = it
                 }
             }
@@ -119,6 +135,7 @@ class ListsViewModel(
     }
 
     init {
+        restore?.addEditor(openForm)
         observeDataEpoch()
         observeCategories()
         observeLists()

@@ -71,6 +71,8 @@ internal class MigrationRunner(
 
     suspend fun run(session: SyncSession): MigrationOutcome {
         var outcome: MigrationOutcome? = null
+        // Only a run that has ended knows.
+        isUnsaved.value = false
         try {
             return Run(session).toEnd().also { outcome = it }
         } finally {
@@ -282,7 +284,8 @@ internal class MigrationRunner(
         /** The transaction that puts the downloaded account in the place of this device's rows and ends the migration. */
         private suspend fun replaceRows(record: MigrationRecord, moreWaiting: Boolean): ApplyReport {
             val isMerge = record.mode == MigrationMode.MERGE
-            return bootstrapper.commit(session, if (isMerge) BootstrapReason.MIGRATION else BootstrapReason.FIRST, moreWaiting) { replace ->
+            val reason = if (isMerge) BootstrapReason.MIGRATION else BootstrapReason.FIRST
+            return bootstrapper.commit(session, reason, moreWaiting, last = { if (!isMerge) unsaved.requireSettled() }) { replace ->
                 check(store.active()?.record == record) { "The migration changed since the download began" }
                 // The account never had such a link, so a change that started from one meets no other device's change.
                 database.migrationDao().clearSeenLinksToNothing()
@@ -294,7 +297,6 @@ internal class MigrationRunner(
                     isMerge -> notices.add(SyncNotice.Kind.DONE, database.syncStateDao().findOpenConflictIds().size)
                     else -> notices.add(SyncNotice.Kind.ACCOUNT_DATA)
                 }
-                if (!isMerge) unsaved.requireSettled()
                 added
             }
         }

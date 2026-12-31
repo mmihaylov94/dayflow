@@ -257,7 +257,7 @@ class SetupScreensTest {
         check(download, offline, "Waiting for a connection", "Setting up sync goes on by itself. $GOES_ON", "Cancel")
         check(
             download.copy(isUnsaved = true), offline, "Setting up sync waits for your last change",
-            "This device gets your account's data once your last change here is saved. If a task is open, save it or discard it.",
+            "This device gets your account's data once your last change here is saved. If a task, goal, list or category is still open, save it or discard it, then try again.",
             "Try again", "Cancel",
         )
         check(download.copy(isCommitted = true), syncing, "Getting your account's data…", GOES_ON)

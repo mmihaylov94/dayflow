@@ -58,7 +58,7 @@ class WriteHelperGateTest {
         val keeping = mainCode().filterValues { Regex("\\breplace\\(keepsViews = |\\badvance\\(keepsViews = ").containsMatchIn(it) }
         assertEquals(setOf("Bootstrapper.kt"), keeping.keys, "only a reset, a repair and the end of a merge let the screens go on")
         assertTrue(
-            "if (reason == BootstrapReason.RESTORE) return writer.replace { replaceData(session, reason, moreWaiting, cutoff, around) } " +
+            "if (reason == BootstrapReason.RESTORE) return writer.replace { replaceData(session, reason, moreWaiting, cutoff, last, around) } " +
                 "return writer.replace(keepsViews = reason != BootstrapReason.FIRST) { replaceData(" in compact(keeping.getValue("Bootstrapper.kt")),
             "a restore and the account's data for the first time are other data",
         )

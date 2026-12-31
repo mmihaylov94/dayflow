@@ -91,7 +91,7 @@ internal class BootstrapScene(val scene: PushScene) {
     val database get() = scene.device.database
     val api = SnapshotServer(scene.account)
 
-    fun bootstrapper(pageRows: Int = 4, runtime: SyncRuntimeStore = scene.runtime): Bootstrapper {
+    fun bootstrapper(pageRows: Int = 4, runtime: SyncRuntimeStore = scene.runtime): RoomBootstrapper {
         val conflicts = RoomConflictStore(database)
         return RoomBootstrapper(
             database, scene.epoch, api, RoomServerRowWriter(database, conflicts, planner.clock), conflicts, runtime, planner.clock, pageRows,

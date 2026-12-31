@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -250,8 +251,20 @@ private class BackupHost(
     val notice: PostRestoreNotice?,
 )
 
-/** Whether the Backup screen has to come in front for a restore. A logout that the user has begun ends first, or is cancelled. */
-internal fun mustShowRestore(restore: RestoreState, logout: LogoutState?): Boolean = restore != RestoreState.Idle && logout == null
+/**
+ * Whether the Backup screen has to come in front for a restore. A logout that the user has begun ends first, or is cancelled.
+ * A form with changes ([hasChangedForm]) stays in front like an open task: nothing is replaced while it is there, and
+ * leaving its screen would close it.
+ */
+internal fun mustShowRestore(restore: RestoreState, logout: LogoutState?, hasChangedForm: Boolean = false): Boolean =
+    restore != RestoreState.Idle && logout == null && !hasChangedForm
+
+/**
+ * Whether a tapped reminder may open its task. Not while a restore runs or its result shows, and not while a confirmed one is
+ * about to begin on the Backup screen, now at [backup]: what is done until then would count as before the confirmation.
+ */
+internal fun mayOpenReminder(restore: RestoreState, backup: BackupPhase?): Boolean =
+    restore == RestoreState.Idle && (backup as? BackupPhase.AccountPreview)?.isStarting != true
 
 /** Where outside the Backup page a backup can be exported right now; null: nowhere. Always null without accounts. */
 private fun exportPlaceOf(accounts: AccountController?): String? = when {
@@ -320,11 +333,11 @@ private fun PlannerRoot(
     // Each ViewModel that writes tags its writes with the data epoch and resets its transient state on a restore (D-147).
     val dataEpoch = backupHost.coordinator?.dataEpoch
     val listsViewModel = viewModel {
-        ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault, categories, dataEpoch = dataEpoch)
+        ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault, categories, dataEpoch = dataEpoch, restore = backupHost.coordinator)
     }
     val searchViewModel = viewModel { TaskSearchViewModel(search, categories, preferences) }
-    val categoriesViewModel = viewModel { CategoriesViewModel(categories, dataEpoch = dataEpoch) }
-    val goalsViewModel = viewModel { GoalsViewModel(goals, dataEpoch = dataEpoch) }
+    val categoriesViewModel = viewModel { CategoriesViewModel(categories, dataEpoch = dataEpoch, restore = backupHost.coordinator) }
+    val goalsViewModel = viewModel { GoalsViewModel(goals, dataEpoch = dataEpoch, restore = backupHost.coordinator) }
     val goalLinkSearchViewModel = viewModel(key = "goal-link-search") { TaskSearchViewModel(search, categories, preferences) }
     val goalLinkSearchActions = remember(goalLinkSearchViewModel) { GoalLinkSearchActions.of(goalLinkSearchViewModel) }
     val conflictsViewModel = conflicts?.let { resolver -> viewModel { ConflictsViewModel(resolver, tasks, dataEpoch) } }
@@ -355,7 +368,10 @@ private fun PlannerRoot(
     val restoreIdle = restoreState == RestoreState.Idle
     val state = viewModel.uiState
     // While a restore runs or its result waits, the Backup screen stays in front, also after recreation.
-    val isRestoreInFront = mustShowRestore(restoreState, accounts?.uiState?.logout)
+    val hasChangedForm by remember(listsViewModel, goalsViewModel, categoriesViewModel) {
+        derivedStateOf { listsViewModel.hasChangedForm || goalsViewModel.hasChangedForm || categoriesViewModel.hasChangedForm }
+    }
+    val isRestoreInFront = mustShowRestore(restoreState, accounts?.uiState?.logout, hasChangedForm)
     LaunchedEffect(isRestoreInFront, state.destination, state.editor == null) {
         if (isRestoreInFront && backupViewModel != null) viewModel.showRestoreInProgress()
     }
@@ -406,9 +422,10 @@ private fun PlannerRoot(
     }
 
     val currentOnOpenTaskRequestHandled by rememberUpdatedState(onOpenTaskRequestHandled)
-    // A reminder tap waits, unconsumed, while a restore runs or its result shows; the host keeps it across recreation.
-    LaunchedEffect(openTaskRequest, restoreIdle) {
-        if (openTaskRequest == null || !restoreIdle) return@LaunchedEffect
+    // A reminder tap waits, unconsumed, for a restore; the host keeps it across recreation.
+    val mayOpenReminder = mayOpenReminder(restoreState, backupViewModel?.uiState?.phase)
+    LaunchedEffect(openTaskRequest, mayOpenReminder) {
+        if (openTaskRequest == null || !mayOpenReminder) return@LaunchedEffect
         viewModel.openTaskFromReminder(openTaskRequest)
         currentOnOpenTaskRequestHandled()
     }
@@ -419,14 +436,16 @@ private fun PlannerRoot(
 
     // Leaving Lists (Back to its tab, a reminder tap, Show on a message) clears its transient state.
     LaunchedEffect(state.destination) {
-        if (state.destination != PlannerDestination.Lists) listsViewModel.reset()
+        // Behind the Backup screen for a restore, what is open stays: when nothing is replaced, the user goes on with it, and
+        // new data closes it anyway.
+        if (state.destination != PlannerDestination.Lists && !viewModel.isBehindRestore(PlannerDestination.Lists)) listsViewModel.reset()
         // Leaving Search for its tab (Back, a tab, Show on a message) resets its text, filters and results (AC-CS23).
         if (state.destination != PlannerDestination.Search) {
             searchViewModel.reset()
             viewModel.showSearchResults(null)
             searchSession++
         }
-        if (state.destination != PlannerDestination.Goals) goalsViewModel.reset()
+        if (state.destination != PlannerDestination.Goals && !viewModel.isBehindRestore(PlannerDestination.Goals)) goalsViewModel.reset()
         // Also runs after a rotation, which must not drop an export that waits for the system's save screen.
         if (state.destination != PlannerDestination.Backup && exportPlace == null) backupViewModel?.reset()
         if (state.destination != PlannerDestination.Backup) setupViewModel?.forgetSavedCopy()

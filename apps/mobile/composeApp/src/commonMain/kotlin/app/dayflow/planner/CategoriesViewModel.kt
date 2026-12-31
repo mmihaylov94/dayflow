@@ -5,7 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.dayflow.backup.OpenForm
+import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.data.CategoryOperations
+import app.dayflow.data.refuse
 import app.dayflow.task.CATEGORY_NAME_MAX_CODE_POINTS
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryColor
@@ -129,7 +132,11 @@ data class CategoriesUiState(
     val isMoving: Boolean = false,
     /** Counts failed moves; the screen drops the order it showed for the drop when this changes (Minor 3). */
     val moveFailures: Int = 0,
-)
+) {
+    /** The category in the editor is being deleted, and what was changed in it was given up with that. */
+    val isDeletingEdited: Boolean
+        get() = (dialog as? CategoryDialog.Delete)?.let { it.isDeleting && it.category.id == editor?.id } == true
+}
 
 /** The live counter and typing-time error of the name field: "n/40", or the too-long error while typing (decisions/003). */
 fun CategoryEditorState.liveError(): CategoryNameError? =
@@ -147,6 +154,7 @@ class CategoriesViewModel(
     private val categories: CategoryOperations,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val dataEpoch: StateFlow<Long>? = null,
+    private val restore: RestoreCoordinator? = null,
 ) : ViewModel(coroutineScope) {
 
     var uiState: CategoriesUiState by mutableStateOf(CategoriesUiState())
@@ -167,6 +175,18 @@ class CategoriesViewModel(
     /** Counts [latestUsage] updates, so a delete answer can tell whether one arrived while it was in flight. */
     private var usageEmissions = 0L
 
+    /** Something the user typed or chose in the editor is not saved, and no replacement may take it ([OpenForm]). */
+    internal val hasChangedForm: Boolean get() = openForm.hasUnstoredText
+
+    private val openForm = OpenForm(
+        isChanged = { uiState.editor?.isChanged == true && !uiState.isDeletingEdited },
+        isSaving = { uiState.editor?.isSaving == true },
+    )
+
+    override fun onCleared() {
+        restore?.removeEditor(openForm)
+    }
+
     /** The data epoch this state belongs to (v2 section 5, D-147); write launches are tagged with it ([launchWrite]). */
     private var viewEpoch: Long = dataEpoch?.value ?: 0L
 
@@ -184,7 +204,10 @@ class CategoriesViewModel(
             epochs.collect {
                 if (it > viewEpoch) {
                     // The same account's data came again: what is open and typed here stays, and the observations refresh it.
-                    if (!epochs.keepsDataSince(viewEpoch)) resetForReplacedData()
+                    if (!epochs.keepsDataSince(viewEpoch)) {
+                        if (openForm.isLostOnReset) epochs.refuse(viewEpoch)
+                        resetForReplacedData()
+                    }
                     viewEpoch = it
                 }
             }
@@ -198,6 +221,7 @@ class CategoriesViewModel(
     }
 
     init {
+        restore?.addEditor(openForm)
         observeDataEpoch()
         observe()
     }

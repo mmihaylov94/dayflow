@@ -2,6 +2,7 @@ package app.dayflow.planner
 
 import app.dayflow.backup.DraftFlush
 import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.RestoreOutcome
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.backup.UnsavedWork
 import app.dayflow.sync.conflict.ResolveOutcome
@@ -222,5 +223,89 @@ class OpenEditorTest {
         assertEquals(DraftFlush.UNCHANGED, unsaved.settle())
         advanceTimeBy(1_000)
         assertEquals("Run", drafts.stored?.title)
+    }
+
+    /** A planner that ends during the write leaves no answer, and text without an answer is not stored. */
+    @Test
+    fun aPlannerThatGoesDuringTheFlushLeavesNoAnswer() = runTest {
+        for (ask in listOf(coordinator::flushDraft, unsaved::settle)) {
+            val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+            planner(scope).type("Run")
+            drafts.saveGate = CompletableDeferred()
+            val flush = async { ask() }
+            runCurrent()
+            scope.cancel()
+            runCurrent()
+            assertEquals(DraftFlush.CANCELLED, flush.await())
+            assertNull(drafts.stored)
+        }
+        assertEquals(DraftFlush.NOTHING, unsaved.settle(), "it has no text any more")
+    }
+
+    /** The draft that an earlier start has left behind. */
+    private suspend fun TestScope.storeDraft(title: String) {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + Job(backgroundScope.coroutineContext[Job]))
+        planner(scope).type(title)
+        coordinator.flushDraft()
+        scope.cancel()
+        runCurrent()
+        assertEquals(title, drafts.stored?.title)
+    }
+
+    /** Account data comes while the planner is still reading the draft of the last start: it opens then, with no editor before. */
+    @Test
+    fun aDraftReadThatNewDataOvertakesIsReadAgain() = runTest {
+        storeDraft("Run")
+        val gate = CompletableDeferred<Unit>()
+        drafts.loadGate = gate
+        val vm = planner()
+        assertNull(vm.uiState.editor)
+        epoch.advance(keepsViews = false)
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals("Run", vm.uiState.editor?.fields?.title)
+        assertEquals("Run", drafts.stored?.title)
+    }
+
+    /** The read ends while a restore runs, and that restore replaces nothing: no acknowledgement follows, so its end loads the draft. */
+    @Test
+    fun aDraftReadThatARestoreWithoutAResultPutOffIsMadeUpFor() = runTest {
+        storeDraft("Run")
+        val loads = drafts.loadCalls
+        val gate = CompletableDeferred<Unit>()
+        drafts.loadGate = gate
+        val vm = planner()
+        val id = coordinator.begin()!!
+        vm.showRestoreInProgress()
+        gate.complete(Unit)
+        runCurrent()
+        assertNull(vm.uiState.editor, "nothing opens over the Backup screen")
+        coordinator.release(id)
+        runCurrent()
+        assertEquals("Run", vm.uiState.editor?.fields?.title)
+        assertEquals(PlannerDestination.Week, vm.uiState.destination)
+        assertEquals(loads + 2, drafts.loadCalls)
+    }
+
+    /** With a result to read, only the acknowledgement loads it, once. */
+    @Test
+    fun aDraftReadThatARestoreWithAResultPutOffIsLoadedOnce() = runTest {
+        storeDraft("Run")
+        val loads = drafts.loadCalls
+        val gate = CompletableDeferred<Unit>()
+        drafts.loadGate = gate
+        val vm = planner()
+        val id = coordinator.begin()!!
+        vm.showRestoreInProgress()
+        gate.complete(Unit)
+        runCurrent()
+        coordinator.finish(id, RestoreOutcome.Failed)
+        runCurrent()
+        assertNull(vm.uiState.editor)
+        vm.onRestoreFinished(id)
+        runCurrent()
+        assertEquals("Run", vm.uiState.editor?.fields?.title)
+        assertEquals(loads + 2, drafts.loadCalls)
     }
 }

@@ -63,6 +63,8 @@ internal class RestoreRunner(
 
     suspend fun run(session: SyncSession): RestoreProgress {
         var progress: RestoreProgress? = null
+        // Only a run that has ended knows.
+        isUnsaved.value = false
         try {
             return Run(session).toEnd().also { progress = it }
         } finally {

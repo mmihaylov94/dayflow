@@ -95,17 +95,19 @@ internal class RoomBootstrapper(
     /**
      * The transaction alone, once [stage] is complete. [around] gets the step that replaces the rows, runs it once, and may
      * write before and after it; it returns how many entries it added. [cutoff] is a restore's ([AccountSnapshot.cutoff]).
+     * [last] runs when everything is written, as the last step before the commit; what it throws rolls all back.
      */
     suspend fun commit(
         session: SyncSession,
         reason: BootstrapReason,
         moreWaiting: Boolean,
         cutoff: Long? = null,
+        last: suspend () -> Unit = {},
         around: suspend WriteScope.(replace: suspend () -> Unit) -> Int = { replace -> replace(); 0 },
     ): ApplyReport {
         // A restore brings other data, as the first download does.
-        if (reason == BootstrapReason.RESTORE) return writer.replace { replaceData(session, reason, moreWaiting, cutoff, around) }
-        return writer.replace(keepsViews = reason != BootstrapReason.FIRST) { replaceData(session, reason, moreWaiting, cutoff, around) }
+        if (reason == BootstrapReason.RESTORE) return writer.replace { replaceData(session, reason, moreWaiting, cutoff, last, around) }
+        return writer.replace(keepsViews = reason != BootstrapReason.FIRST) { replaceData(session, reason, moreWaiting, cutoff, last, around) }
     }
 
     private suspend fun WriteScope.replaceData(
@@ -113,6 +115,7 @@ internal class RoomBootstrapper(
         reason: BootstrapReason,
         moreWaiting: Boolean,
         cutoff: Long?,
+        last: suspend () -> Unit,
         around: suspend WriteScope.(replace: suspend () -> Unit) -> Int,
     ): ApplyReport {
         check(isBoundTo(session)) { "The binding changed since the snapshot was staged" }
@@ -138,6 +141,7 @@ internal class RoomBootstrapper(
         if (reason.binds) check(dao.markBound() == 1) { "No first bootstrap is in progress" }
         // References that are still missing cannot be brought by another snapshot, so they do not ask for one again.
         runtime.update { it.copy(reset = false, resync = false, resyncTried = replayed.isIncomplete) }
+        last()
         return ApplyReport(replayed.remindersChanged, replayed.newEntries + added, resyncRequested = false)
     }
 

@@ -83,6 +83,22 @@ data class ListsUiState(
     val loadedDetail: ListDetail?
         get() = (detail as? ListDetailState.Loaded)?.detail?.takeIf { it.list.id == openListId }
 
+    /** Whether a dialog, the quick-add field or the import holds something the user typed or chose and has not saved. */
+    val hasChanges: Boolean get() = changes.isNotEmpty()
+
+    /** Everything of [hasChanges] is being saved. */
+    val isSavingChanges: Boolean get() = changes.isNotEmpty() && changes.all { it }
+
+    /** For each place with a change, whether it is being saved. */
+    private val changes: List<Boolean>
+        get() = listOfNotNull(
+            newList?.takeIf { it.name.isNotEmpty() || it.kind != ListKind.LIST }?.isSaving,
+            rename?.takeIf { it.name != it.baseline }?.isSaving,
+            itemEdit?.takeIf { it.title != it.baseline }?.isSaving,
+            quickAdd.takeIf { it.text.isNotEmpty() }?.isSaving,
+            isImporting.takeIf { importSelection.isNotEmpty() },
+        )
+
     fun isPending(id: ListId): Boolean = id.value in pending
 
     fun isPending(id: ListItemId): Boolean = id.value in pending

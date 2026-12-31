@@ -95,7 +95,7 @@ internal class LocalPhase(
 
     /** [backup] is null when the private copy is damaged: the device keeps its own parts then. */
     private suspend fun replace(session: SyncSession, journal: SyncReplaceJournalEntity, backup: RestoredBackup?, moreWaiting: Boolean) {
-        bootstrapper.commit(session, BootstrapReason.RESTORE, moreWaiting, journal.cutoffTxSeq) { replaceRows ->
+        bootstrapper.commit(session, BootstrapReason.RESTORE, moreWaiting, journal.cutoffTxSeq, last = unsaved::requireSettled) { replaceRows ->
             check(database.replaceJournalDao().find() == journal) { "The restore changed since the account was downloaded" }
             // First, because the replay can give a subtask in the draft its old ID back.
             val now = database.sectionFingerprints(digest)
@@ -109,7 +109,6 @@ internal class LocalPhase(
                 kept.isNotEmpty() -> notices.add(SyncNotice.Kind.RESTORE_KEPT, kept.sumOf { it.flag })
             }
             check(database.bindingDao().deleteReplaceJournal() == 1) { "The restore is not there any more" }
-            unsaved.requireSettled()
             0
         }
     }

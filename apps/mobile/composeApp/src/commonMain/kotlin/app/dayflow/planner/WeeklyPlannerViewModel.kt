@@ -320,7 +320,8 @@ class WeeklyPlannerViewModel(
         override val hasUnstoredText: Boolean get() = viewModelScope.isActive && holdsUnstoredText()
 
         override suspend fun store(): DraftFlush {
-            var flush = DraftFlush.NOTHING
+            // A planner that is gone has no text any more. One that goes during the write leaves no answer.
+            var flush = if (viewModelScope.isActive) DraftFlush.CANCELLED else DraftFlush.NOTHING
             // In the planner's scope: a caller that gives up waiting does not stop the write.
             viewModelScope.launch { flush = storeOpenEditor() }.join()
             return flush
@@ -488,7 +489,16 @@ class WeeklyPlannerViewModel(
                 }
             }
         }
-        restore?.let { coordinator -> viewModelScope.launch { coordinator.state.collect { if (it == RestoreState.Idle) uncover() } } }
+        restore?.let { coordinator ->
+            viewModelScope.launch {
+                var before: RestoreState = RestoreState.Idle
+                coordinator.state.collect {
+                    if (it == RestoreState.Idle) uncover()
+                    if (it == RestoreState.Idle && before is RestoreState.Restoring) loadDeferredDraft()
+                    before = it
+                }
+            }
+        }
         postRestoreNotice?.let { notice ->
             viewModelScope.launch {
                 notice.pending.collect { pending ->
@@ -535,8 +545,8 @@ class WeeklyPlannerViewModel(
      * forgotten; the new epoch is adopted; occurrences are prepared for the restored series. The destination stays on
      * the Backup screen, whose result shows until Done ([onRestoreFinished]). Text that came after the last look at the
      * editor and was not stored is gone, and is reported like every other write that came too late. Account data in place of
-     * this device's leaves the stored draft alone and has no result to acknowledge, so an editor that was open comes back
-     * from it here.
+     * this device's leaves the stored draft alone and has no result to acknowledge, so the draft opens from here: that of
+     * the editor that was open, or one whose start-up load the replacement has overtaken.
      */
     private suspend fun adoptEpoch(epoch: Long) {
         val pendingDraft = draftJob
@@ -547,7 +557,6 @@ class WeeklyPlannerViewModel(
         pendingClear?.cancelAndJoin()
         // A save that is still on its way is refused by itself.
         if (!isDraftRefused && uiState.editor?.isSaving != true && holdsUnstoredText()) restore?.dataEpoch?.refuse(viewEpoch)
-        val hadEditor = uiState.editor != null
         coveredDestination = null
         resetForReplacedData()
         lastWrittenDraft = null
@@ -555,7 +564,7 @@ class WeeklyPlannerViewModel(
         viewEpoch = epoch
         adoptedEpoch.value = epoch
         prepare()
-        if (hadEditor && !isRestoreActive()) restoreDraft()
+        if (!isRestoreActive()) restoreDraft()
     }
 
     /**
@@ -615,6 +624,20 @@ class WeeklyPlannerViewModel(
         coveredDestination = uiState.destination
         setDestination(PlannerDestination.Backup)
     }
+
+    /**
+     * A restore ended without a result, so no acknowledgement follows ([onRestoreFinished]): a start-up load that it put off
+     * is made up for here. With a result only the planner that receives Done loads.
+     */
+    private fun loadDeferredDraft() {
+        if (!startupDraftDeferred) return
+        startupDraftDeferred = false
+        if (draftReady.isCompleted) draftReady = CompletableDeferred()
+        restoreDraft()
+    }
+
+    /** Whether [destination] is only behind the Backup screen for a restore, so what is open there stays ([uncover]). */
+    fun isBehindRestore(destination: PlannerDestination): Boolean = coveredDestination == destination
 
     /** A restore ended and replaced nothing: the user goes on where it came in between. */
     private fun uncover() {
@@ -3805,9 +3828,9 @@ class WeeklyPlannerViewModel(
      * started under (F001-1): after each suspension it is abandoned when a restore committed meanwhile (the planner's or
      * the storage's epoch moved), so a draft or task read from the replaced data is never applied and never drops the
      * restored draft; Done reloads the restored draft ([onRestoreFinished]). When it is ready to act while a restore
-     * runs or its result shows, it acts on nothing and is deferred to the acknowledgement ([startupDraftDeferred]), which
-     * loads again from the data then current. A reset or repair of the same account keeps the stored draft, and no
-     * acknowledgement follows it, so the read starts again here.
+     * runs or its result shows, it acts on nothing and is deferred to the acknowledgement ([startupDraftDeferred]), or to the
+     * end of a restore without a result ([loadDeferredDraft]), which loads again from the data then current. A reset or
+     * repair of the same account keeps the stored draft, and no acknowledgement follows it, so the read starts again here.
      */
     private suspend fun loadStoredDraft() {
         while (true) {

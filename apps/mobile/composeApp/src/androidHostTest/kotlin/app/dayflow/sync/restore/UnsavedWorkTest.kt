@@ -3,7 +3,9 @@ package app.dayflow.sync.restore
 import app.dayflow.account.WRITES_LIMIT
 import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupSnapshot
+import app.dayflow.backup.DraftFlush
 import app.dayflow.backup.EditorDraftSection
+import app.dayflow.backup.OpenEditor
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.RestoreState
 import app.dayflow.data.PlannerWriter
@@ -34,6 +36,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.runner.RunWith
@@ -377,6 +381,190 @@ class UnsavedWorkTest {
         assertEquals("Typed", storedTitle())
     }
 
+    /** The answers of the first try belong to it. While the next one is on its way, the card asks for nothing. */
+    @Test
+    fun theNextRunDoesNotSayThatSomethingIsUnsaved() = databases.restoring {
+        differingBackup()
+        val planner = openPlanner()
+        startWaitingRestore()
+        planner.drafts.failure = IOException("refused")
+        planner.type("Typed")
+        goOnline()
+        assertEquals(RunOutcome.OFFLINE, process.run())
+        assertWaiting(planner, "Typed")
+        planner.drafts.failure = null
+        whileTheDraftIsStored(planner) { awaitMatching(process.restore.state) { it.isActive && !it.isUnsaved } }
+        assertKept(planner, "Typed")
+    }
+
+    /** A run that is held at the write of the draft, for [block], and then ends. */
+    private suspend fun MigrationScene.whileTheDraftIsStored(planner: OpenPlanner, block: suspend () -> Unit) {
+        val gate = CompletableDeferred<Unit>()
+        planner.drafts.reached = CompletableDeferred()
+        planner.drafts.gate = gate
+        process.background {
+            coroutineScope {
+                val run = async { process.engine.run(SyncTrigger.MANUAL) }
+                planner.drafts.reached.await()
+                block()
+                planner.drafts.gate = null
+                gate.complete(Unit)
+                assertEquals(RunOutcome.COMPLETED, run.await())
+            }
+        }
+    }
+
+    /** An editor of the test's own, next to the planner's. */
+    private class OtherEditor(private val unstored: () -> Boolean, private val answer: () -> DraftFlush = { DraftFlush.NOTHING }) : OpenEditor {
+        override val hasUnstoredText: Boolean get() = unstored()
+        override suspend fun store() = answer()
+    }
+
+    /** The planner is still open during the first settling. What comes until it is closed is stored by the second. */
+    @Test
+    fun whatIsTypedWhileThePlannerClosesIsStoredToo() = databases.restoring {
+        differingBackup()
+        startWaitingRestore()
+        var isStored = false
+        val isRestoring = { process.restores.state.value is RestoreState.Restoring }
+        process.restores.addEditor(OtherEditor({ isRestoring() && !isStored }) { if (isRestoring()) DraftFlush.STORED.also { isStored = true } else DraftFlush.NOTHING })
+        goOnline()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertEquals(null, phase())
+        assertTrue(isStored)
+    }
+
+    @Test
+    fun whatCannotBeStoredWhileThePlannerClosesStopsTheReplacement() = databases.restoring {
+        differingBackup()
+        startWaitingRestore()
+        var isTyped = true
+        val isUnstored = { isTyped && process.restores.state.value is RestoreState.Restoring }
+        process.restores.addEditor(OtherEditor(isUnstored) { if (isUnstored()) DraftFlush.FAILED else DraftFlush.NOTHING })
+        val replaceData = replacing
+        replacing = { _, _, _ -> throw AssertionError("The reminders were asked although nothing can be replaced") }
+        goOnline()
+        assertEquals(RunOutcome.OFFLINE, process.run())
+        assertEquals("server-replaced", phase())
+        assertEquals("Mine", value("tasks", "a-planned", "title"))
+        assertEquals(RestoreState.Idle, process.restores.state.value)
+        assertTrue(awaitMatching(process.restore.state) { it.isUnsaved }.isActive)
+        isTyped = false
+        replacing = replaceData
+        assertEquals(RunOutcome.COMPLETED, process.run())
+    }
+
+    /** As [whatIsTypedAfterTheLastLookIsReported], in the restore itself: the last look has found nothing, and then something is typed. */
+    @Test
+    fun aRestoreReportsWhatIsTypedAfterItsLastLook() = databases.restoring {
+        differingBackup()
+        val planner = openPlanner()
+        startWaitingRestore()
+        var isCommitting = false
+        // The planner was asked before this one, so its text comes after the look at it.
+        process.restores.addEditor(
+            OtherEditor({
+                if (isCommitting) {
+                    isCommitting = false
+                    runBlocking { planner.type("Too late") }
+                }
+                false
+            }),
+        )
+        val replaceData = replacing
+        replacing = { id, marks, commit ->
+            isCommitting = true
+            replaceData(id, marks, commit)
+        }
+        goOnline()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertEquals(null, phase())
+        assertFalse(isCommitting, "the last look was taken")
+        assertEquals("Mine from the backup", value("tasks", "a-planned", "title"))
+        planner.await("the editor is closed") { it.editor == null }
+        awaitMatching(process.notices.open) { open -> SyncNotice.Kind.CHANGE_NOT_SAVED in open.map { it.kind } }
+        assertEquals(1, process.epoch.refusedWrites.value)
+        assertEquals("Older", storedTitle())
+    }
+
+    // Forms without a stored draft (F1-M1)
+
+    /** What is in a form of its own waits for the user: discarded or saved, the restore then goes on without the account. */
+    @Test
+    fun aFormWithChangesHoldsTheRestoreBackUntilItIsClosed() = databases.restoring {
+        for (index in 0..2) for (isSaved in listOf(false, true)) {
+            differingBackup()
+            startWaitingRestore()
+            val form = openForms()[index]
+            form.open()
+            form.type("Typed")
+            goOnline()
+            repeat(2) {
+                assertEquals(RunOutcome.OFFLINE, process.run(), form.name)
+                assertEquals("server-replaced", phase())
+                assertEquals("Typed", form.text(), "${form.name}: nothing has closed the form")
+                assertEquals("Mine", value("tasks", "a-planned", "title"))
+                assertEquals(RestoreState.Idle, process.restores.state.value)
+                assertTrue(awaitMatching(process.restore.state) { it.isUnsaved }.isActive)
+                assertEquals(1, commits())
+            }
+            if (isSaved) form.save() else form.discard()
+            assertEquals(RunOutcome.COMPLETED, process.run(), form.name)
+            assertEquals(null, phase())
+            assertEquals(1, commits())
+            assertEquals("Mine from the backup", value("tasks", "a-planned", "title"))
+            assertEquals(null, form.text())
+            assertEquals(isSaved, "Typed" in form.stored(), "${form.name}: what was saved after the confirmation stays")
+            assertFalse(SyncNotice.Kind.CHANGE_NOT_SAVED in notices())
+            val result = assertIs<RestoreState.Finished>(process.restores.state.value)
+            process.restores.acknowledge(result.id)
+            restart()
+        }
+    }
+
+    @Test
+    fun aFormWithoutChangesHoldsNothingBack() = databases.restoring {
+        differingBackup()
+        startWaitingRestore()
+        val forms = openForms()
+        forms.forEach { it.open() }
+        forms.last().type("Typed")
+        forms.last().type("")
+        goOnline()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        process.background { while (forms.any { it.text() != null }) delay(5.milliseconds) }
+        assertEquals(0, process.epoch.refusedWrites.value, "nothing was lost")
+    }
+
+    @Test
+    fun aRestoreDoesNotBeginOverAFormWithChanges() = databases.restoring {
+        backup()
+        goOffline()
+        val ready = assertIs<PrepareOutcome.Ready>(process.restore.prepare(BackupFileHandle(BACKUP)))
+        for (form in openForms()) {
+            form.open()
+            form.type("Typed")
+            assertEquals(ConfirmRestoreOutcome.UNSAVED, process.restore.confirm(ready.id), form.name)
+            assertEquals("Typed", form.text())
+            form.discard()
+        }
+        assertEquals(null, phase())
+        assertEquals(ConfirmRestoreOutcome.STARTED, process.restore.confirm(ready.id))
+    }
+
+    /** A form that is changed after the last look is gone, and the user reads of it. */
+    @Test
+    fun whatIsTypedInAFormAfterTheLastLookIsReported() = databases.restoring {
+        val forms = openForms()
+        for ((index, form) in forms.withIndex()) {
+            form.open()
+            process.epoch.reportingRefused { PlannerWriter(database, process.epoch).replace { form.type("Too late") } }
+            process.background { while (form.text() != null) delay(5.milliseconds) }
+            assertEquals(index + 1L, process.epoch.refusedWrites.value.toLong(), form.name)
+        }
+        awaitMatching(process.notices.open) { open -> SyncNotice.Kind.CHANGE_NOT_SAVED in open.map { it.kind } }
+    }
+
     // The account's data in place of this device's
 
     private suspend fun MigrationScene.chooseAccountData() {
@@ -451,6 +639,41 @@ class UnsavedWorkTest {
         assertEquals("Mine", value("tasks", "a-planned", "title"))
         assertEquals("Typed", planner.title())
         assertEquals(RunOutcome.COMPLETED, process.run())
+        assertAccountData(planner, "Typed")
+    }
+
+    @Test
+    fun aFormWithChangesHoldsTheAccountsDataBack() {
+        for (index in 0..2) databases.migration {
+            chooseAccountData()
+            val form = openForms()[index]
+            form.open()
+            form.type("Typed")
+            process.migrations.skipExport()
+            assertEquals(RunOutcome.OFFLINE, process.run(), form.name)
+            assertEquals("migrating", binding().first())
+            assertEquals("Mine", value("tasks", "a-planned", "title"))
+            assertEquals("Typed", form.text())
+            assertTrue(awaitMatching(process.migrations.state) { it.isUnsaved }.isUnsaved)
+            form.discard()
+            assertEquals(RunOutcome.COMPLETED, process.run(), form.name)
+            assertEquals("bound", binding().first())
+            assertEquals("Theirs", value("tasks", "a-planned", "title"))
+            assertEquals(listOf(SyncNotice.Kind.ACCOUNT_DATA), notices())
+        }
+    }
+
+    @Test
+    fun theNextRunOfTheSetUpDoesNotSayThatSomethingIsUnsaved() = databases.migration {
+        chooseAccountData()
+        val planner = openPlanner()
+        planner.drafts.failure = IOException("refused")
+        planner.type("Typed")
+        process.migrations.skipExport()
+        assertEquals(RunOutcome.OFFLINE, process.run())
+        awaitMatching(process.migrations.state) { it.isUnsaved }
+        planner.drafts.failure = null
+        whileTheDraftIsStored(planner) { awaitMatching(process.migrations.state) { it.phase == MigrationPhase.DOWNLOAD && !it.isUnsaved } }
         assertAccountData(planner, "Typed")
     }
 

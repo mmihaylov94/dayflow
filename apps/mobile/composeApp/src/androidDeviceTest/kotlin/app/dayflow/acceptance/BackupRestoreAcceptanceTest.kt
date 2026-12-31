@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelectable
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,6 +47,7 @@ import app.dayflow.backup.ui.BackupText
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftTab
 import app.dayflow.data.EditorReturn
+import app.dayflow.goals.ui.GoalsText
 import app.dayflow.planner.PlannerText
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.task.TaskContentMode
@@ -64,6 +67,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
@@ -317,5 +321,65 @@ class BackupRestoreAcceptanceTest {
         rule.onNodeWithText(PlannerText.DISCARD).performClick()
         rule.awaitText("Restored plan")
         rule.onNode(isSelectable() and hasText(PlannerText.WEEKLY)).assertIsDisplayed()
+    }
+
+    /**
+     * A restore into the account can come while a task is open (F1-A3). The task stays in front until the data is replaced;
+     * then its editor is closed, the result shows, and Done opens the draft of the backup.
+     */
+    @Test
+    fun aRestoreThatClosesAnOpenTaskShowsItsResult() {
+        start()
+        rule.openNewTaskEditor(TestCategories.FITNESS)
+        rule.editorField(PlannerText.TITLE).performTextInput("Typed before the restore")
+        rule.waitForIdle()
+        val id = checkNotNull(rule.runOnIdle { coordinator.begin() })
+        rule.waitForIdle()
+        rule.onNodeWithText("Typed before the restore").assertIsDisplayed()
+        rule.onAllNodesWithText(BackupText.RESTORING).assertCountEquals(0)
+
+        runBlocking {
+            // As the restore does first; no write of the editor comes after the backup's draft then.
+            coordinator.flushDraft()
+            tasks.seed(testTask("restored", title = "Restored plan", weekStart = week))
+            drafts.save(restoredDraft())
+        }
+        rule.runOnUiThread {
+            epoch.value += 1
+            coordinator.finish(id, RestoreOutcome.Restored(summary, notificationsUnavailable = false))
+        }
+        rule.awaitText(BackupText.RESTORED_TITLE)
+        rule.onAllNodesWithText("Typed before the restore").assertCountEquals(0)
+
+        rule.onNodeWithTag(BackupTestTags.PRIMARY).performClick()
+        rule.waitUntil(10_000) { coordinator.state.value == RestoreState.Idle }
+        rule.awaitText("Call the plumber")
+    }
+
+    /** A goal form with changes stays as it is while a restore looks at it and then replaces nothing (F1-M1). */
+    @Test
+    fun aRestoreThatReplacesNothingKeepsAFormWithChanges() {
+        start()
+        rule.onNode(isSelectable() and hasText(PlannerText.PROFILE)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(PlannerText.MENU_GOALS).performClick()
+        rule.awaitText(GoalsText.EMPTY)
+        rule.onNodeWithContentDescription(GoalsText.NEW_GOAL).performClick()
+        rule.awaitText(GoalsText.CREATE)
+        rule.onNode(hasSetTextAction() and hasText(GoalsText.NAME)).performTextInput("Read more")
+        rule.waitForIdle()
+        assertEquals(true, coordinator.hasUnstoredText)
+        val id = checkNotNull(rule.runOnIdle { coordinator.begin() })
+        rule.waitForIdle()
+        rule.onNodeWithText("Read more").assertIsDisplayed()
+        rule.onAllNodesWithText(BackupText.RESTORING).assertCountEquals(0)
+
+        rule.runOnUiThread { coordinator.release(id) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Read more").assertIsDisplayed()
+        rule.onNodeWithText(GoalsText.CANCEL).performClick()
+        rule.awaitText(PlannerText.DISCARD)
+        rule.onNodeWithText(PlannerText.DISCARD).performClick()
+        rule.waitUntil(10_000) { !coordinator.hasUnstoredText }
     }
 }

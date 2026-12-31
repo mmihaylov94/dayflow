@@ -19,6 +19,7 @@ import app.dayflow.sync.conflict.ConflictKind
 import app.dayflow.sync.engine.EngineScene
 import app.dayflow.sync.engine.engine
 import app.dayflow.sync.engine.problem
+import app.dayflow.sync.pull.StageOutcome
 import app.dayflow.sync.push.BatchLimits
 import app.dayflow.sync.push.CHANGED
 import app.dayflow.sync.push.THREE
@@ -55,6 +56,36 @@ class ResynchronizationTest {
 
     @AfterTest
     fun tearDown() = databases.closeAndDeleteAll()
+
+    /** Whoever looks once more before the commit looks at the finished replacement, and can still stop all of it (F1-L1). */
+    @Test
+    fun theLastStepOfTheTransactionFindsEverythingWritten() = databases.reset {
+        planner.edit(NOTES_TASK, "title" to "Mine")
+        account.generation++
+        val runtime = RoomSyncRuntimeStore(database, scene.epoch)
+        withContext(DataEpoch(scene.epoch.value.value)) { runtime.update { it.copy(reset = true) } }
+        val before = position()
+        val bootstrapper = bootstrapper(runtime = runtime)
+        assertIs<StageOutcome.Complete>(bootstrapper.stage(SESSION))
+        val rows = staged()
+        assertTrue(rows.isNotEmpty())
+        suspend fun commit(last: suspend () -> Unit) =
+            withContext(DataEpoch(scene.epoch.value.value)) { bootstrapper.commit(SESSION, BootstrapReason.RESET, moreWaiting = false, last = last) }
+        assertFailsWith<IllegalStateException> { commit { error("Something was typed") } }
+        assertEquals(before to rows, position() to staged())
+        assertTrue(runtime.read().reset)
+
+        var looks = 0
+        commit {
+            looks++
+            assertEquals(emptySet(), staged())
+            assertEquals(emptyList(), database.rawRows("SELECT * FROM sync_stage_meta"))
+            assertEquals(account.generation, position()?.second)
+            assertFalse(runtime.read().reset)
+        }
+        assertEquals(1, looks)
+        assertSettles()
+    }
 
     // A reset with changes on their way.
 

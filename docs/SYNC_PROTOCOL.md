@@ -1146,17 +1146,18 @@ An answer that names another account than the bound one is never used. Chunks ar
 A restore and "Use account data" remove what is on this device. So both first make sure that nothing exists only on the screen (D-214). The code is `backup/UnsavedWork.kt`.
 
 - *An answer, not an end.* A flush of the draft says what became of the text: there was none, it was stored already, it is stored now, newer text has replaced it, the write was cancelled, it failed, or nobody knows yet. Only the first three count as stored. That a coroutine or a wait has ended says nothing.
+- *Forms without a draft.* A goal, a category, a new or renamed list, a list item's title, the field for a new item and a selection to import have no stored draft. While one of them has changes, the answer is "failed", so nothing is replaced until the user saves or discards it. A closed or untouched form holds nothing back. One whose save is on its way is waited for.
 - *Settling.* The device stores the text of every open editor, lets the open writes end and looks again, because the user may have typed meanwhile. All of it takes at most 5 s (P-100). A write that takes longer is not stopped, and the next try finds its result. The restore does this while the planner is still open, and once more after it has closed.
-- *The last look.* The last statement of the replacing transaction checks again that no write is open and that no editor holds unstored text. Otherwise the transaction rolls back. What begins after that look is refused by the epoch and reported.
-- *When it does not settle.* Nothing is replaced. The planner opens again where it was. The restore stays in `server-replaced`, the set-up in `download`, with every file it needs. The next run, by itself or with **Try again**, begins with the download; no upload, commit or abort is sent. A task that cannot be stored as a draft, because it has no category, waits until the user saves or discards it.
+- *The last look.* When the transaction has written everything, also the emptied staging tables, the position and the runtime state, its last step checks again that no write is open and that no editor or form holds unstored text. Otherwise the transaction rolls back. What is written or typed after that look belongs to the replaced data: it is not kept, and it is reported ("One change wasn't saved").
+- *When it does not settle.* Nothing is replaced. The planner opens again where it was, with every open form as it was. The restore stays in `server-replaced`, the set-up in `download`, with every file it needs. The next run, by itself or with **Try again**, begins with the download; no upload, commit or abort is sent. A task that cannot be stored as a draft, because it has no category, waits like a form until the user saves or discards it.
 - *At the confirmation* of a restore the same is required. Otherwise nobody could tell afterwards which text was typed before it, and the restore does not begin.
 - *What the user agreed to replace* is still replaced: a draft that was stored before the confirmation and not changed since.
-- *Not concerned.* "Add this device's data", an upload into an empty account, a reset and a repair keep the open editor and its text. A logout has its own check. A restore without an account cannot begin while a task is open.
+- *Not concerned.* "Add this device's data", an upload into an empty account, a reset and a repair keep the open editor, the forms and their text. A logout has its own check. A restore without an account cannot begin while a task is open.
 
 **Known limits.**
 
 - Somebody who types for more than 5 s without a pause puts the replacement off until the next try.
-- The editors of goals, lists and categories have no stored draft. A replacement closes them, as before.
+- Forms of goals, lists and categories are not stored: they end with the process, as before, and one with changes puts the replacement off for as long as it is open.
 - If the operator raises the server's chunk limit while an upload with smaller chunks is interrupted, the resumed session is refused as `invalid`. The set-up or restore ends with the notice that the account didn't accept it, nothing is lost, and the user starts again.
 - A merge writes all later marks of repeating tasks in one transaction. With more than 400 of them that change is too large to be sent and waits as an entry in Sync conflicts.
 

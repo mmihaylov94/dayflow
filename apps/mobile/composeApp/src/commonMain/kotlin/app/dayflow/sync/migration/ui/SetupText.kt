@@ -82,7 +82,7 @@ internal object SetupText {
         SetupLine.WAIT -> "Waiting for a connection" to "The upload goes on by itself. $KEEP_GOING"
         SetupLine.WAIT_DOWNLOAD -> "Waiting for a connection" to "Setting up sync goes on by itself. $KEEP_GOING"
         SetupLine.UNSAVED -> "Setting up sync waits for your last change" to
-            "This device gets your account's data once your last change here is saved. If a task is open, save it or discard it."
+            "This device gets your account's data once your last change here is saved. ${SyncText.SAVE_OPEN}"
         SetupLine.FINISH -> "Finishing…" to KEEP_GOING
         SetupLine.DOWNLOAD -> "Getting your account's data…" to KEEP_GOING
         SetupLine.CANCELLING -> "Cancels when you're online again" to "Dayflow has to ask your account whether the upload already arrived."

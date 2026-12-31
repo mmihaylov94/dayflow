@@ -2,7 +2,10 @@ package app.dayflow.backup
 
 import app.dayflow.account.LogoutState
 import app.dayflow.account.LogoutStep
+import app.dayflow.backup.ui.BackupPhase
+import app.dayflow.mayOpenReminder
 import app.dayflow.mustShowRestore
+import app.dayflow.sync.restore.PrepareOutcome
 import app.dayflow.testing.TestClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,6 +90,27 @@ class RestoreCoordinatorTest {
             assertFalse(mustShowRestore(it, logout))
         }
         assertFalse(mustShowRestore(RestoreState.Idle, logout = null))
+    }
+
+    /** As with an open task, nothing is replaced while a form has changes, so the user keeps it. */
+    @Test
+    fun aFormWithChangesStaysInFront() {
+        assertFalse(mustShowRestore(RestoreState.Restoring(1), logout = null, hasChangedForm = true))
+        assertTrue(mustShowRestore(RestoreState.Restoring(1), logout = null, hasChangedForm = false))
+    }
+
+    /** What is changed between the confirmation and the start of the restore would be given up with it. */
+    @Test
+    fun aReminderOpensNoTaskFromTheConfirmationOn() {
+        val metadata = BackupMetadata(2, false, clock.now(), BackupAppVersion("0.1.0", 1), 13)
+        val confirming = BackupPhase.AccountPreview(
+            PrepareOutcome.Ready("one", BackupSummary(metadata, populatedSnapshot().counts()), pending = 0, "synthetic@example.com"), isConfirming = true,
+        )
+        assertTrue(mayOpenReminder(RestoreState.Idle, null))
+        assertTrue(mayOpenReminder(RestoreState.Idle, confirming))
+        assertFalse(mayOpenReminder(RestoreState.Idle, confirming.copy(isStarting = true)))
+        assertFalse(mayOpenReminder(RestoreState.Restoring(1), null))
+        assertFalse(mayOpenReminder(RestoreState.Finished(1, restored), null))
     }
 
     @Test
