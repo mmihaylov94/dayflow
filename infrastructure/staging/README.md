@@ -74,7 +74,7 @@ Decide these from the audit of the existing host, before anything is changed the
 ### Exceptions to the metadata rule
 
 Only for another application that needs the instance role, does not run as root and cannot get credentials of its own. One user
-for each exception, never a group and never a user that Dayflow uses. That user can then read all of Dayflow's
+for each exception, never a group, never a user that Dayflow uses and never `nobody`, which the checks use. That user can then read all of Dayflow's
 secrets, so write down who it is and why (runbook, step A5).
 
 `sudo systemctl edit dayflow-metadata.service` opens a file that survives a new version of the unit:
@@ -82,11 +82,18 @@ secrets, so write down who it is and why (runbook, step A5).
 ```ini
 [Service]
 ExecStart=/usr/sbin/iptables --wait 10 --insert OUTPUT --proto tcp --destination 169.254.169.254 --match owner --uid-owner <user> --jump ACCEPT
-ExecStop=/usr/sbin/iptables --wait 10 --delete OUTPUT --proto tcp --destination 169.254.169.254 --match owner --uid-owner <user> --jump ACCEPT
+ExecStop=-/usr/sbin/iptables --wait 10 --delete OUTPUT --proto tcp --destination 169.254.169.254 --match owner --uid-owner <user> --jump ACCEPT
 ```
 
-Then `sudo systemctl restart dayflow-metadata.service` and the check of step B9. To take an exception back, stop the unit, remove
-the lines and start it again; in the other order the old line stays in the firewall.
+Then `sudo systemctl restart dayflow-metadata.service` and the check of step B9. During the restart every program can reach the
+service for a moment: do it before the role gets its policy, or detach the policy first.
+
+To take an exception back, remove its two lines with the same command, then delete only its own rule. Do not stop the unit: the
+rule that keeps everybody else out must stay in force. Then check as in step B9. CI does not rehearse exceptions.
+
+```bash
+sudo iptables --wait 10 --delete OUTPUT --proto tcp --destination 169.254.169.254 --match owner --uid-owner <user> --jump ACCEPT
+```
 
 ## First installation
 
@@ -104,7 +111,8 @@ Every step needs the owner's approval at the time. Nothing below has been run. T
    `/etc/dayflow/host.env` (mode 0600), and replace every placeholder.
 5. Build the PostgreSQL image (below) and push the first backend image. *Deploy staging* does the second:
    on a host without a release its last step fails, and the image is in the registry.
-6. `bash /opt/dayflow/staging/bin/deploy.sh <image@digest> <revision> --first-install`. It creates
+6. Enable `systemd/dayflow-metadata.service` (adaptation point 4), without which the preflight stops. Then
+   `bash /opt/dayflow/staging/bin/deploy.sh <image@digest> <revision> --first-install`. It creates
    the database and the backup repository, migrates, starts the backend and makes a full backup.
 7. Copy `systemd/*` to `/etc/systemd/system`, then enable `dayflow-staging.service` and every timer.
 8. Add the server block to the proxy, test its configuration, then reload it.

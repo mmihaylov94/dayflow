@@ -10,7 +10,8 @@ OnFailure=dayflow-failure@%n.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/sbin/iptables --wait 10 --append OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root --jump REJECT
+# First in the chain: ufw lets new connections out in rules of its own, and what stands behind them is never asked.
+ExecStart=/usr/sbin/iptables --wait 10 --insert OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root --jump REJECT
 ExecStop=/usr/sbin/iptables --wait 10 --delete OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root --jump REJECT
 TimeoutStartSec=60
 

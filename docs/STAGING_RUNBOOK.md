@@ -268,7 +268,7 @@ gh run list --commit %REVISION%
 - **Stop** if a run failed or is missing. The deploy workflow would refuse the revision too.
 
 This commit is what staging runs; scripts and workflow know it only by its 40 digits and by the image digest. Once you
-have approved it as a candidate, it may also get a **release tag** (D-211): `v3.0.0-rc.1` for the first one. Every later
+have approved it as a candidate, it also gets a **release tag** (D-211): `v3.0.0-rc.1` for the first one. Every later
 revision on staging gets the next number. A tag is never moved or used again. It starts no workflow. The commands, on the
 branch `main`:
 
@@ -1052,9 +1052,9 @@ asks for this evidence. Your phone is not involved, except to export a file.
 - **Stop** unless all of this is true:
   - stage C and the steps D1 to D5 passed with invented data, and their results are written down;
   - the phone still has its original app and planner, and nothing in this step changes them;
-  - an export of the phone is stored away from it and was proven to be restorable, as in
-    [F1](#f1-a-fresh-export-away-from-the-phone) and [F2](#f2-prove-that-the-export-can-be-restored). Keep it. It is not one
-    of the working copies that you delete at the end.
+  - an export of the phone is stored away from it, as in [F1](#f1-a-fresh-export-away-from-the-phone), and was proven to be
+    restorable with steps 1, 2 and 5 of [F2](#f2-prove-that-the-export-can-be-restored). The other steps of F2 need the APK of
+    stage E. Keep this export. It is not one of the working copies that you delete at the end.
 
 **How long your data stays on staging.** The files of this repository set these times; only the steps below delete anything earlier.
 
@@ -1066,7 +1066,9 @@ asks for this evidence. Your phone is not involved, except to export a file.
 | Older versions of backup files in the bucket | 30 more days |
 
 So a copy that you delete today can still be read from the backups for up to about **80 days**, by anybody who has both the bucket
-and the backup key. A backup that is restored in that time brings the account back; the purge then has to run again.
+and the backup key. A backup that is restored in that time brings the account back. If it is from before you
+deleted the account, no deletion is pending any more: delete the account again
+([RECOVERY](../infrastructure/staging/RECOVERY.md#before-you-decide)).
 
 An empty development app opens at *Welcome to Dayflow* and cannot restore a file before you sign in. So the
 data has to be there first: an older development app, from before the accounts, restores the file, and the
@@ -1382,8 +1384,13 @@ an account-wide restore here.
 At the end, make a backup of the new state: `sudo bash /opt/dayflow/staging/bin/backup.sh full` on the server, and one
 more export on the phone.
 
-Only when all of this passed on the phone is the release `v3.0.0` (D-211). Tag the merged commit that the installed APK was built
-from, with the commands of [B1](#b1-choose-the-revision) and without `-rc`. If something failed, there is no `v3.0.0` yet.
+Only when all of this passed on the phone is the release `v3.0.0` (D-211). If something failed, there is no `v3.0.0` yet.
+Tag the merged commit that the installed APK was built from in E5. It is not `REVISION`, which is the server's:
+
+```bat
+git tag -a v3.0.0 <commit-of-the-apk> -m "Dayflow 3.0.0"
+git push origin v3.0.0
+```
 
 **Record for stage F:** both SHA-256 of the certificates, the counts of F2 and F7, the smoke test. Keep the
 export of F1 and `dayflow-installed.apk` for at least as long as you might want to go back.
