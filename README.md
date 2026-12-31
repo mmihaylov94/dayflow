@@ -1,6 +1,6 @@
 # Dayflow
 
-**Next release (planned)** — [v3](docs/ROADMAP.md) adds a backend, required accounts with Google sign-in, and synchronization while preserving offline planning after sign-in. It is specified in the [v3 specification](docs/V3_SPEC.md) and split into [nineteen tasks](docs/V3_TASKS.md) (V3-15 in two parts). V3-01 (the specification), V3-02 (tooling) and V3-03 (backend foundation) are delivered: the pnpm workspace, the [contracts package](packages/contracts/README.md) (the OpenAPI contract with the health endpoints, problem details and the request ID header), a boundary check, path-aware CI, the [backend](apps/backend/AGENTS.md) foundation (NestJS, Prisma and PostgreSQL 18, health probes and a minimal `accounts` table) and the [local stack](infrastructure/local/README.md). V3-04 adds [backend email accounts](docs/AUTHENTICATION.md), verified registrations, password recovery and revocable device sessions. V3-05 implements backend Google sign-in, linking, deletion and recovery. New registrations with third-party addresses outside Google authority require [fresh mailbox verification](docs/AUTHENTICATION.md#third-party-mailbox-proof). Drain older backend writers before upgrading and follow the [cutover checks](apps/backend/AGENTS.md). See [Google Cloud setup, Windows signing commands and purge operations](docs/GOOGLE_SETUP.md). V3-06 adds the [backend planner model](docs/DATA_MODEL.md#backend-planner-v3-06), with eight account-scoped tables, tombstones and validation of atomic changes. V3-10 adds the Android [build channels](#build-channels): the everyday app and a separate Dayflow Dev. V3-07 to V3-09 add the server sync push, pull, snapshot, retention and migration uploads. V3-11 to V3-14 add the Android storage for sync (schemas 15 and 16, with change capture off), editors that save only what changed, and accounts and sign-in in the dev app. V3-15a, V3-15b and V3-16 add synchronization, binding of a fresh installation, conflict resolution and account controls to the dev app; they were run on two emulators ([what was checked](docs/V3_SPEC.md#ac-sy-synchronization)). V3-17 moves existing data into an account and restores a backup while signed in, in the dev app. The [staging files](infrastructure/staging/README.md), the [owner runbook](docs/STAGING_RUNBOOK.md) and the [activation plan](docs/V3_ACTIVATION.md) are prepared, but nothing is deployed. The everyday app stays an offline planner without an account; its only visible v3 change is a marker on today's date in the week picker. The current Android app implements the [v2 requirements](docs/V2_SPEC.md) across [five tasks](docs/V2_TASKS.md).
+**V3 staging:** [Set up the shared server and update the phone](infrastructure/shared-staging/README.md). The everyday app now supports accounts and sync. The original dedicated deployment instructions are historical.
 
 Dayflow is a personal weekly task planner. The first release is a small, offline Android app: choose a week, organize tasks by category, and mark them complete.
 
@@ -198,10 +198,10 @@ Run these from `apps/mobile` in Command Prompt. In Git Bash, use `./gradlew`.
 | --- | --- | --- |
 | Application ID | `app.dayflow` | `app.dayflow.dev` |
 | Name and icon | Dayflow, existing icon | Dayflow Dev, existing icon with a DEV badge |
-| Version name | `0.1.0` | `0.1.0-dev`, also shown for its backups in the restore preview |
-| Accounts flag (`ACCOUNTS_ENABLED`) | off until V3-19 (D-166) | on |
-| `INTERNET` permission | no | yes |
-| Backend URL (`BACKEND_BASE_URL`) | empty | `dayflow.dev.backendUrl` |
+| Version name | `3.0.0` | `3.0.0-dev`, also shown for its backups in the restore preview |
+| Accounts flag (`ACCOUNTS_ENABLED`) | on | on |
+| `INTERNET` permission | yes | yes |
+| Backend URL (`BACKEND_BASE_URL`) | https://dayflow-api.mihaylov.io | `dayflow.dev.backendUrl` |
 | Variants | `everydayDebug`, `everydayRelease` | `devDebug`, `devRelease` |
 | Debug APK (under `apps/mobile`) | `androidApp/build/outputs/apk/everyday/debug/androidApp-everyday-debug.apk` | `androidApp/build/outputs/apk/dev/debug/androidApp-dev-debug.apk` |
 

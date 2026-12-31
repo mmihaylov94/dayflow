@@ -1,5 +1,7 @@
 # Staging runbook
 
+> **Current staging (31 December 2026).** [Shared EC2 setup](../infrastructure/shared-staging/README.md) supersedes the dedicated AWS deployment and separate activation gate. GitHub Packages, Compose, local `.env` and shared PostgreSQL are the deployment path. Everyday now connects over HTTPS. Earlier rollout steps below are historical wherever they differ.
+
 The steps of the release stage: from the existing server to a connected Dayflow on your own phone.
 You run them yourself, one stage at a time. **Nothing here has been run.** The files are in the
 repository, and CI rehearses them on a simulated host. Every sentence that says what you should see

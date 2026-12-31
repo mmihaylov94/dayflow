@@ -39,7 +39,7 @@ dc exec -T backend node dist/purge.js
 dc down
 dc up -d --wait --wait-timeout 180
 [[ "$(psql -d dayflow <<< "SELECT has_table_privilege('dayflow_runtime','_prisma_migrations','SELECT') OR has_schema_privilege('dayflow_runtime','public','CREATE')")" == f ]]
-[[ "$(psql -d dayflow <<< "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND has_table_privilege('dayflow_runtime',tablename,'INSERT')")" == 24 ]]
+[[ "$(psql -d dayflow <<< "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND has_table_privilege('dayflow_runtime',format('%I.%I',schemaname,tablename),'INSERT')")" == 24 ]]
 dc down
 [[ "$(psql -d neighbour <<< 'SELECT i FROM sentinel')" == 42 ]]
 [[ "$(docker inspect -f '{{.RestartCount}}' "$db")" == 0 ]]

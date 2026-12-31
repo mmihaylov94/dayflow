@@ -153,7 +153,7 @@ class DayflowApplication : Application(), ReminderHost {
             reminderNotifications.ensureChannel()
             runReminderChecks(taskRepository.observeReminderCandidates(), reminderReconciler::reconcileSafely)
         }
-        // Before any activity starts, because dev's follows them. Everyday's returns null without opening the storage.
+        // Initialize synchronization before the first activity starts in either channel.
         sync = createSync(this) { storage }
         // The accounts finish a logout that an earlier process confirmed, also when no screen opens. Until then reminders
         // pause and the credential store names no account, so nothing above can use the old data.

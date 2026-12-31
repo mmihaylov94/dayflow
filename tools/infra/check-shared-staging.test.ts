@@ -33,6 +33,7 @@ test('shared staging owns only the API and one-shot jobs', () => {
     assert.deepEqual(job.cap_drop, ['ALL']);
   }
   assert.equal(addresses.size, 2);
+  assert.match(services.backend.healthcheck.test.at(-1), /health\/ready/);
   assert.equal(services.backend.labels['traefik.http.routers.dayflow.tls'], 'true');
   assert.equal(services.backend.labels['traefik.docker.network'], 'dayflow-proxy');
   assert.equal(services.backend.depends_on.migrate.condition, 'service_completed_successfully');
@@ -53,6 +54,6 @@ test('shared bundle passes the public-file scan', () => {
   for (const item of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!item.isFile()) continue;
     const lines = readFileSync(item.parentPath + '/' + item.name, 'utf8').split('\n');
-    lines.forEach((line, n) => assert.deepEqual(scanLine(line.replace(':-ghcr.io/mmihaylov94/dayflow-backend:', ':')), [], item.name + ' line ' + (n + 1)));
+    lines.forEach((line, n) => assert.deepEqual(scanLine(line.replace(':-ghcr.io/', ':ghcr.io/')), [], item.name + ' line ' + (n + 1)));
   }
 });

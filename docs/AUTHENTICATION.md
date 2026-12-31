@@ -1,5 +1,7 @@
 # Dayflow accounts and authentication
 
+> **Current staging (31 December 2026).** [Shared EC2 setup](../infrastructure/shared-staging/README.md) supersedes the dedicated AWS deployment and separate activation gate. GitHub Packages, Compose, local `.env` and shared PostgreSQL are the deployment path. Everyday now connects over HTTPS. Earlier rollout steps below are historical wherever they differ.
+
 V3-04 implements backend email accounts and sessions. V3-05 adds server-side Google sign-in, linking, deletion and recovery. V3-14 adds accounts and sign-in to the Android dev app. V3-15 and V3-16 add synchronization, binding of a fresh installation and the account controls to the dev app; they were run on two emulators with a test stand-in for Google. Real Google sign-in, mail delivery and staging are release checks. The everyday app has no accounts until V3-19.
 
 ## 1. Status and scope
