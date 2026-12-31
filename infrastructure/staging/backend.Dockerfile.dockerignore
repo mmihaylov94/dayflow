@@ -1,0 +1,16 @@
+# Everything is excluded unless the backend build needs it.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.node-version
+!apps/backend
+!packages/contracts
+apps/backend/test
+**/.env
+**/.env.*
+**/.dayflow
+**/node_modules
+**/dist
+**/dist-test
+**/src/generated

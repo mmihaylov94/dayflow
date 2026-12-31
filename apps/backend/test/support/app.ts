@@ -27,6 +27,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     smtp: { host: '127.0.0.1', port: 1, security: 'plain', from: 'test@example.invalid' },
     host: '127.0.0.1',
     port: 0,
+    trustedProxyAddresses: [],
     logLevel: 'info',
     readinessTimeoutMs: 1000,
     syncRetentionDays: 180,

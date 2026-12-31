@@ -24,6 +24,9 @@ import app.dayflow.account.SignInOutcome
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
 import app.dayflow.account.WaitingChanges
+import app.dayflow.account.migrationFiles
+import app.dayflow.account.restoreFiles
+import app.dayflow.backup.AndroidPrivateDirectory
 import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupController
 import app.dayflow.backup.BackupFileHandle
@@ -32,11 +35,13 @@ import app.dayflow.backup.DeliveredMark
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.InMemoryBackupFileIo
 import app.dayflow.backup.LoadOutcome
+import app.dayflow.backup.ReminderBackupPlatform
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreOutcome
 import app.dayflow.backup.Sha256BackupDigest
 import app.dayflow.backup.SharedPreferencesPostRestoreNotice
+import app.dayflow.backup.UnsavedWork
 import app.dayflow.data.AndroidSha1Digest
 import app.dayflow.data.CategoryRepository
 import app.dayflow.data.DataEpochCounter
@@ -78,16 +83,33 @@ import app.dayflow.sync.bootstrap.RoomBootstrapper
 import app.dayflow.sync.conflict.ConflictAction
 import app.dayflow.sync.conflict.ConflictDetails
 import app.dayflow.sync.conflict.ConflictEntry
+import app.dayflow.sync.conflict.ConflictKind
 import app.dayflow.sync.conflict.PlannerRepositories
 import app.dayflow.sync.conflict.ResolveOutcome
 import app.dayflow.sync.conflict.RoomConflictResolver
 import app.dayflow.sync.conflict.RoomConflictStore
 import app.dayflow.sync.engine.RecordingScheduler
+import app.dayflow.sync.migration.MergeEntries
+import app.dayflow.sync.migration.MigrationFiles
+import app.dayflow.sync.migration.MigrationRunner
+import app.dayflow.sync.migration.MigrationStore
+import app.dayflow.sync.migration.RoomMigrations
+import app.dayflow.sync.migration.RoomSyncNotices
+import app.dayflow.sync.migration.SetupAccount
+import app.dayflow.sync.migration.SyncNotice
+import app.dayflow.sync.migration.UPLOAD_CHUNK_BYTES
+import app.dayflow.sync.migration.UploadSession
 import app.dayflow.sync.pull.RoomPullStager
+import app.dayflow.sync.restore.LocalPhase
+import app.dayflow.sync.restore.ReplaceJournal
+import app.dayflow.sync.restore.RestorePayload
+import app.dayflow.sync.restore.RestoreRunner
+import app.dayflow.sync.restore.RoomAccountRestores
 import app.dayflow.sync.rows.RoomServerRowWriter
 import app.dayflow.sync.rows.findRows
 import app.dayflow.sync.rows.wireOf
 import app.dayflow.sync.syncParts
+import app.dayflow.sync.wire.KtorMigrationApi
 import app.dayflow.sync.wire.KtorSyncApi
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
@@ -144,7 +166,7 @@ internal class PageSizes(val changes: Int, val snapshot: Int)
  * One installation of the app, wired as `DayflowApplication` and dev's `createAccounts` do it: a database file, private
  * stores, the production repositories, engine, binding, conflict resolver and wipe, the real HTTP client, and a clock that
  * moves only when a test moves it. In place of Android are the Keystore, Google's dialog and WorkManager. [transactionLimit]
- * is what the repositories and the resolver put into one transaction.
+ * is what the repositories and the resolver put into one transaction, and [chunkBytes] what one request of an upload holds.
  *
  * [signIn] stores a session by itself, for the tests in which only the engine matters. [ui] is the app's account client,
  * which also starts runs of its own; it exists only in a process in which a test has used it.
@@ -155,6 +177,7 @@ internal class LiveDevice(
     val name: String,
     private val transactionLimit: Int = 400,
     private val pages: PageSizes? = null,
+    private val chunkBytes: Int = UPLOAD_CHUNK_BYTES,
     val zone: TimeZone = TimeZone.UTC,
 ) {
     /** Its files and preferences, which outlive a [restart]. */
@@ -170,6 +193,9 @@ internal class LiveDevice(
     lateinit var google: Persona
     val failures = CopyOnWriteArrayList<String>()
     private val reminderChecks = AtomicInteger()
+
+    /** The documents the user can choose or save to, by name. */
+    val documents = InMemoryBackupFileIo()
 
     /** How often the engine asked for a check of the reminders. */
     val remindersChecked: Int get() = reminderChecks.get()
@@ -202,6 +228,26 @@ internal class LiveDevice(
             database, epoch, PlannerRepositories(tasks, lists, categories, goals), clock, { today }, limit = transactionLimit,
         )
         val parts = parts()
+        val restoring = RestoreCoordinator(epoch.value, clock)
+        private val platform = ReminderBackupPlatform(reminders, BackupAppVersion("test", 1))
+        private val uploads = KtorMigrationApi(network.engine, APP_ENDPOINT)
+        val notices = RoomSyncNotices(database, epoch)
+        private val bootstrapper = parts.bootstrapper as RoomBootstrapper
+        private val migrationStore = MigrationStore(database, epoch)
+        private val directory = AndroidPrivateDirectory(migrationFiles(context)) { null }
+        private val setupFiles = MigrationFiles(database, directory, Sha256BackupDigest, clock, platform.appVersion)
+        private val unsaved = UnsavedWork(epoch, restoring)
+        private val migrationRunner = MigrationRunner(
+            database, epoch, migrationStore, setupFiles, directory, uploads, bootstrapper,
+            MergeEntries(database, RoomConflictStore(database), clock), notices, platform::deliveredMarks, coordinator::abandonMigration, unsaved, chunkBytes,
+        )
+        private val copies = AndroidPrivateDirectory(restoreFiles(context)) { documents.files[it.value]?.inputStream() }
+        val journals = ReplaceJournal(database, epoch, notices)
+        private val payloads = RestorePayload(copies, documents, Sha256BackupDigest, clock, platform.appVersion)
+        private val restorer = RestoreRunner(
+            epoch, journals, payloads, UploadSession(uploads, copies, chunkBytes), bootstrapper,
+            LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, restoring, unsaved),
+        )
         val engine = RoomSyncEngine(
             database = database,
             epoch = epoch,
@@ -218,13 +264,27 @@ internal class LiveDevice(
             ),
             clock = clock,
             random = { 0.0 },
+            migration = migrationRunner,
+            restore = restorer,
+        )
+        private val account: suspend () -> SetupAccount? = { stored()?.let { SetupAccount(syncSession(it), it.email) } }
+
+        /** What the two actions start has begun when they return, so [run] joins it. */
+        private val started = CoroutineScope(scope.coroutineContext + Dispatchers.Unconfined)
+        val migrations = RoomMigrations(
+            database, coordinator, migrationStore, setupFiles, migrationRunner, notices, engine, engine, account,
+            syncApi = api, migrationApi = uploads, documents = documents, digest = Sha256BackupDigest, platform = platform, scope = started,
+        )
+        val restores = RoomAccountRestores(
+            database, epoch, journals, payloads, restorer, notices, unsaved, engine, engine, account,
+            syncApi = api, migrationApi = uploads, digest = Sha256BackupDigest, clock = clock, scope = started,
         )
         val main = Dispatchers.Default.limitedParallelism(1)
         val accounts: AccountController by lazy {
             AccountController(
                 KtorAuthApi(network.engine, APP_ENDPOINT), credentials, RoomAccountBinding(database, epoch), GoogleButton(),
                 CoroutineScope(scope.coroutineContext + main), clock,
-                RoomAccountSync(database, coordinator, { stored().let { coordinator.ensure(it?.let { s -> syncSession(s) }, it?.email) } }, engine, scheduler),
+                RoomAccountSync(database, coordinator, { stored().let { coordinator.ensure(it?.let { s -> syncSession(s) }, it?.email) } }, engine, scheduler, migrations, restores),
                 AndroidAccountWipe(context, PlannerWipe(database, epoch, clock), reminders, credentials, scheduler),
             )
         }
@@ -269,6 +329,15 @@ internal class LiveDevice(
     val credentials: AndroidCredentialStore get() = process.credentials
     val reminders: ScheduledReminderStore get() = process.store
 
+    val migrations: RoomMigrations get() = process.migrations
+    val restores: RoomAccountRestores get() = process.restores
+
+    /** The restore that this device has begun and not ended. */
+    suspend fun journal() = process.journals.find()
+
+    /** The result of a restore, until the user has read it. */
+    val restoring: RestoreCoordinator get() = process.restoring
+
     fun close() = process.scope.cancel()
 
     /** Ends the process: only what is stored is left. */
@@ -280,8 +349,17 @@ internal class LiveDevice(
         process = Process()
     }
 
-    /** Runs the engine until an answer that [isIt] has left the server, and ends the process before the device sees it. */
-    suspend fun dieBeforeAnswer(isIt: (Sent) -> Boolean) {
+    /** What the start of the app does by itself. */
+    suspend fun start() {
+        withContext(Dispatchers.Default) {
+            migrations.sweep()
+            restores.sweep()
+        }
+        run(SyncTrigger.START)
+    }
+
+    /** Runs the engine, or [begin], until an answer that [isIt] has left the server, and ends the process before the device sees it. */
+    suspend fun dieBeforeAnswer(begin: (suspend () -> Unit)? = null, isIt: (Sent) -> Boolean) {
         val reached = CompletableDeferred<Unit>()
         network.onAnswer = {
             if (isIt(it)) {
@@ -290,7 +368,7 @@ internal class LiveDevice(
             }
         }
         val engine = process.engine
-        process.scope.launch { engine.run(SyncTrigger.MANUAL) }
+        process.scope.launch { if (begin != null) begin() else engine.run(SyncTrigger.MANUAL) }
         withContext(Dispatchers.Default) { withTimeout(60.seconds) { reached.await() } }
         restart()
     }
@@ -390,14 +468,20 @@ internal class LiveDevice(
             .map { Json.parseToJsonElement(it).jsonObject }
             .filter { it.string("kind") == kind }.map { it.string("type") }.toSet()
 
+    /** What the user is told about a migration or a restore. Reading it dismisses it. */
+    suspend fun news(): List<SyncNotice.Kind> = process.notices.open.first().onEach { process.notices.dismiss(it.id) }.map { it.kind }
+
+    /** What a server that takes no more than [count] changes at once has taught the engine. */
+    suspend fun sendAtMost(count: Int) = process.parts.runtime.update { it.copy(maxChanges = count) }
+
     suspend fun entries(): List<ConflictEntry> = RoomConflictStore(database).observe().first()
 
     /** The open entries as their pages show them. */
     suspend fun conflicts(): List<ConflictDetails> = process.resolver.observe().first()
 
-    /** Chooses [action] on the page of the one open entry, which offers it. */
-    suspend fun choose(action: ConflictAction, choice: OpenSubtaskChoice? = null) {
-        val entry = conflicts().single()
+    /** Chooses [action] on the page of the one open entry, or of the one of [kind], which offers it. */
+    suspend fun choose(action: ConflictAction, choice: OpenSubtaskChoice? = null, kind: ConflictKind? = null) {
+        val entry = conflicts().single { kind == null || it.kind == kind }
         assertTrue(action in entry.actions, "$name offers ${entry.actions}")
         tick()
         assertEquals(ResolveOutcome.Done, process.resolver.resolve(entry.id, action, entry.version, choice))
@@ -409,8 +493,8 @@ internal class LiveDevice(
     }
 
     /** One transaction of the user's that no repository offers. */
-    suspend fun write(intent: WriteIntent, block: suspend () -> Unit) = PlannerWriter(database, process.epoch).write {
-        group(intent)
+    suspend fun write(intent: WriteIntent? = null, block: suspend () -> Unit) = PlannerWriter(database, process.epoch).write {
+        intent?.let { group(it) }
         block()
     }
 

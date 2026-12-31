@@ -5,16 +5,13 @@ import androidx.room.immediateTransaction
 import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import app.dayflow.backup.AccountBoundStore
-import app.dayflow.backup.AppPreferenceRecord
 import app.dayflow.backup.BackupCounts
 import app.dayflow.backup.BackupSnapshot
 import app.dayflow.backup.BackupStore
 import app.dayflow.backup.CategoryRecord
-import app.dayflow.backup.CollapsedCategoryRecord
 import app.dayflow.backup.DraftItemRecord
 import app.dayflow.backup.DraftRecord
 import app.dayflow.backup.DraftRemovedItemRecord
-import app.dayflow.backup.EditorDraftSection
 import app.dayflow.backup.GoalRecord
 import app.dayflow.backup.ListItemRecord
 import app.dayflow.backup.ListRecord
@@ -105,36 +102,7 @@ class RoomBackupStore internal constructor(
     override val schemaVersion: Int = BACKUP_ROOM_SCHEMA_VERSION
 
     override suspend fun readSnapshot(): BackupSnapshot = database.useReaderConnection { connection ->
-        connection.deferredTransaction {
-            val taskItems = dao.taskChecklistItems()
-            val taskItemRanks = ranks(taskItems, { it.taskId }) { Keyed(it.id, it.sortKey) }
-            val seriesItems = dao.seriesChecklistItems()
-            val seriesItemRanks = ranks(seriesItems, { it.seriesId }) { Keyed(it.id, it.sortKey) }
-            val listItems = dao.listItems()
-            val listItemRanks = ranks(listItems, { it.listId }) { Keyed(it.id, it.sortKey) }
-            BackupSnapshot(
-                tasks = dao.tasks().map { it.toRecord() },
-                taskSeries = dao.series().map { it.toRecord() },
-                taskChecklistItems = taskItems.map { it.toRecord(taskItemRanks.getValue(it.id)) },
-                seriesChecklistItems = seriesItems.map { it.toRecord(seriesItemRanks.getValue(it.id)) },
-                lists = dao.lists().map { it.toRecord() },
-                listItems = listItems.map { it.toRecord(listItemRanks.getValue(it.id)) },
-                legacyChecklistTrips = dao.trips().map { it.toRecord() },
-                legacyChecklistTripItems = dao.tripItems().map { it.toRecord() },
-                editorDraft = EditorDraftSection(
-                    draft = dao.drafts().singleOrNull()?.toRecord(),
-                    items = dao.draftItems().map { it.toRecord() },
-                    removedItems = dao.draftRemovedItems().map { it.toRecord() },
-                ),
-                reminderDelivery = emptyList(),
-                categories = dao.categories().mapIndexed { position, row -> row.toRecord(position) },
-                collapsedCategories = dao.collapsedCategories().map { CollapsedCategoryRecord(it.categoryId) },
-                appPreferences = dao.appPreferences()
-                    .filter { it.key in BACKED_UP_PREFERENCE_KEYS }
-                    .map { AppPreferenceRecord(it.key, it.value) },
-                goals = dao.goals().map { it.toRecord() },
-            )
-        }
+        connection.deferredTransaction { dao.readPlanner().toSnapshot() }
     }
 
     override suspend fun replaceAll(snapshot: BackupSnapshot, restoreId: Long): Long =
@@ -218,14 +186,14 @@ class RoomBackupStore internal constructor(
 }
 
 /** Each row's rank 0..n-1 by [SortKeyOrder] within its [parent]: the `position` an export writes. Row id to rank. */
-private fun <T> ranks(rows: List<T>, parent: (T) -> Any, keyed: (T) -> Keyed): Map<String, Int> = buildMap {
+internal fun <T> ranks(rows: List<T>, parent: (T) -> Any, keyed: (T) -> Keyed): Map<String, Int> = buildMap {
     rows.groupBy(parent, keyed).values.forEach { siblings ->
         siblings.sortedWith(SortKeyOrder).forEachIndexed { rank, row -> put(row.id, rank) }
     }
 }
 
 /** The sort key a restore gives each row, from its [position] (ties by id) within its [parent]. Row id to key. */
-private fun <T> sortKeys(
+internal fun <T> sortKeys(
     rows: List<T>,
     parent: (T) -> Any,
     position: (T) -> Int,

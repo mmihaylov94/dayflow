@@ -40,7 +40,8 @@ interface SyncStateDao {
         """
         SELECT (SELECT COUNT(*) FROM (SELECT DISTINCT entity, entity_id FROM sync_outbox)) AS pending,
             (SELECT IFNULL(MAX(seq), 0) FROM sync_outbox) AS newest,
-            (SELECT updated_at FROM editor_draft WHERE id = $EDITOR_DRAFT_ID) AS draft
+            (SELECT updated_at FROM editor_draft WHERE id = $EDITOR_DRAFT_ID) AS draft,
+            (SELECT restore_id FROM sync_replace_journal LIMIT 1) AS restore_id
         """,
     )
     suspend fun countWaiting(): SyncWaitingRow
@@ -64,8 +65,11 @@ data class SyncPositionRow(
     @ColumnInfo(name = "last_synced_at") val lastSyncedAt: Long?,
 )
 
-/** [pending] counts changed rows, [newest] is the last change, 0 without one, and [draft] when the editor's draft was written. */
-data class SyncWaitingRow(val pending: Int, val newest: Long, val draft: Long?)
+/**
+ * [pending] counts changed rows, [newest] is the last change, 0 without one, [draft] when the editor's draft was written and
+ * [restoreId] the restore that has not finished.
+ */
+data class SyncWaitingRow(val pending: Int, val newest: Long, val draft: Long?, @ColumnInfo(name = "restore_id") val restoreId: String?)
 
 /** [pending] counts changed rows and [conflicts] open entries; [runtime] is the stored text of the runtime value. */
 data class SyncOverviewRow(

@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily differential backup of the Dayflow staging database
+
+[Timer]
+OnCalendar=Mon..Sat *-*-* 02:15:00 UTC
+Persistent=true
+Unit=dayflow-backup@diff.service
+
+[Install]
+WantedBy=timers.target

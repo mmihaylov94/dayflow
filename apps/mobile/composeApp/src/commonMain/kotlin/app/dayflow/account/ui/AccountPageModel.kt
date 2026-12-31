@@ -9,6 +9,7 @@ import app.dayflow.account.AccountProgress
 import app.dayflow.account.AccountStatus
 import app.dayflow.account.DeletionWay
 import app.dayflow.account.SignInMethod
+import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WaitingChanges
 import app.dayflow.backup.ui.BackupPhase
 import app.dayflow.backup.ui.BackupViewModel
@@ -20,6 +21,12 @@ import kotlinx.datetime.toLocalDateTime
 /** One button, row or text link: what it says and does. */
 internal class PageAction(val label: String, val isEnabled: Boolean = true, val style: Style = Style.PLAIN, val onClick: () -> Unit) {
     enum class Style { PLAIN, PRIMARY, DANGER }
+
+    /** How a test finds the button. */
+    var tag: String? = null
+        private set
+
+    fun tagged(tag: String): PageAction = also { it.tag = tag }
 }
 
 /** One part of a page of the signed-in account, from top to bottom. */
@@ -80,7 +87,7 @@ internal class BackupExport(
 
 /** The export of [backup], also one that was started and left elsewhere. */
 internal fun exportOf(backup: BackupViewModel) = backup.exportRun.let { run ->
-    BackupExport(run.phase, backup.uiState.canStart && run.phase != BackupPhase.Exporting, run.isSlow, backup::cancelExport, backup::export)
+    BackupExport(run.phase, backup.uiState.canExport && run.phase != BackupPhase.Exporting, run.isSlow, backup::cancelExport, backup::export)
 }
 
 /** How the pages write the time of a deletion, on the device's clock. */
@@ -189,6 +196,11 @@ internal class AccountPageModel(
         return listOfNotNull(
             PageBlock.Body(AccountText.deletes(email)),
             PageBlock.Bullets(AccountText.DELETION_STEPS + if (isKnown) listOf(AccountText.localTasks(form.removesData)) else emptyList()),
+            when (form.unfinished) {
+                UnfinishedWork.RESTORE -> PageBlock.Body(AccountText.RESTORE_ENDS)
+                UnfinishedWork.SETUP -> PageBlock.Body(AccountText.SETUP_ENDS)
+                null -> null
+            },
             if (form.removesData) beforeDeletion(form, waiting) else null,
         )
     }
@@ -196,11 +208,12 @@ internal class AccountPageModel(
     private fun beforeDeletion(form: AccountForm, waiting: WaitingChanges?): PageBlock {
         val isSyncing = form.progress == AccountProgress.SYNCING
         val isFree = form.progress == null && !isExporting
-        val lost = waiting?.takeUnless { it.isEmpty }
+        // The page says what happens to a restore.
+        val lost = waiting?.takeUnless { it.copy(restoreId = null).isEmpty }
         return PageBlock.BeforeDeletion(
             text = when {
                 waiting == null -> null
-                lost == null -> AccountText.ALL_SYNCED
+                lost == null -> AccountText.ALL_SYNCED.takeIf { form.unfinished == null }
                 else -> AccountText.WOULD_BE_LOST
             },
             lost = lost,

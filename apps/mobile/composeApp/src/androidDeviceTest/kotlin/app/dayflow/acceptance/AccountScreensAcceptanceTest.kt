@@ -1,8 +1,5 @@
 package app.dayflow.acceptance
 
-import android.content.pm.ActivityInfo
-import android.content.res.Configuration
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -184,6 +182,8 @@ class AccountScreensAcceptanceTest {
         assertEquals("123", editable(AccountText.CODE))
         rule.onAllNodesWithText(PASSWORD).assertCountEquals(0)
 
+        // The field had the focus, so the keyboard opens again by itself, and the page moves with it.
+        awaitOpenKeyboard()
         button("Verify email").performClick()
         rule.awaitText("Enter all 6 digits of the code.")
         openKeyboard(AccountText.CODE)
@@ -196,6 +196,148 @@ class AccountScreensAcceptanceTest {
         rule.runOnIdle { assertEquals(ACCOUNT_A, store.session?.accountId) }
         button(PlannerText.LOG_OUT).performScrollTo().assertIsEnabled()
         rule.onAllNodesWithText(AccountText.START).assertCountEquals(0)
+    }
+
+    // ---- The keyboard and focus of a rejected attempt (F001-2) ----
+
+    private val codeField = hasSetTextAction() and hasText(AccountText.CODE)
+    private val incomplete = "Enter all 6 digits of the code."
+
+    private fun verify() = button("Verify email").performClick()
+
+    /** The code field has focus and its error, no message stands beside it, and the keyboard is open. */
+    private fun assertRejected(message: String, digits: String) {
+        rule.waitUntil(10_000) {
+            rule.onAllNodes(codeField and isFocused()).fetchSemanticsNodes()
+                .any { it.config.getOrNull(SemanticsProperties.Error) == message }
+        }
+        awaitOpenKeyboard()
+        assertEquals(digits, editable(AccountText.CODE))
+        rule.onAllNodes(isFocused()).assertCountEquals(1)
+        rule.onAllNodesWithText(message).assertCountEquals(1)
+        rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and hasText(message, substring = true))
+            .assertCountEquals(0)
+        rule.runOnIdle { assertEquals(null, accounts.uiState.form?.focus, "asked for once") }
+    }
+
+    /** Nobody taps the field: the page opens it. */
+    private fun awaitOpenKeyboard() {
+        rule.waitUntil("The keyboard is not open", 10_000) { rule.activity.imeVisible() }
+        awaitKeyboardSettled()
+        assertTrue(rule.activity.imeVisible(), "The keyboard closed again")
+    }
+
+    private fun closeKeyboard() {
+        awaitOpenKeyboard()
+        rule.pressSystemBack()
+        assertTrue(rule.activity.awaitImeHidden(), "Back closes the keyboard first")
+        awaitKeyboardSettled()
+        rule.awaitText(AccountText.codeSent(EMAIL))
+    }
+
+    private fun assertRequests(expected: Int) = rule.runOnIdle { assertEquals(expected, api.formCalls.size) }
+
+    @Test
+    fun anEmptyCodeIsRejectedOnItsFieldWithTheKeyboardOpen() {
+        openCodePage()
+        closeKeyboard()
+        verify()
+        assertRejected(incomplete, "")
+        assertRequests(1)
+    }
+
+    @Test
+    fun everyRejectedAttemptOpensTheKeyboardThatWasClosedByHand() {
+        openCodePage()
+        type(AccountText.CODE, "123")
+        repeat(3) {
+            closeKeyboard()
+            verify()
+            assertRejected(incomplete, "123")
+        }
+        // With the keyboard open as well.
+        verify()
+        assertRejected(incomplete, "123")
+        assertRequests(1)
+        captureScreen("account-code-rejected")
+    }
+
+    @Test
+    fun aWrongCodeComesBackToItsFieldAndTheRightOneSignsIn() {
+        openCodePage()
+        val accepted = api.verifyEmail
+        api.verifyEmail = AuthResult.Problem(AuthProblem.INVALID_CODE)
+        type(AccountText.CODE, "123456")
+        assertRequests(1)
+        val wrong = "This code is wrong or has expired. Check it, or request a new one."
+        verify()
+        assertRejected(wrong, "123456")
+        assertRequests(2)
+        closeKeyboard()
+        verify()
+        assertRejected(wrong, "123456")
+        assertRequests(3)
+
+        api.verifyEmail = accepted
+        field(AccountText.CODE).performTextReplacement("654321")
+        rule.waitForIdle()
+        assertRequests(3)
+        verify()
+        rule.awaitText(AccountText.signedInAs(EMAIL))
+        assertRequests(4)
+        rule.runOnIdle { assertEquals(null, accounts.uiState.form) }
+        assertTrue(rule.activity.awaitImeHidden(), "Profile has no field")
+    }
+
+    /** What the page said before is not said again, and the field that the user is in keeps focus and its digits. */
+    private fun assertStaysInTheCode(recreate: () -> Unit) {
+        openCodePage()
+        button(AccountText.REQUEST_NEW_CODE).performScrollTo().performClick()
+        val said = AccountText.info(AccountInfo.CODE_REQUESTED)
+        rule.awaitText(said)
+        awaitFocus(said)
+        type(AccountText.CODE, "123")
+        recreate()
+        rule.awaitText(said)
+        rule.waitUntil(5_000) { rule.onAllNodes(codeField and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        awaitOpenKeyboard()
+        rule.onAllNodes(isFocused()).assertCountEquals(1)
+        field(AccountText.CODE).assert(isFocused())
+        assertEquals("123", editable(AccountText.CODE))
+
+        verify()
+        assertRejected(incomplete, "123")
+        rule.onAllNodesWithText(said).assertCountEquals(0)
+        assertRequests(2)
+    }
+
+    @Test
+    fun aRecreatedPageKeepsTheFieldAndTheNextRejectionOpensTheKeyboard() =
+        assertStaysInTheCode { rule.recreateApp(tasks, accounts = accounts) }
+
+    @Test
+    fun aRotatedPageKeepsTheFieldAndTheNextRejectionOpensTheKeyboard() =
+        assertStaysInTheCode { rule.recreateApp(tasks, accounts = accounts, recreate = { rule.rotateToLandscape() }) }
+
+    /** The same effect on the other pages: a rejected password, over a field whose keyboard was closed by hand. */
+    @Test
+    fun aRejectedPasswordOpensTheKeyboardAgain() {
+        openAccountPage(AccountPage.CHANGE_PASSWORD)
+        type(AccountText.CURRENT_PASSWORD, PASSWORD)
+        type(AccountText.NEW_PASSWORD, "short")
+        repeat(2) {
+            awaitOpenKeyboard()
+            rule.pressSystemBack()
+            assertTrue(rule.activity.awaitImeHidden(), "Back closes the keyboard first")
+            awaitKeyboardSettled()
+            button("Change password").performClick()
+            rule.waitUntil(10_000) {
+                rule.onAllNodes(hasSetTextAction() and hasText(AccountText.NEW_PASSWORD) and isFocused()).fetchSemanticsNodes()
+                    .any { SemanticsProperties.Error in it.config }
+            }
+            awaitOpenKeyboard()
+        }
+        rule.runOnIdle { assertEquals(0, api.calls.count { it.startsWith("change-password") }) }
     }
 
     @Test
@@ -214,12 +356,7 @@ class AccountScreensAcceptanceTest {
     /** The keyboard leaves about 130 dp there, less than the header, a field and the action need together. */
     @Test
     fun theKeyboardInLandscapeLeavesTheCodeAndItsActionVisible() {
-        rule.runOnUiThread { rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-        val end = SystemClock.uptimeMillis() + 10_000
-        while (rule.activity.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
-            check(SystemClock.uptimeMillis() < end) { "The activity did not rotate" }
-            SystemClock.sleep(100)
-        }
+        rule.rotateToLandscape()
         openCodePage()
         field(AccountText.CODE).performScrollTo().performClick()
         rule.activity.awaitImeVisible()

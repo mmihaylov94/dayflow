@@ -1,0 +1,106 @@
+name: Deploy staging
+
+# Releases one merged revision of the backend to the private staging host. Only a person can start
+# it, on main; a required reviewer of the environment "staging" approves it. Rollback: start it with
+# an earlier revision (its image is used again), or run bin/rollback.sh on the host.
+# infrastructure/staging/README.md describes the settings. This log is public.
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full commit ID on main (40 hex digits)
+        required: true
+        type: string
+      confirm:
+        description: "Type: deploy-staging"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  # One release at a time; a running one is never cancelled.
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify the revision and the protection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    steps:
+      - name: Check out main with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the revision, its checks, the environment and the settings
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ inputs.revision }}
+          CONFIRM: ${{ inputs.confirm }}
+          HAS_REGION: ${{ secrets.STAGING_REGION != '' }}
+          HAS_DEPLOY_ROLE_ARN: ${{ secrets.STAGING_DEPLOY_ROLE_ARN != '' }}
+          HAS_BACKEND_REPOSITORY: ${{ secrets.STAGING_BACKEND_REPOSITORY != '' }}
+          HAS_INSTANCE_ID: ${{ secrets.STAGING_INSTANCE_ID != '' }}
+          HAS_DEPLOY_DOCUMENT: ${{ secrets.STAGING_DEPLOY_DOCUMENT != '' }}
+        run: bash .github/ci/staging-release.sh verify
+
+  release:
+    name: Release to staging
+    needs: verify
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REVISION: ${{ inputs.revision }}
+      # Identifiers, not credentials. They are secrets because this log is public.
+      STAGING_REGION: ${{ secrets.STAGING_REGION }}
+      STAGING_DEPLOY_ROLE_ARN: ${{ secrets.STAGING_DEPLOY_ROLE_ARN }}
+      STAGING_BACKEND_REPOSITORY: ${{ secrets.STAGING_BACKEND_REPOSITORY }}
+      STAGING_INSTANCE_ID: ${{ secrets.STAGING_INSTANCE_ID }}
+      STAGING_DEPLOY_DOCUMENT: ${{ secrets.STAGING_DEPLOY_DOCUMENT }}
+    steps:
+      - name: Check out the release script from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the verified revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision }}
+          path: source
+          persist-credentials: false
+
+      - name: Check the settings
+        shell: bash
+        run: bash .github/ci/staging-release.sh settings
+
+      - name: Get short-lived AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.STAGING_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ secrets.STAGING_REGION }}
+          role-session-name: dayflow-staging-release
+          mask-aws-account-id: true
+
+      - name: Build and push the image, or find the existing one
+        id: image
+        shell: bash
+        run: bash .github/ci/staging-release.sh image
+
+      - name: Deploy on the host
+        shell: bash
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: bash .github/ci/staging-release.sh deploy

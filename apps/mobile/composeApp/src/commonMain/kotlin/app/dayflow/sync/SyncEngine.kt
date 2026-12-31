@@ -12,12 +12,17 @@ import app.dayflow.sync.bootstrap.BootstrapReason
 import app.dayflow.sync.bootstrap.Bootstrapper
 import app.dayflow.sync.bootstrap.RoomBootstrapper
 import app.dayflow.sync.conflict.RoomConflictStore
+import app.dayflow.sync.migration.MigrationOutcome
+import app.dayflow.sync.migration.MigrationRunner
+import app.dayflow.sync.restore.RestoreProgress
+import app.dayflow.sync.restore.RestoreRunner
 import app.dayflow.sync.pull.RoomPullApplier
 import app.dayflow.sync.pull.RoomPullStager
 import app.dayflow.sync.push.RoomBatchBuilder
 import app.dayflow.sync.push.RoomResultApplier
 import app.dayflow.sync.rows.RoomServerRowWriter
 import app.dayflow.sync.wire.SyncApi
+import app.dayflow.sync.wire.SyncReply
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -67,6 +72,11 @@ interface SyncEngine {
     suspend fun <R> shutDown(block: suspend () -> R): R
 }
 
+/** What must not happen during a run, but needs no end of it: [exclusively] waits for the active run and holds the next one back. */
+internal interface SyncLock {
+    suspend fun <R> exclusively(block: suspend () -> R): R
+}
+
 /** The app around the engine. */
 internal class SyncSurroundings(
     /** Runs, the status and the watch for edits live in it, so it must outlive every screen and job. */
@@ -93,7 +103,11 @@ internal class RoomSyncEngine(
     private val app: SyncSurroundings,
     private val clock: Clock,
     private val random: () -> Double = Random::nextDouble,
-) : SyncEngine {
+    /** Null where no device data can be migrated. A migration in progress then only waits. */
+    private val migration: MigrationRunner? = null,
+    /** Null where nothing can be restored into the account. A restore in progress then only waits. */
+    private val restore: RestoreRunner? = null,
+) : SyncEngine, SyncLock {
     private val writer = PlannerWriter(database, epoch)
 
     /** Held by the one run, or by the block of [shutDown]. */
@@ -188,6 +202,8 @@ internal class RoomSyncEngine(
         }
     }
 
+    override suspend fun <R> exclusively(block: suspend () -> R): R = lock.withLock { block() }
+
     private suspend fun runLocked(trigger: SyncTrigger, hasStarted: MutableStateFlow<Boolean>): RunOutcome = try {
         synchronize(trigger, hasStarted)
     } catch (e: CancellationException) {
@@ -204,6 +220,7 @@ internal class RoomSyncEngine(
         val step = bind(session)
         seenSession.value = SeenSession(session?.accountId)
         if (session == null || step == BindingStep.NOT_SIGNED_IN || step == BindingStep.NOT_FRESH) return RunOutcome.NOT_BOUND
+        if (step == BindingStep.WAITING || step == BindingStep.MIGRATE && migration == null) return RunOutcome.NOT_BOUND
         // Nothing is sent for an account that this database does not belong to.
         if (database.syncDao().findBinding()?.accountId != session.accountId) return RunOutcome.BLOCKED
 
@@ -218,14 +235,58 @@ internal class RoomSyncEngine(
             if (refused == RunOutcome.OFFLINE && trigger == SyncTrigger.RETRY) planRetry(stored)
             return refused
         }
+        // Nothing is sent or fetched while one is in progress: the restore decides what of it still counts.
+        val isRestoring = database.replaceJournalDao().exists()
+        if (isRestoring && restore == null) return RunOutcome.NOT_BOUND
         isRunning.value = true
         hasStarted.value = true
+        if (isRestoring) restore(checkNotNull(restore), session)?.let { return it }
+        if (step == BindingStep.MIGRATE) migrate(checkNotNull(migration), session)?.let { return it }
         val first = when {
             step == BindingStep.BOOTSTRAP -> BootstrapReason.FIRST
-            stored.reset -> BootstrapReason.RESET
+            // A restore has brought the whole account.
+            (if (isRestoring) parts.runtime.read() else stored).reset -> BootstrapReason.RESET
             else -> null
         }
         return exchange(session, first, stored.retriesParked(trigger, app.appVersion, now()))
+    }
+
+    /** Works on the restore in progress. Null when it has ended and the run goes on. */
+    private suspend fun restore(restore: RestoreRunner, session: SyncSession): RunOutcome? =
+        when (val outcome = restore.run(session)) {
+            RestoreProgress.Ended -> null
+            // The user has to look at the last result first.
+            RestoreProgress.Waiting, RestoreProgress.Unsaved -> retry(Verdict.Retry(SyncFailure.LOCAL))
+            RestoreProgress.WrongAccount -> stop(SyncBlock.ACCOUNT, session)
+            is RestoreProgress.Failed -> onRefused(outcome.reply, session)
+        }
+
+    /** After an answer that ended an upload or a download of the whole planner before it was done. */
+    private suspend fun onRefused(reply: SyncReply<Nothing>, session: SyncSession): RunOutcome = when (val verdict = verdictOf(reply, isPush = false)) {
+        is Verdict.Retry -> retry(verdict)
+        // Whoever sent the upload has decided already what its refusal means. Anything else of that kind is a fault that passes.
+        is Verdict.Stop -> if (verdict.block == SyncBlock.INVALID) retry(Verdict.Retry(SyncFailure.SERVER)) else stop(verdict.block, session, verdict.isNewer)
+        Verdict.Reset, is Verdict.Smaller -> retry(Verdict.Retry(SyncFailure.SERVER))
+    }
+
+    /** Works on the migration of this device's data. Null when the device belongs to the account now and the run goes on. */
+    private suspend fun migrate(migration: MigrationRunner, session: SyncSession): RunOutcome? {
+        var restarts = 0
+        while (true) {
+            val outcome = try {
+                withContext(DataEpoch(epoch.value.value)) { migration.run(session) }
+            } catch (e: DataSupersededException) {
+                if (++restarts > MAX_REPEATS) throw e
+                continue
+            }
+            return when (outcome) {
+                is MigrationOutcome.Bound -> null.also { if (outcome.remindersChanged) app.reconcileReminders() }
+                MigrationOutcome.Waiting -> RunOutcome.NOT_BOUND
+                MigrationOutcome.Unsaved -> retry(Verdict.Retry(SyncFailure.LOCAL))
+                MigrationOutcome.WrongAccount -> stop(SyncBlock.ACCOUNT, session)
+                is MigrationOutcome.Failed -> onRefused(outcome.reply, session)
+            }
+        }
     }
 
     /** Alternates between bootstraps, of which [first] is one that is due, and cycles until a cycle ends well. */

@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { z } from 'zod';
 
 import type { RetentionRunResult } from '../../src/sync/retention.service.js';
-import type { Failure, LiveClock, PendingFaults } from './faults.js';
+import { type Failure, type LiveClock, MIGRATION_STEPS, type MigrationFailure, type MigrationStep, type PendingFaults } from './faults.js';
 import type { CapturedCode } from './lifecycle.js';
 import { listenError } from './lifecycle.js';
 import { isPersonaEmail, LOOPBACK, PERSONAS } from './settings.js';
@@ -39,6 +39,9 @@ export interface LiveActions {
   failSync(count: number, failure: Failure): void;
   /** False when the persona has no account or the installation is not one of its devices. */
   dropPushResponse(email: string, installationId?: string): Promise<boolean>;
+  /** The same two for the migration upload. */
+  failMigration(count: number, failure: MigrationFailure): void;
+  dropMigrationResponse(email: string, installationId?: string, step?: MigrationStep): Promise<boolean>;
   /** Returns the number of deleted accounts. */
   purge(): Promise<number>;
   retention(): Promise<RetentionRunResult>;
@@ -60,6 +63,11 @@ class ControlError extends Error {
 const email = z.string().trim().toLowerCase().refine(isPersonaEmail);
 const duration = z.int().min(0).max(100_000).optional();
 const session = z.strictObject({ email, installationId: z.uuid().optional() });
+const step = z.enum(MIGRATION_STEPS).optional();
+const answers = ['busy', 'timeout', 'upgrade_required'] as const;
+const failure = z.strictObject({ count: z.int().min(0).max(1000), answer: z.enum(answers), retryAfterSeconds: z.int().min(0).max(86_400).optional() });
+const noRetryAfterUpgrade = ({ answer, retryAfterSeconds }: { answer: string; retryAfterSeconds?: number | undefined }) =>
+  answer !== 'upgrade_required' || retryAfterSeconds === undefined;
 const bodies = {
   googleToken: z.strictObject({ persona: z.string().refine((name) => PERSONAS.has(name)), nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
   session,
@@ -68,8 +76,11 @@ const bodies = {
   clock: z.strictObject({ days: z.int().min(0).max(3650).optional(), hours: duration, minutes: duration, seconds: duration, expire: z.boolean().default(false) })
     .transform(({ days = 0, hours = 0, minutes = 0, seconds = 0, expire }) => ({ seconds: ((days * 24 + hours) * 60 + minutes) * 60 + seconds, expire }))
     .refine(({ seconds }) => seconds > 0, { path: ['duration'] }),
-  failure: z.strictObject({ count: z.int().min(0).max(1000), answer: z.enum(['busy', 'timeout', 'upgrade_required']), retryAfterSeconds: z.int().min(0).max(86_400).optional() })
-    .refine(({ answer, retryAfterSeconds }) => answer !== 'upgrade_required' || retryAfterSeconds === undefined, { path: ['retryAfterSeconds'] }),
+  failure: failure.refine(noRetryAfterUpgrade, { path: ['retryAfterSeconds'] }),
+  migrationFailure: failure.extend({ answer: z.enum([...answers, 'gateway']), step })
+    .refine(noRetryAfterUpgrade, { path: ['retryAfterSeconds'] })
+    .refine((input) => input.answer !== 'timeout' || input.step === undefined || input.step === 'commit', { path: ['step'] }),
+  migrationDrop: session.extend({ step }),
   nothing: z.strictObject({}),
 };
 
@@ -165,6 +176,16 @@ async function route(request: IncomingMessage, actions: LiveActions): Promise<ob
     case 'POST /sync/fail': {
       const { count, ...failure } = parse(bodies.failure, await readJson(request));
       actions.failSync(count, failure);
+      return actions.pending();
+    }
+    case 'POST /migration/drop-response': {
+      const input = parse(bodies.migrationDrop, await readJson(request));
+      if (!await actions.dropMigrationResponse(input.email, input.installationId, input.step)) throw new ControlError(404, 'No account or device matched, so nothing changed.');
+      return actions.pending();
+    }
+    case 'POST /migration/fail': {
+      const { count, ...armed } = parse(bodies.migrationFailure, await readJson(request));
+      actions.failMigration(count, armed);
       return actions.pending();
     }
     default:

@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -73,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.account.ui.AccountNote
 import app.dayflow.account.ui.AccountProgressNote
+import app.dayflow.account.ui.ScrollingDialog
 import app.dayflow.planner.CompactTopBar
 import app.dayflow.planner.DeleteConfirmationDialog
 import app.dayflow.planner.ListMaxContentWidth
@@ -181,13 +181,14 @@ fun ConflictsPages(
 
 @Composable
 private fun Question(question: ConflictsQuestion, entry: ConflictDetails, viewModel: ConflictsViewModel) = when (question) {
-    is ConflictsQuestion.Discard -> AlertDialog(
+    is ConflictsQuestion.Discard -> ScrollingDialog(
+        title = ConflictsText.DISCARD_TITLE,
         onDismissRequest = viewModel::dismissQuestion,
-        title = { Text(ConflictsText.DISCARD_TITLE) },
-        text = { Text("${ConflictsText.discard(entry, question.also)} ${ConflictsText.CANNOT_UNDO}") },
-        confirmButton = { Button(onClick = viewModel::confirm) { Text(ConflictsText.DISCARD) } },
-        dismissButton = { TextButton(onClick = viewModel::dismissQuestion) { Text(ConflictsText.CANCEL) } },
-    )
+        buttons = {
+            TextButton(onClick = viewModel::dismissQuestion) { Text(ConflictsText.CANCEL) }
+            Button(onClick = viewModel::confirm) { Text(ConflictsText.DISCARD) }
+        },
+    ) { Text("${ConflictsText.discard(entry, question.also)} ${ConflictsText.CANNOT_UNDO}") }
     is ConflictsQuestion.DeleteCopy -> DeleteConfirmationDialog(onConfirm = { viewModel.confirm() }, onDismiss = viewModel::dismissQuestion)
     is ConflictsQuestion.OpenSubtasks ->
         OpenSubtasksDialog(question.open, question.total, onChoose = viewModel::answerOpenSubtasks, onCancel = viewModel::dismissQuestion)

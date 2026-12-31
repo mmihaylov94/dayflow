@@ -417,6 +417,7 @@ class AccountController(
         // Not stored: the next start asks the server again and gets the same answer.
         withContext(NonCancellable) {
             attempt { store.end(current, deleted) }
+            if (deleted) attempt { sync?.dropSetup() }
             synchronize(SyncTrigger.MANUAL)
         }
     }
@@ -440,16 +441,27 @@ class AccountController(
         endHere()
     }
 
-    private fun endHere() {
+    /**
+     * [isAgreed]: the user has read that the account may already hold this device's data. [isSettled]: what became of an
+     * upload of it was known a moment ago. Whether the data stays is decided by what is stored when nothing can change it any
+     * more ([AccountSync.leave]).
+     */
+    private fun endHere(isAgreed: Boolean = false, isSettled: Boolean = false) {
         refreshing?.cancel()
         leave()
         uiState = uiState.copy(isSigningOut = true, notice = null, logout = null)
         scope.launch {
-            val isEnded = session?.let { removal.revoke(it.token) } ?: true
-            val isForgotten = forget()
+            if (!isAgreed && !isSettled && askAboutUnfinished()) {
+                uiState = uiState.copy(isSigningOut = false)
+                return@launch
+            }
+            var isEnded = true
+            val outcome = forget(isAgreed) { isEnded = session?.let { removal.revoke(it.token) } ?: true }
             uiState = uiState.copy(isSigningOut = false)
             when {
-                !isForgotten -> onExitFailed()
+                outcome == null -> onExitFailed()
+                outcome == LeaveOutcome.BOUND -> logOut()
+                outcome == LeaveOutcome.UNCLEAR -> askAboutUpload(LogoutProblem.UPLOAD_UNCLEAR)
                 !isEnded -> announce(AccountMessage.Kind.SIGNED_OUT_OFFLINE)
                 // It speaks of the tasks on this device, and a closed planner has none.
                 gate == PlannerGate.OPEN -> announce(AccountMessage.Kind.SIGNED_OUT)
@@ -457,15 +469,26 @@ class AccountController(
         }
     }
 
-    /** Forgets the credentials and keeps the data. Returns false, with nothing changed, when it failed. */
-    private suspend fun forget(): Boolean {
-        attempt { if (sync != null) sync.leave { store.clear() } else store.clear() } ?: return false
+    /** Ends the session with [endSession], forgets the credentials and keeps the data. Null when it failed; the credentials are then still there. */
+    private suspend fun forget(isAgreed: Boolean, endSession: suspend () -> Unit): LeaveOutcome? {
+        val clear: suspend () -> Unit = {
+            endSession()
+            store.clear()
+        }
+        val outcome = attempt {
+            if (sync != null) sync.leave(isAgreed, { !removal.removesData() }, clear) else LeaveOutcome.LEFT.also { clear() }
+        }
+        if (outcome != LeaveOutcome.LEFT) return outcome
         signInMethods?.let { attempt { it.save(null) } }
         session = null
         unclearDeletion = null
         uiState = uiState.copy(status = findOwner(StoredCredential.None, attempt { bindings.read() }), signInMethod = null)
         synchronize(SyncTrigger.MANUAL)
-        return true
+        return outcome
+    }
+
+    private fun askAboutUpload(problem: LogoutProblem) {
+        uiState = uiState.copy(logout = LogoutState(LogoutStep.ASKING, removesData = false, problem = problem))
     }
 
     private fun onExitFailed() {
@@ -484,26 +507,78 @@ class AccountController(
         leave()
         uiState = uiState.copy(logout = open?.copy(step = LogoutStep.SYNCING, problem = null) ?: LogoutState(LogoutStep.SYNCING))
         isSyncSkipped = false
+        leaving = scope.launch { if (!askAboutUnfinished()) syncAndAsk() }
+    }
+
+    private suspend fun syncAndAsk() {
+        if (session != null && removal.look()?.removesData == true && !isSyncSkipped) syncBriefly()
+        val local = removal.look()
+        uiState = uiState.copy(logout = local?.let { LogoutState(LogoutStep.ASKING, it.removesData, it.waiting) })
+        if (local == null) announce(AccountMessage.Kind.SIGN_OUT_FAILED)
+    }
+
+    /** Says what has to end before a logout, if anything does. It ends only with [continueLogout]. */
+    private suspend fun askAboutUnfinished(): Boolean {
+        val work = attempt { sync?.unfinished() } ?: return false
+        uiState = uiState.copy(logout = LogoutState(LogoutStep.UNFINISHED, removesData = work == UnfinishedWork.RESTORE, unfinished = work))
+        return true
+    }
+
+    /**
+     * Goes on after [LogoutStep.UNFINISHED]: ends the work with the server's help, for a short time. Without an answer the
+     * user has to agree that nobody knows what the account holds.
+     */
+    fun continueLogout() {
+        val asked = uiState.logout?.takeIf { it.step == LogoutStep.UNFINISHED } ?: return
+        val sync = sync ?: return
+        uiState = uiState.copy(logout = asked.copy(step = LogoutStep.RESOLVING))
+        isSyncSkipped = false
         leaving = scope.launch {
-            if (session != null && removal.look()?.removesData == true && !isSyncSkipped) syncBriefly()
-            val local = removal.look()
-            uiState = uiState.copy(logout = local?.let { LogoutState(LogoutStep.ASKING, it.removesData, it.waiting) })
-            if (local == null) announce(AccountMessage.Kind.SIGN_OUT_FAILED)
+            if (asked.unfinished == UnfinishedWork.SETUP) {
+                var exit: SetupExit? = null
+                skippable { exit = attempt { sync.endSetup() } }
+                if (exit != null && exit != SetupExit.UNCLEAR) return@launch endHere(isSettled = true)
+                askAboutUpload(LogoutProblem.UPLOAD_UNCLEAR)
+            } else {
+                skippable { attempt { sync.endRestore() } }
+                // What is stored decides, because a skipped request can have had its answer.
+                if (removal.look()?.waiting?.restoreId == null) {
+                    uiState = uiState.copy(logout = LogoutState(LogoutStep.SYNCING))
+                    syncAndAsk()
+                } else {
+                    askAgain(LogoutProblem.RESTORE_UNCLEAR)
+                }
+            }
         }
     }
 
-    /** Asks at once instead of waiting for the sync. */
+    /** Runs [work] until it ends or [skipLogoutSync] ends it. */
+    private suspend fun skippable(work: suspend () -> Unit) {
+        val job = scope.launch { work() }
+        lastSync = job
+        try {
+            job.join()
+        } finally {
+            job.cancel()
+        }
+    }
+
+    /** Asks at once instead of waiting for the sync, or for the answer about unfinished work. */
     fun skipLogoutSync() {
-        if (uiState.logout?.step != LogoutStep.SYNCING) return
+        val step = uiState.logout?.step
+        if (step != LogoutStep.SYNCING && step != LogoutStep.RESOLVING) return
         isSyncSkipped = true
         lastSync?.cancel()
     }
 
-    /** Leaves the question. Nothing has changed. */
+    /** Leaves the question. Nothing was removed. */
     fun cancelLogout() {
-        val step = uiState.logout?.step
-        if (step != LogoutStep.SYNCING && step != LogoutStep.ASKING) return
+        val step = uiState.logout?.step ?: return
+        if (step == LogoutStep.REMOVING || step == LogoutStep.FAILED) return
         leaving?.cancel()
+        // Asking the server has stopped the upload or the restore.
+        val problem = uiState.logout?.problem
+        if (step == LogoutStep.RESOLVING || problem == LogoutProblem.UPLOAD_UNCLEAR || problem == LogoutProblem.RESTORE_UNCLEAR) synchronize(SyncTrigger.MANUAL)
         uiState = uiState.copy(logout = null)
     }
 
@@ -516,13 +591,13 @@ class AccountController(
     fun confirmLogout() {
         val asked = uiState.logout ?: return
         when (asked.step) {
-            LogoutStep.SYNCING, LogoutStep.REMOVING -> Unit
+            LogoutStep.SYNCING, LogoutStep.REMOVING, LogoutStep.UNFINISHED, LogoutStep.RESOLVING -> Unit
             LogoutStep.FAILED -> {
                 uiState = uiState.copy(logout = asked.copy(step = LogoutStep.REMOVING))
                 retryRemoval?.complete(Unit)
             }
             LogoutStep.ASKING -> if (!asked.removesData) {
-                endHere()
+                endHere(isAgreed = asked.problem == LogoutProblem.UPLOAD_UNCLEAR)
             } else {
                 beginRemoval()
                 uiState = uiState.copy(logout = asked.copy(step = LogoutStep.REMOVING, problem = null))
@@ -719,7 +794,7 @@ class AccountController(
         if (form == null || gate != PlannerGate.OPEN) return
         waiting?.cancel()
         unclearDeletion = null
-        missed = form.copy(password = "", newPassword = "", code = "", waitSeconds = 0, focus = null)
+        missed = form.copy(password = "", newPassword = "", code = "", waitSeconds = 0, focus = null, focused = null)
         uiState = uiState.copy(form = null)
     }
 
@@ -778,6 +853,9 @@ class AccountController(
     fun setCode(value: String) = enter(AccountField.CODE) { copy(code = value.filter { it in '0'..'9' }.take(CODE_LENGTH)) }
 
     fun acknowledgeFocus() = edit { copy(focus = null) }
+
+    /** Focus went to [field]; null: to the page's message. */
+    fun onFocused(field: AccountField?) = edit { copy(focused = field) }
 
     /** Enters the code of the next older challenge that has not expired. */
     fun useEarlierCode() = chooseChallenge { it + 1 }
@@ -879,7 +957,7 @@ class AccountController(
         if (!mayUse(form.page) || !form.canSend) return
         uiState = uiState.copy(
             notice = null,
-            form = form.copy(progress = progress, errors = emptyMap(), alert = null, info = null, focus = null),
+            form = form.copy(progress = progress, errors = emptyMap(), alert = null, info = null, focus = null, focused = null),
         )
         request = scope.launch {
             try {
@@ -1090,7 +1168,7 @@ class AccountController(
     /** Counts what a deletion would lose here, on [AccountPage.DELETE]. */
     private suspend fun showWaiting() {
         val local = answer { removal.look() } ?: return fail(AuthResult.Unexpected)
-        edit { copy(progress = null, waiting = local.waiting, removesData = local.removesData) }
+        edit { copy(progress = null, waiting = local.waiting, removesData = local.removesData, unfinished = local.unfinished) }
     }
 
     /** Sync now, on [AccountPage.DELETE], for at most [LAST_SYNC_LIMIT]. */
@@ -1123,7 +1201,7 @@ class AccountController(
     /** Another way to prove who it is. A code that was asked for stays usable, and so does the server's wait. */
     fun chooseDeletionWay(way: DeletionWay) = edit {
         if (page != AccountPage.DELETE_PROOF || progress != null || this.way == way) return@edit this
-        copy(way = way, password = "", code = "", errors = emptyMap(), alert = alert.takeIf { waitSeconds > 0 }, info = null)
+        copy(way = way, password = "", code = "", errors = emptyMap(), alert = alert.takeIf { waitSeconds > 0 }, info = null, focused = null)
             .let { it.copy(focus = it.firstEmptyField()) }
     }
 
@@ -1165,7 +1243,7 @@ class AccountController(
             return replace(
                 AccountForm(
                     AccountPage.DELETE, email = form.email, alert = AccountAlert.MORE_WAITING, waiting = local.waiting,
-                    removesData = local.removesData,
+                    removesData = local.removesData, unfinished = local.unfinished,
                 ),
             )
         }
@@ -1204,9 +1282,10 @@ class AccountController(
             if (removeData(form.waiting ?: WaitingChanges(), token = null) == Removal.DONE) return onRemoved(done)
             // Its message, if the mark could be taken back only at a second try. There is no question to return to.
             uiState = uiState.copy(logout = null)
-        } else if (attempt { bindings.read() }?.state == BindingState.NONE) {
+        } else if (attempt { sync?.dropSetup(); bindings.read() }?.state == BindingState.NONE) {
             uiState = uiState.copy(isSigningOut = true, notice = null)
-            val isForgotten = forget()
+            // The server has ended the session already.
+            val isForgotten = forget(isAgreed = true) {} == LeaveOutcome.LEFT
             uiState = uiState.copy(isSigningOut = false)
             if (isForgotten) {
                 uiState = uiState.copy(form = done)

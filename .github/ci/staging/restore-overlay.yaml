@@ -1,0 +1,17 @@
+# CI only (DAYFLOW_CI_RESTORE_OVERLAY): as overlay.yaml, for the isolated copy. Its backend gets no
+# test service on purpose: it must work without a way out.
+x-repository: &repository
+  logging:
+    driver: journald
+    options: { tag: dayflow-ci }
+  extra_hosts: ["s3.dayflow.test:host-gateway"]
+  volumes:
+    - ${DAYFLOW_CI_TLS:?}/ca.pem:/etc/dayflow-ci/ca.pem:ro
+
+services:
+  restore: *repository
+  postgres: *repository
+  backend:
+    logging:
+      driver: journald
+      options: { tag: dayflow-ci }

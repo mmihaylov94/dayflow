@@ -1,0 +1,94 @@
+# An isolated copy of the database, restored by bin/restore.sh: its own project, networks and data
+# directory. It reads the backup repository and never writes to it (archiving is off on the command
+# line, so nothing about that is stored in the data directory). No port is published.
+name: dayflow-restore
+
+x-service: &service
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  mem_limit: 768m
+  stop_grace_period: 75s
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-postgres: &postgres
+  <<: *service
+  image: ${DAYFLOW_POSTGRES_IMAGE:?set in host.env}
+  user: "999:999"
+  shm_size: 256m
+  tmpfs:
+    - /tmp
+    - /run/postgresql:uid=999,gid=999,mode=0775
+  volumes:
+    - type: bind
+      source: ${DAYFLOW_RESTORE_DIR:?}
+      target: /var/lib/postgresql
+      bind: { create_host_path: false }
+    - type: bind
+      source: ${DAYFLOW_RUNTIME_DIR:?}/pg_hba.restore.conf
+      target: /etc/dayflow/pg_hba.conf
+      read_only: true
+      bind: { create_host_path: false }
+    - type: bind
+      source: ${DAYFLOW_RUNTIME_DIR:?}/database-password
+      target: /etc/dayflow/database-password
+      read_only: true
+      bind: { create_host_path: false }
+    - type: bind
+      source: ${DAYFLOW_RUNTIME_DIR:?}/pgbackrest.conf
+      target: /etc/pgbackrest/pgbackrest.conf
+      read_only: true
+      bind: { create_host_path: false }
+
+services:
+  # One shot: copies the backup into the empty directory.
+  restore:
+    <<: *postgres
+    profiles: [jobs]
+    networks:
+      egress: {}
+
+  # Replays WAL up to the target, then accepts connections.
+  postgres:
+    <<: *postgres
+    command: ["postgres", "-c", "config_file=/etc/dayflow/postgresql.conf", "-c", "archive_mode=off"]
+    networks:
+      private: { ipv4_address: "${DAYFLOW_RESTORE_PREFIX:?}.2" }
+      egress: {}
+    healthcheck:
+      test: ["CMD-SHELL", "[ \"$$(psql -XAtqc 'SELECT NOT pg_is_in_recovery()')\" = t ]"]
+      interval: 5s
+      timeout: 5s
+      retries: 720
+
+  # A backend on the copy, for verification only. It has no way out, so it can send no mail.
+  backend:
+    <<: *service
+    image: ${DAYFLOW_BACKEND_IMAGE:?use bin/deploy.sh}
+    profiles: [verify]
+    user: "1000:1000"
+    tmpfs: ["/tmp"]
+    env_file:
+      - path: ${DAYFLOW_RUNTIME_DIR:?}/backend.env
+        format: raw
+    networks:
+      private: { ipv4_address: "${DAYFLOW_RESTORE_PREFIX:?}.10" }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 6s
+      retries: 20
+
+networks:
+  private:
+    name: dayflow-restore-private
+    internal: true
+    ipam:
+      config:
+        - subnet: ${DAYFLOW_RESTORE_PREFIX:?}.0/28
+  egress:
+    name: dayflow-restore-egress

@@ -85,6 +85,19 @@ internal class RestoredSubtasks(private val database: DayflowDatabase, private v
     }
 
     /**
+     * Before the changes up to [cutoff] go, which a restore gave up: their deletes do not happen, and where [isRestored] says
+     * that the backup has the subtask, it is back. A copy that the user made or changed later is that subtask then, or there
+     * would be two of them.
+     */
+    suspend fun giveUpDeletes(scope: WriteScope, cutoff: Long, isRestored: (RowKey) -> Boolean) = copies().filterKeys(isRestored).forEach { (gone, copies) ->
+        val delete = dao.findPendingEntries(gone.entity.wire, listOf(gone.id)).lastOrNull { it.kind == DELETE && it.txSeq <= cutoff } ?: return@forEach
+        val last = copies.last().key
+        if (dao.findPendingEntries(last.entity.wire, listOf(last.id)).none { it.txSeq > cutoff }) return@forEach
+        // Its group goes as a whole, so nothing of it is left to say.
+        settle(scope, delete.copy(groupId = null, intent = null))
+    }
+
+    /**
      * Puts the subtask of a refused [delete] back as this device had it, with nothing else to say about it: the changes made
      * before the delete wait again and are merged like any other.
      */

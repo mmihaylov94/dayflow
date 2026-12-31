@@ -15,6 +15,7 @@ import app.dayflow.account.PlannerWipe
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
 import app.dayflow.account.WipeStep
+import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.SharedPreferencesPostRestoreNotice
 import app.dayflow.backup.populatedSnapshot
 import app.dayflow.data.CategoryRepository
@@ -101,9 +102,10 @@ internal class WipeScene(private val databases: TestDatabases) {
         )
         val credentials = AndroidCredentialStore(File(context.noBackupFilesDir, "account"), cipher, isRemoving = { marker.isSet })
         val scheduler = RecordingScheduler()
+        val restores = RestoreCoordinator(epoch.value, clock)
 
         fun wipe(reached: suspend (WipeStep) -> Unit = {}) = AndroidAccountWipe(
-            context, PlannerWipe(database, epoch, clock), reminders, credentials, scheduler, Dispatchers.IO, reached,
+            context, PlannerWipe(database, epoch, clock, restores), reminders, credentials, scheduler, Dispatchers.IO, reached,
         )
     }
 

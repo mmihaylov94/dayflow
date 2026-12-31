@@ -5,14 +5,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.dayflow.backup.DraftFlush
+import app.dayflow.backup.OpenEditor
 import app.dayflow.backup.PostRestoreNotice
 import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.backup.RestoreState
 import app.dayflow.data.CategoryOperations
+import app.dayflow.data.DataSupersededException
 import app.dayflow.data.DraftConflict
 import app.dayflow.data.EditorDraft
 import app.dayflow.data.EditorDraftStore
 import app.dayflow.data.GoalOperations
+import app.dayflow.data.refuse
 import app.dayflow.goals.GoalChoice
 import app.dayflow.goals.GoalId
 import app.dayflow.data.EditorDraftTab
@@ -90,6 +94,7 @@ import app.dayflow.task.resolveReminderInstant
 import app.dayflow.task.splitsRecurringSeries
 import app.dayflow.task.takesReminderTemplateFromDraft
 import app.dayflow.task.taskBaseline
+import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -104,6 +109,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
@@ -235,8 +241,16 @@ class WeeklyPlannerViewModel(
     /** The last draft clear; a later write waits for it, so a clear never overtakes a newer draft. */
     private var clearJob: Job? = null
 
-    /** The draft last written, without its timestamp; a write of the same content is skipped. */
+    /**
+     * The draft last written, without its timestamp; a write of the same content is skipped. A reset or repair of the same
+     * account leaves the stored draft alone, so this stays true then. It is null after a start, also when the editor came from
+     * the stored draft, so that one is written once more. Written on the main thread and read by [openEditor] from others.
+     */
+    @Volatile
     private var lastWrittenDraft: EditorDraft? = null
+
+    /** The storage refused the newest text because other data came in, and has reported it. */
+    private var isDraftRefused = false
 
     /** The list Lists shows (its detail or import), reported by the root; part of an editor draft's return context. */
     private var openListId: ListId? = null
@@ -297,6 +311,23 @@ class WeeklyPlannerViewModel(
     /** The start-up draft load was skipped because a restore result was showing; acknowledging it loads the draft. */
     private var startupDraftDeferred = false
 
+    /** The screen that shows behind the Backup page during a restore, for when the restore ends without replacing anything. */
+    private var coveredDestination: PlannerDestination? = null
+
+    /** For a restore into the account, or the account's data, that is about to replace the planner's ([RestoreCoordinator]). */
+    private val openEditor = object : OpenEditor {
+        /** The state is a snapshot value, so another thread reads one that belongs together. */
+        override val hasUnstoredText: Boolean get() = viewModelScope.isActive && holdsUnstoredText()
+
+        override suspend fun store(): DraftFlush {
+            // A planner that is gone has no text any more. One that goes during the write leaves no answer.
+            var flush = if (viewModelScope.isActive) DraftFlush.CANCELLED else DraftFlush.NOTHING
+            // In the planner's scope: a caller that gives up waiting does not stop the write.
+            viewModelScope.launch { flush = storeOpenEditor() }.join()
+            return flush
+        }
+    }
+
     init {
         // The catalog first, so the first week emission already groups by it.
         observeCategories()
@@ -309,6 +340,7 @@ class WeeklyPlannerViewModel(
         observeGoalChoices()
         prepare()
         restartMidnightTimer()
+        restore?.addEditor(openEditor)
         observeRestore()
         restoreDraft()
     }
@@ -457,6 +489,16 @@ class WeeklyPlannerViewModel(
                 }
             }
         }
+        restore?.let { coordinator ->
+            viewModelScope.launch {
+                var before: RestoreState = RestoreState.Idle
+                coordinator.state.collect {
+                    if (it == RestoreState.Idle) uncover()
+                    if (it == RestoreState.Idle && before is RestoreState.Restoring) loadDeferredDraft()
+                    before = it
+                }
+            }
+        }
         postRestoreNotice?.let { notice ->
             viewModelScope.launch {
                 notice.pending.collect { pending ->
@@ -501,7 +543,10 @@ class WeeklyPlannerViewModel(
      * A restore committed (plan revision 002 section 6.6), or an account's first download or removal, in this order: the pending draft write and clear are
      * cancelled and joined; the transient state that pointed at the old data is reset; the last written draft is
      * forgotten; the new epoch is adopted; occurrences are prepared for the restored series. The destination stays on
-     * the Backup screen, whose result shows until Done ([onRestoreFinished]).
+     * the Backup screen, whose result shows until Done ([onRestoreFinished]). Text that came after the last look at the
+     * editor and was not stored is gone, and is reported like every other write that came too late. Account data in place of
+     * this device's leaves the stored draft alone and has no result to acknowledge, so the draft opens from here: that of
+     * the editor that was open, or one whose start-up load the replacement has overtaken.
      */
     private suspend fun adoptEpoch(epoch: Long) {
         val pendingDraft = draftJob
@@ -510,11 +555,16 @@ class WeeklyPlannerViewModel(
         val pendingClear = clearJob
         clearJob = null
         pendingClear?.cancelAndJoin()
+        // A save that is still on its way is refused by itself.
+        if (!isDraftRefused && uiState.editor?.isSaving != true && holdsUnstoredText()) restore?.dataEpoch?.refuse(viewEpoch)
+        coveredDestination = null
         resetForReplacedData()
         lastWrittenDraft = null
+        isDraftRefused = false
         viewEpoch = epoch
         adoptedEpoch.value = epoch
         prepare()
+        if (!isRestoreActive()) restoreDraft()
     }
 
     /**
@@ -565,11 +615,35 @@ class WeeklyPlannerViewModel(
 
     /**
      * While a restore runs or its result waits (the root calls this whenever the coordinator is not Idle, also after
-     * recreation): the Backup screen is the destination.
+     * recreation): the Backup screen is the destination. An open editor stays in front and keeps the screen it belongs to:
+     * the draft holds that, and a draft that nobody changed must not look changed to the restore. Once the data was replaced
+     * there is no editor, and the root calls this again.
      */
     fun showRestoreInProgress() {
-        if (restore == null || uiState.destination == PlannerDestination.Backup) return
+        if (!isRestoreActive() || uiState.editor != null || uiState.destination == PlannerDestination.Backup) return
+        coveredDestination = uiState.destination
         setDestination(PlannerDestination.Backup)
+    }
+
+    /**
+     * A restore ended without a result, so no acknowledgement follows ([onRestoreFinished]): a start-up load that it put off
+     * is made up for here. With a result only the planner that receives Done loads.
+     */
+    private fun loadDeferredDraft() {
+        if (!startupDraftDeferred) return
+        startupDraftDeferred = false
+        if (draftReady.isCompleted) draftReady = CompletableDeferred()
+        restoreDraft()
+    }
+
+    /** Whether [destination] is only behind the Backup screen for a restore, so what is open there stays ([uncover]). */
+    fun isBehindRestore(destination: PlannerDestination): Boolean = coveredDestination == destination
+
+    /** A restore ended and replaced nothing: the user goes on where it came in between. */
+    private fun uncover() {
+        val destination = coveredDestination ?: return
+        coveredDestination = null
+        if (uiState.destination == PlannerDestination.Backup) setDestination(destination)
     }
 
     /**
@@ -586,6 +660,8 @@ class WeeklyPlannerViewModel(
      */
     fun onRestoreFinished(id: Long) {
         val coordinator = restore ?: return
+        // The result was read; what follows it is decided here.
+        coveredDestination = null
         // Replaced before the acknowledgement, so a reminder tap released by it waits for this reload.
         val ready = if (draftReady.isCompleted) CompletableDeferred<Unit>() else draftReady
         draftReady = ready
@@ -2258,6 +2334,39 @@ class WeeklyPlannerViewModel(
         }
     }
 
+    /** [flushDraft] for [openEditor], which waits for its end and has to know what became of the text. */
+    private suspend fun storeOpenEditor(): DraftFlush {
+        if (uiState.editor == null) return DraftFlush.NOTHING
+        val pending = draftJob
+        var flush: DraftFlush? = null
+        val write = launchWrite {
+            pending?.cancelAndJoin()
+            flush = writeDraft()
+        }
+        draftJob = write
+        write.join()
+        // Without an answer it was cancelled: by a newer one that has taken its place, or because the data was replaced.
+        return flush ?: if (draftJob !== write) DraftFlush.SUPERSEDED else DraftFlush.CANCELLED
+    }
+
+    /**
+     * Whether the open editor holds something the user typed or chose that the stored draft has not. A task that is being
+     * deleted is given up with its text. One that is being saved counts, because the save can fail, and is known as an open
+     * write besides. A checklist that is still loading holds nothing of the user's. An editor that cannot be expressed as a
+     * draft counts as soon as something was changed in it: only the user can save or discard that.
+     */
+    private fun holdsUnstoredText(): Boolean {
+        val written = lastWrittenDraft
+        val editor = uiState.editor ?: return false
+        if (editor.isDeleting || !editor.holdsUserInput) return false
+        val draft = draftOf(editor) ?: return true
+        return draft.typed() != written?.typed()
+    }
+
+    override fun onCleared() {
+        restore?.removeEditor(openEditor)
+    }
+
     /**
      * The list Lists now shows (its detail or import), or null on its overview; the root reports it so an editor over
      * Lists keeps it as its draft's return context.
@@ -3216,7 +3325,7 @@ class WeeklyPlannerViewModel(
                             )
                         }
                     }
-                    // The first load writes a complete draft over a pending one (see currentDraft). Later updates only
+                    // The first load writes a complete draft over a pending one (see draftOf). Later updates only
                     // refresh ticks, which the draft does not hold: rescheduling would cancel a pending write or stop
                     // flush and delay it by another debounce (R4).
                     if (firstLoad) scheduleDraftWrite()
@@ -3550,24 +3659,30 @@ class WeeklyPlannerViewModel(
 
     /**
      * Writes the open editor as the stored draft unless the same content was written last. Waits for the last clear, so
-     * a clear never overtakes it. A failure is ignored; the next change writes again.
+     * a clear never overtakes it. A failure is only answered, not shown; the next change or stop writes again.
      */
-    private suspend fun writeDraft() {
+    private suspend fun writeDraft(): DraftFlush {
         clearJob?.join()
-        if (uiState.editor?.isDeleting == true) return // Its task's delete clears the draft; a failure writes it again.
-        val draft = currentDraft() ?: return
+        val editor = uiState.editor ?: return DraftFlush.NOTHING
+        if (editor.isDeleting) return DraftFlush.NOTHING // Its task's delete clears the draft; a failure writes it again.
+        val draft = draftOf(editor) ?: return if (editor.holdsUserInput) DraftFlush.FAILED else DraftFlush.NOTHING
         val content = draft.copy(updatedAt = Instant.fromEpochMilliseconds(0))
-        if (content == lastWrittenDraft) return
-        try {
+        if (content == lastWrittenDraft) return DraftFlush.UNCHANGED
+        return try {
             writing { drafts.save(draft) }
             lastWrittenDraft = content
+            DraftFlush.STORED
+        } catch (e: DataSupersededException) {
+            isDraftRefused = true
+            throw e
         } catch (e: CancellationException) {
             throw e
         } catch (e: WriteInterruptedException) {
             // Two resets in a row; nobody has to type again for the draft to be written.
             scheduleDraftWrite()
+            DraftFlush.SUPERSEDED
         } catch (e: Exception) {
-            // Ignored: the next change or stop writes again.
+            if (editor.holdsUserInput) DraftFlush.FAILED else DraftFlush.NOTHING
         }
     }
 
@@ -3611,14 +3726,13 @@ class WeeklyPlannerViewModel(
     }
 
     /**
-     * The open editor as a draft with its return context; null without an editor. While a stored task's checklist is
+     * The open [editor] as a draft with its return context; null while no category is known for it. While a stored task's checklist is
      * loading or failed to load ([TaskEditorState.isChecklistUnknown]), the draft keeps every other field and marks its
      * checklist pending with no items (F001 FU2): the rows are unknown, never empty, so a restore takes them from the
      * stored checklist and a Save cannot delete them. The first successful load writes a complete draft. A pending draft
      * stores no removed subtasks (none can be removed before the load).
      */
-    private fun currentDraft(): EditorDraft? {
-        val editor = uiState.editor ?: return null
+    private fun draftOf(editor: TaskEditorState): EditorDraft? {
         val checklistPending = editor.isChecklistUnknown
         val fields = editor.fields
         val origin = returnFor(uiState.destination)
@@ -3714,9 +3828,9 @@ class WeeklyPlannerViewModel(
      * started under (F001-1): after each suspension it is abandoned when a restore committed meanwhile (the planner's or
      * the storage's epoch moved), so a draft or task read from the replaced data is never applied and never drops the
      * restored draft; Done reloads the restored draft ([onRestoreFinished]). When it is ready to act while a restore
-     * runs or its result shows, it acts on nothing and is deferred to the acknowledgement ([startupDraftDeferred]), which
-     * loads again from the data then current. A reset or repair of the same account keeps the stored draft, and no
-     * acknowledgement follows it, so the read starts again here.
+     * runs or its result shows, it acts on nothing and is deferred to the acknowledgement ([startupDraftDeferred]), or to the
+     * end of a restore without a result ([loadDeferredDraft]), which loads again from the data then current. A reset or
+     * repair of the same account keeps the stored draft, and no acknowledgement follows it, so the read starts again here.
      */
     private suspend fun loadStoredDraft() {
         while (true) {
@@ -3961,6 +4075,18 @@ private val TaskInputField.isInMore: Boolean
 private data class WeekRequest(val week: WeekStart, val generation: Long)
 
 private data class DueRequest(val today: LocalDate, val generation: Long)
+
+/** Something in it is the user's: changed, or left of a task that is gone, whose only copy it is. */
+private val TaskEditorState.holdsUserInput: Boolean get() = hasUnsavedChanges || isTaskGone
+
+/**
+ * [this] with only what the user typed or chose: where the editor returns, what is open in it, what the task was before and
+ * when the draft was written are no input.
+ */
+private fun EditorDraft.typed(): EditorDraft = copy(
+    editorReturn = EditorReturn.WEEK, detailReturn = null, listId = null, tab = EditorDraftTab.WEEK, viewedWeek = WeekStart.containing(LocalDate.fromEpochDays(0)),
+    moreExpanded = false, initialCategory = category, initialWeekStart = null, baseline = null, updatedAt = Instant.fromEpochMilliseconds(0),
+)
 
 /** A save or delete is waiting for storage; the editor ignores edits, closing and further writes meanwhile. */
 private val TaskEditorState.isBusy: Boolean get() = isSaving || isDeleting

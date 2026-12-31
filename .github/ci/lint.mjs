@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local CI lint (Kordrun command "ci-lint"): docs/CI.md.
 //
-// 1. actionlint v1.7.12 (go run, needs Go and network on first use) on both workflow files, with
+// 1. actionlint v1.7.12 (go run, needs Go and network on first use) on the three workflow files, with
 //    shellcheck and pyflakes off exactly as in CI, so results do not depend on local tool versions.
 // 2. The full CI script tests (.github/ci/tests/run.sh) through bash: Git Bash, located from
 //    `git --exec-path`, on Windows; `bash` from PATH elsewhere.
@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const workflows = ['.github/workflows/android-ci.yml', '.github/workflows/backend-ci.yml'];
+const workflows = ['.github/workflows/android-ci.yml', '.github/workflows/backend-ci.yml', '.github/workflows/deploy-staging.yml'];
 
 function run(label, command, args) {
   console.log(`\n> ${label}`);

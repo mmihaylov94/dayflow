@@ -20,6 +20,7 @@ import app.dayflow.task.WeekStart
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -122,6 +123,10 @@ private inline fun <T> readOrNull(read: () -> T): T? = try {
 } catch (e: IllegalStateException) {
     null // malformed weekdays or an unknown id
 }
+
+/** The parts of the stored [fieldValues] that say what the user did, not what the task was; empty when it cannot be read. */
+internal fun userPartsOfBaseline(fieldValues: String): Map<String, JsonElement> =
+    readOrNull { Json.parseToJsonElement(fieldValues).jsonObject.filterKeys { it == MOVED_ITEMS || it == REPEAT_ANSWER || it == CONFLICT } }.orEmpty()
 
 private const val CONFLICT = "sync_conflict"
 private const val MOVED_ITEMS = "moved_items"

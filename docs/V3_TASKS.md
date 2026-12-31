@@ -1,6 +1,6 @@
 # Dayflow v3 · Kordrun task prompts
 
-Status: V3-01 through V3-14 are implemented. V3-15a, V3-15b and V3-16 are implemented in the dev app (development run 2) and wait for the review of its PR; they were run on two emulators ([coverage](V3_SPEC.md#ac-sy-synchronization)), and real Google sign-in, real mail delivery and staging checks remain release work. The same run adds the today marker in the week picker, in both builds (D-207). V3-17 to V3-19 remain planned.
+Status: V3-01 through V3-14 are implemented. V3-15a, V3-15b and V3-16 are implemented in the dev app (development run 2, PR #50); they were run on two emulators ([coverage](V3_SPEC.md#ac-sy-synchronization)), and real Google sign-in, real mail delivery and staging checks remain release work. The same run adds the today marker in the week picker, in both builds (D-207). V3-17 moves existing data into an account and restores a backup while signed in, also in the dev app only. V3-18 and V3-19 are prepared: the staging files, the manual deploy workflow, the recovery rehearsal in CI, the [owner runbook](STAGING_RUNBOOK.md), the [activation plan](V3_ACTIVATION.md) and the [acceptance matrix](V3_ACCEPTANCE.md). Nothing is deployed and everyday is not activated; both belong to the [release stage](#development-runs-and-release-stage). V3-18 and V3-19 are complete only after that stage.
 
 Run one block at a time with the user-level Kordrun plugin. The workflow starts from `origin/main`. Land the [specification](V3_SPEC.md) and this plan there first (V3-01), then review and merge each task's PR before starting any task that depends on it. Use `/kordrun:follow-up` for corrections to an existing task. Each prompt authorizes only its own V3 slice beyond the v2 baseline.
 
@@ -17,7 +17,7 @@ The remaining tasks run in groups (D-203). A run is one Kordrun task, one branch
 | 3 | V3-17, and the preparation of V3-18 and V3-19 | Migration of existing data, staging definitions and the release procedure |
 | Release stage | The live parts of V3-18 and V3-19 | Staging deployment, live checks and, with a separate owner go-ahead, activation |
 
-Live Google sign-in, Gmail delivery, the restore drill and the two-client runs on staging belong to the release stage. No run benchmarks or tunes performance (D-204).
+Live Google sign-in, Gmail delivery, the restore drill and the two-client runs on staging belong to the release stage. The owner's decisions of 2026-12-31 for that stage are D-209 (an existing planner before sign-in), D-210 (the metadata service of the server), D-211 (release tags) and D-212 (real data on staging). No run benchmarks or tunes performance (D-204).
 
 ## Rules for every task
 

@@ -264,6 +264,37 @@ class AccountControllerTest {
         assertEquals(sent, api.calls.size)
     }
 
+    /** Every rejected attempt asks for the field again, and the screen knows which field to return to after a rotation (F001-2). */
+    @Test
+    fun aRejectedCodeAsksForItsFieldEachTime() = runTest {
+        val accounts = at(AccountPage.CODE)
+        val sent = api.calls.size
+        for (code in listOf("", "123", "123")) {
+            accounts.setCode(code)
+            submit(accounts)
+            assertEquals(AccountField.CODE, accounts.form.focus)
+            assertEquals(code, accounts.form.code)
+            accounts.onFocused(AccountField.CODE)
+            accounts.acknowledgeFocus()
+            assertEquals(null to AccountField.CODE, accounts.form.focus to accounts.form.focused)
+        }
+        assertEquals(sent, api.calls.size)
+
+        api.verifyEmail = problem(AuthProblem.INVALID_CODE)
+        accounts.setCode("123456")
+        accounts.submit()
+        assertEquals(null to null, accounts.form.focus to accounts.form.focused, "the field is switched off for the request")
+        runCurrent()
+        assertEquals(AccountField.CODE to AccountFieldError.CODE_WRONG, accounts.form.focus to accounts.form.errors[AccountField.CODE])
+        assertEquals("123456", accounts.form.code)
+        assertEquals(sent + 1, api.calls.size)
+
+        // A page that opens later starts at its own first empty field.
+        accounts.onFocused(AccountField.CODE)
+        accounts.goTo(AccountPage.SIGN_IN)
+        assertEquals(AccountField.PASSWORD to null, accounts.form.focus to accounts.form.focused)
+    }
+
     @Test
     fun fieldsAreCheckedBeforeAnythingIsSent() = runTest {
         val accounts = at(AccountPage.REGISTER)

@@ -4,6 +4,7 @@ import app.dayflow.data.TestDatabases
 import app.dayflow.data.assertCaptureConsistent
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.ServerRow
+import app.dayflow.sync.migration.UPLOAD_CHUNK_BYTES
 import app.dayflow.sync.wire.SnapshotPage
 import app.dayflow.sync.wire.SyncReply
 import app.dayflow.task.Category
@@ -39,8 +40,8 @@ internal class LiveScene(private val databases: TestDatabases, val backend: Live
     /** The category every test's tasks are in: a default one that no test deletes. */
     val category = CategoryId("work_tasks")
 
-    fun device(name: String, transactionLimit: Int = 400, pages: PageSizes? = null) =
-        LiveDevice(databases, backend, name, transactionLimit, pages).also { devices += it }
+    fun device(name: String, transactionLimit: Int = 400, pages: PageSizes? = null, chunkBytes: Int = UPLOAD_CHUNK_BYTES) =
+        LiveDevice(databases, backend, name, transactionLimit, pages, chunkBytes).also { devices += it }
 
     /** Signs in and brings the account onto [device]. */
     suspend fun join(device: LiveDevice, persona: Persona = this.persona): LiveDevice {
@@ -56,6 +57,15 @@ internal class LiveScene(private val databases: TestDatabases, val backend: Live
         runCatching { backend.post("/deletion/schedule", "email" to persona.email) }
         backend.purge()
         assertFalse(backend.hasAccount(persona))
+    }
+
+    /**
+     * Takes the answer of [device]'s next [step] of an upload away. [isApplied]: the server has done its work. Otherwise a proxy
+     * answers, and the server never hears of it.
+     */
+    suspend fun lose(device: LiveDevice, step: String, isApplied: Boolean) {
+        if (isApplied) backend.post("/migration/drop-response", "email" to persona.email, "installationId" to device.installationId, "step" to step)
+        else backend.post("/migration/fail", "count" to 1, "answer" to "gateway", "step" to step)
     }
 
     fun close() = devices.forEach { it.close() }
@@ -161,7 +171,7 @@ abstract class LiveTest {
             val scene = LiveScene(databases, LiveBackend(url), Persona(persona))
             try {
                 // What an earlier test that failed may have left.
-                scene.backend.post("/sync/fail", "count" to 0, "answer" to "busy")
+                listOf("/sync/fail", "/migration/fail").forEach { scene.backend.post(it, "count" to 0, "answer" to "busy") }
                 scene.a = scene.device("A")
                 scene.b = scene.device("B")
                 if (isJoined) {

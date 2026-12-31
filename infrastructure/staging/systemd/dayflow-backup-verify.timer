@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly checksum verification of the Dayflow backup repository
+
+[Timer]
+OnCalendar=Wed *-*-* 03:15:00 UTC
+Persistent=true
+Unit=dayflow-backup@verify.service
+
+[Install]
+WantedBy=timers.target

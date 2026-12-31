@@ -4,11 +4,9 @@ import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.MAX_BOUND_IDS
 import app.dayflow.data.PlannerWriter
 import app.dayflow.data.SyncOutboxEntity
-import app.dayflow.data.SyncRowStateEntity
 import app.dayflow.data.WriteOrigin
 import app.dayflow.data.WriteScope
 import app.dayflow.sync.RowKey
-import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.SyncRuntimeStore
 import app.dayflow.sync.conflict.ConflictEntry
 import app.dayflow.sync.conflict.ConflictStore
@@ -23,13 +21,11 @@ import app.dayflow.sync.rows.UPDATE
 import app.dayflow.sync.rows.findRows
 import app.dayflow.sync.rows.key
 import app.dayflow.sync.rows.wireOf
-import app.dayflow.sync.rules.number
 import app.dayflow.sync.wire.ChangeResult
 import app.dayflow.sync.wire.PushResponse
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /** What a committed apply changed. [newEntries] counts new conflict entries and notices. */
 internal data class ApplyReport(val remindersChanged: Boolean, val newEntries: Int, val resyncRequested: Boolean)
@@ -60,6 +56,7 @@ internal class RoomResultApplier(
     private val results = database.pushResultDao()
     private val outbox = database.outboxDao()
     private val rows = database.serverRowDao()
+    private val revisions = KnownRevisions(database)
     private val restored = RestoredSubtasks(database, conflicts, clock)
 
     override suspend fun apply(batch: FrozenBatch, response: PushResponse): ApplyReport = writer.write(WriteOrigin.REMOTE) {
@@ -103,9 +100,8 @@ internal class RoomResultApplier(
             rows.deleteRowImages(it)
             rows.deletePendingEntries(it)
         }
-        plan.ownRevisions.forEach { results.advanceDeleteBase(it.key.entity.wire, it.key.id, it.revision, it.previous) }
-        advanceChains(plan.ownRevisions)
-        plan.known.forEach { (key, revision) -> storeRevision(key, revision) }
+        revisions.advance(plan.ownRevisions)
+        plan.known.forEach { (key, revision) -> revisions.store(key, revision) }
 
         val report = if (plan.rows.isEmpty() && plan.refusals.isEmpty()) ServerRowReport(emptySet(), emptySet(), remindersChanged = false, newEntries = 0)
         else rowWriter.apply(scope, ServerRows(plan.rows, plan.refusals))
@@ -138,27 +134,6 @@ internal class RoomResultApplier(
         val base = entry.fromValue?.let(::readJson) ?: return@forEach
         val entity = checkNotNull(entry.key).entity
         outbox.storeBase(seq, JsonObject(base + columns.mapValues { (column, value) -> wireOf(entity, column, value) }).toString())
-    }
-
-    private suspend fun storeRevision(key: RowKey, revision: Long) {
-        if (rows.updateKnownRevision(key.entity.wire, key.id, revision) == 0) {
-            rows.insertRowState(SyncRowStateEntity(key.entity.wire, key.id, revision, generatedUntouched = false))
-        }
-    }
-
-    /** What a waiting series group has seen of its chain moves with this device's own changes, by the rule of a delete's base. */
-    private suspend fun advanceChains(revisions: List<OwnRevision>) {
-        val series = revisions.filter { it.key.entity == SyncEntity.TASK_SERIES }
-        if (series.isEmpty()) return
-        results.findWaitingIntents().forEach { waiting ->
-            val intent = readJson(waiting.intent) ?: return@forEach
-            val chain = intent[CHAIN] as? JsonObject ?: return@forEach
-            val before = chain[PIECES] as? JsonObject ?: return@forEach
-            val after = series.fold(before) { pieces, own ->
-                if (own.key.id in pieces && own.follows(pieces.number(own.key.id))) JsonObject(pieces + (own.key.id to JsonPrimitive(own.revision))) else pieces
-            }
-            if (after != before) outbox.storeIntent(waiting.groupId, JsonObject(intent + (CHAIN to JsonObject(chain + (PIECES to after)))).toString())
-        }
     }
 
     /** A reminder that moved with a refused planned day is part of the question about that day (M20). */

@@ -4,6 +4,7 @@
 // every refusal happens before a port is opened. Uses the tests already compiled into dist-test.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
@@ -13,6 +14,7 @@ import { test, type TestContext } from 'node:test';
 
 import { GoogleService } from '../../src/auth/google.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
+import { MigrationUploads } from '../../src/migration/upload.service.js';
 import { PushService } from '../../src/sync/push.service.js';
 import { startBackend } from '../live/backend.js';
 import { type LiveActions, startControl } from '../live/control.js';
@@ -202,11 +204,16 @@ test('the control server answers its routes for personas only and refuses browse
       return email === 'user1@example.invalid' ? '2030-01-01T00:00:00.000Z' : undefined;
     },
     clock: () => ({ offsetSeconds: 5, now: 'later' }),
-    pending: () => ({ failures: null, droppedResponses: [] }),
+    pending: () => ({ failures: null, droppedResponses: [], migration: { failures: null, droppedResponses: [] } }),
     advanceClock: async (seconds, expire) => ({ offsetSeconds: seconds, now: 'later', kept: { sessions: Number(!expire), codes: 0 } }),
     failSync: (...args) => void calls.push(['fail', ...args]),
     dropPushResponse: async (email, id) => {
       calls.push(['drop', email, id]);
+      return email === 'user1@example.invalid';
+    },
+    failMigration: (...args) => void calls.push(['failMigration', ...args]),
+    dropMigrationResponse: async (email, id, step) => {
+      calls.push(['dropMigration', email, id, step]);
       return email === 'user1@example.invalid';
     },
     purge: async () => 0,
@@ -228,7 +235,7 @@ test('the control server answers its routes for personas only and refuses browse
   assert.equal(status.status, 200);
   assert.equal(status.data['secondsLeft'], 60);
   assert.deepEqual(status.data['clock'], { offsetSeconds: 5, now: 'later' });
-  assert.deepEqual(status.data['pending'], { failures: null, droppedResponses: [] });
+  assert.deepEqual(status.data['pending'], { failures: null, droppedResponses: [], migration: { failures: null, droppedResponses: [] } });
   assert.equal((await call('GET', '/status', undefined, { Host: 'rebound.example' })).status, 403);
   assert.equal((await call('GET', '/status', undefined, { Origin: 'http://127.0.0.1:3001' })).status, 403);
 
@@ -290,6 +297,20 @@ test('the control server answers its routes for personas only and refuses browse
   }
   assert.deepEqual(calls, [['drop', user1, installationId], ['drop', user2, undefined],
     ['fail', 2, { answer: 'busy', retryAfterSeconds: 7 }], ['fail', 0, { answer: 'upgrade_required' }]]);
+
+  // The same for the migration upload, with its steps and the answer of a proxy.
+  calls.length = 0;
+  assert.equal((await call('POST', '/migration/drop-response', { email: user1, installationId, step: 'commit' })).status, 200);
+  assert.equal((await call('POST', '/migration/drop-response', { email: user2 })).status, 404);
+  assert.equal((await call('POST', '/migration/drop-response', { email: user1, step: 'read' })).status, 400);
+  assert.equal((await call('POST', '/migration/fail', { count: 2, answer: 'gateway', step: 'chunk', retryAfterSeconds: 3 })).status, 200);
+  assert.equal((await call('POST', '/migration/fail', { count: 1, answer: 'timeout' })).status, 200);
+  for (const body of [{ count: 1, answer: 'timeout', step: 'open' }, { count: 1, answer: 'upgrade_required', retryAfterSeconds: 1 }, { count: 1, answer: 'gateway', step: 'push' }]) {
+    assert.equal((await call('POST', '/migration/fail', body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await call('POST', '/sync/fail', { count: 1, answer: 'gateway' })).status, 400);
+  assert.deepEqual(calls, [['dropMigration', user1, installationId, 'commit'], ['dropMigration', user2, undefined, undefined],
+    ['failMigration', 2, { answer: 'gateway', step: 'chunk', retryAfterSeconds: 3 }], ['failMigration', 1, { answer: 'timeout' }]]);
 });
 
 test('the clock only moves forward and reports its offset', () => {
@@ -423,4 +444,98 @@ test('the application answers controlled failures as contract problems and drops
   assert.deepEqual((await actions.advanceClock(60, true)).kept, { sessions: 0, codes: 0 });
   assert.equal(moved.length, 2);
   assert.equal(actions.clock().offsetSeconds, 86_460);
+});
+
+test('the application answers controlled migration failures and drops one answer of a chosen step', async (context) => {
+  const [accountId, phone, tablet, uploadId] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222',
+    '33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444'];
+  const email = 'user1@example.invalid';
+  const digest = (token: string) => createHash('sha256').update(token).digest('hex');
+  const devices = new Map([['phone-token', phone], ['tablet-token', tablet]].map(([token, installationId]) => [digest(token ?? ''), installationId]));
+  const prisma = {
+    account: { findUnique: async ({ where }: { where: { email: string } }) =>
+      where.email === email ? { id: accountId, email, devices: [{ installationId: phone }, { installationId: tablet }] } : null },
+    session: { findUnique: async ({ where }: { where: { tokenHash: string } }) => {
+      const installationId = devices.get(where.tokenHash);
+      return installationId === undefined ? null : { device: { accountId, installationId } };
+    } },
+    $disconnect: async () => undefined,
+  } as unknown as PrismaClient;
+  const mail = new CodeFileMail(path.join(temporaryDirectory(context), 'codes.json'));
+  const log = memoryLogger();
+  const { app, actions } = await startBackend({ prisma, mail, logger: log.logger, port: 0 });
+  context.after(() => app.close());
+  const base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/v1/migration/uploads`;
+  // The service needs a database; here it only records what the server would have done.
+  const done: string[] = [];
+  const uploads = app.get(MigrationUploads);
+  uploads.open = async (authorization) => {
+    done.push(`open ${authorization}`);
+    return { status: 201, body: { uploadId, mode: 'initial', maxChunkBytes: 4_194_304, expiresAt: '2030-01-01T00:00:00.000Z' } } as unknown as Awaited<ReturnType<MigrationUploads['open']>>;
+  };
+  uploads.putChunk = async (_authorization, _uploadId, index) => {
+    done.push('chunk');
+    return { index, receivedChunks: 1 } as Awaited<ReturnType<MigrationUploads['putChunk']>>;
+  };
+  uploads.commit = async () => { done.push('commit'); return Buffer.from('{}'); };
+  uploads.abort = async () => { done.push('abort'); return { uploadId, status: 'aborted' }; };
+  const headers = (token: string) => ({ Authorization: `Bearer ${token}`, 'Dayflow-Sync-Protocol': '1' });
+  const steps = {
+    open: (token = 'phone-token') => fetch(base, { method: 'POST', headers: { ...headers(token), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'initial', totalBytes: 2, chunkCount: 1, sha256: digest('{}') }) }),
+    chunk: (token = 'phone-token') => fetch(`${base}/${uploadId}/chunks/0`, { method: 'PUT', headers: { ...headers(token), 'Content-Type': 'application/octet-stream' }, body: '{}' }),
+    commit: (token = 'phone-token') => fetch(`${base}/${uploadId}/commit`, { method: 'POST', headers: headers(token) }),
+    abort: (token = 'phone-token') => fetch(`${base}/${uploadId}/abort`, { method: 'POST', headers: headers(token) }),
+  };
+  const contract = await loadContract();
+
+  // Failures happen before the work, for one step or for all, and leave the sync routes alone.
+  actions.failMigration(1, { answer: 'busy', step: 'commit', retryAfterSeconds: 5 });
+  assert.equal((await steps.chunk()).status, 200);
+  const busy = await steps.commit();
+  assert.deepEqual([busy.status, busy.headers.get('retry-after')], [503, '5']);
+  const problem = await contract.checkResponse('POST', '/v1/migration/uploads/{uploadId}/commit', busy) as Record<string, unknown>;
+  assert.deepEqual([problem['code'], problem['reason']], ['sync_busy', 'busy']);
+  actions.failMigration(1, { answer: 'timeout' });
+  assert.equal((await steps.open()).status, 201, 'only a commit can time out');
+  assert.equal((await steps.commit()).status, 503);
+  actions.failMigration(3, { answer: 'upgrade_required' });
+  assert.equal((await fetch(`${base.replace('migration/uploads', 'sync/changes')}?cursor=invalid`, { headers: { ...headers('phone-token'), 'Dayflow-Data-Generation': '1' } })).status, 400);
+  assert.equal((await steps.abort()).status, 426);
+  assert.equal(actions.pending().migration.failures?.remaining, 2);
+  assert.deepEqual(actions.pending().failures, null);
+
+  // A proxy's error replaces the pending failure; nothing in it comes from the application.
+  actions.failMigration(1, { answer: 'gateway' });
+  const gateway = await steps.commit();
+  assert.deepEqual([gateway.status, gateway.headers.get('content-type'), gateway.headers.get('x-request-id'), gateway.headers.get('dayflow-sync-protocol-min')], [502, 'text/html', null, null]);
+  assert.match(await gateway.text(), /^<html>/);
+  assert.equal(actions.pending().migration.failures, null);
+  assert.ok(!log.lines().some((line) => line['msg'] === 'Unhandled error'));
+  assert.deepEqual(done, ['chunk', 'open Bearer phone-token'], 'a failed request never reaches the application');
+
+  // A drop follows the work, for its own step and device, once.
+  done.length = 0;
+  assert.equal(await actions.dropMigrationResponse('user2@example.invalid'), false);
+  assert.equal(await actions.dropMigrationResponse(email, accountId, 'commit'), false);
+  assert.equal(await actions.dropMigrationResponse(email, tablet, 'commit'), true);
+  assert.equal(await actions.dropMigrationResponse(email, tablet, 'commit'), true);
+  assert.deepEqual(actions.pending().migration.droppedResponses, [{ email, installationId: tablet, step: 'commit' }]);
+  assert.deepEqual(actions.pending().droppedResponses, []);
+  const other = await steps.commit();
+  assert.deepEqual([other.status, other.headers.get('connection')], [200, 'close']);
+  assert.equal((await steps.chunk('tablet-token')).status, 200);
+  assert.equal((await steps.commit('unknown-token')).status, 200);
+  await assert.rejects(steps.commit('tablet-token'));
+  assert.equal((await steps.commit('tablet-token')).status, 200);
+  assert.deepEqual(done, ['commit', 'chunk', 'commit', 'commit', 'commit']);
+  for (const step of ['open', 'chunk', 'abort'] as const) {
+    done.length = 0;
+    assert.equal(await actions.dropMigrationResponse(email, undefined, step), true);
+    await assert.rejects(steps[step](), step);
+    assert.equal(done.length, 1, step);
+  }
+  assert.equal(await actions.dropMigrationResponse(email), true);
+  await assert.rejects(steps.open());
+  assert.deepEqual(actions.pending().migration.droppedResponses, []);
 });

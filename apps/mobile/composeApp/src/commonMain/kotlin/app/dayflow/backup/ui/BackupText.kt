@@ -32,6 +32,11 @@ object BackupText {
     const val EXPORT_TOO_LARGE_BODY = "This backup is too large to restore later, so it wasn't saved."
     const val TRY_AGAIN = "Try again"
 
+    /** The copy that Dayflow made by itself before the device joined an account (V3-17). */
+    const val SAVED_COPY_HEADING = "Backup made before sync"
+    const val SAVED_COPY_BODY = "Dayflow saved this device's data before it joined your account. The copy stays here until you log out."
+    const val SAVED_COPY_ACTION = "Export it"
+
     const val RESTORE_HEADING = "Restore"
     const val RESTORE_BODY = "Replace everything in Dayflow on this device with a backup file."
     const val RESTORE_ACTION = "Restore from backup"
@@ -42,8 +47,9 @@ object BackupText {
     const val CHOOSE_ANOTHER_FILE = "Choose another file"
     const val CANCEL = PlannerText.CANCEL
 
-    /** Restoring while the data belongs to an account comes with V3-17. */
-    const val RESTORE_INTO_ACCOUNT = "Restoring a backup into an account comes in a later version. You can still export a backup."
+    /** Where nothing restores into an account. Where something does, `RestoreText.SIGN_IN` is said instead. */
+    const val RESTORE_INTO_ACCOUNT = "This device's data belongs to your account, so a backup can't replace it here. " +
+        "You can still export a backup."
 
     const val PREVIEW_TITLE = "Restore this backup?"
     const val CONTENTS_HEADING = "In this backup"

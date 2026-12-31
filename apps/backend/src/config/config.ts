@@ -21,6 +21,11 @@ export interface AppConfig {
   };
   readonly host: string;
   readonly port: number;
+  /**
+   * V3-18: literal addresses of the reverse proxies whose last `X-Forwarded-For` entry is the
+   * client address of the rate limits. Empty (the default) ignores the header.
+   */
+  readonly trustedProxyAddresses: readonly string[];
   readonly logLevel: LogLevel;
   /** The longest a readiness probe (and a new pool connection) waits for the database. */
   readonly readinessTimeoutMs: number;
@@ -96,6 +101,8 @@ export const APP_CONFIG = Symbol('AppConfig');
 export const CONFIG_DEFAULTS = {
   HOST: '127.0.0.1',
   PORT: '3000',
+  /** V3-18: no trusted proxy; the rate limits use the socket address. */
+  TRUSTED_PROXY_ADDRESSES: '',
   LOG_LEVEL: 'info',
   READINESS_TIMEOUT_MS: '2000',
   SYNC_RETENTION_DAYS: '180',
@@ -144,10 +151,16 @@ const addresses = z.string().transform((list) =>
   [...new Set(list.split(',').map((email) => email.trim().toLowerCase()))],
 ).pipe(z.array(z.email().max(254)).min(1));
 
+/** At most 4 literal addresses, no networks; an empty value means no trusted proxy (V3-18). */
+const proxies = z.string().transform((list) =>
+  list.trim() === '' ? [] : list.split(',').map((address) => address.trim()),
+).pipe(z.array(z.union([z.ipv4(), z.ipv6()])).max(4));
+
 const schema = z.object({
   DATABASE_URL: z.string().refine(isPostgresUrl),
   HOST: z.string().regex(/^\S+$/),
   PORT: integer(0, 65535),
+  TRUSTED_PROXY_ADDRESSES: proxies,
   LOG_LEVEL: z.enum(LOG_LEVELS),
   READINESS_TIMEOUT_MS: integer(1, 60000),
   SYNC_RETENTION_DAYS: integer(1, 3650),
@@ -196,6 +209,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     SMTP_PASSWORD: env['SMTP_PASSWORD'],
     HOST: env['HOST'] ?? CONFIG_DEFAULTS.HOST,
     PORT: env['PORT'] ?? CONFIG_DEFAULTS.PORT,
+    TRUSTED_PROXY_ADDRESSES: env['TRUSTED_PROXY_ADDRESSES'] ?? CONFIG_DEFAULTS.TRUSTED_PROXY_ADDRESSES,
     LOG_LEVEL: env['LOG_LEVEL'] ?? CONFIG_DEFAULTS.LOG_LEVEL,
     READINESS_TIMEOUT_MS: env['READINESS_TIMEOUT_MS'] ?? CONFIG_DEFAULTS.READINESS_TIMEOUT_MS,
     SYNC_RETENTION_DAYS: env['SYNC_RETENTION_DAYS'] ?? CONFIG_DEFAULTS.SYNC_RETENTION_DAYS,
@@ -228,6 +242,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): A
     },
     host: value.HOST,
     port: value.PORT,
+    trustedProxyAddresses: value.TRUSTED_PROXY_ADDRESSES,
     logLevel: value.LOG_LEVEL,
     readinessTimeoutMs: value.READINESS_TIMEOUT_MS,
     syncRetentionDays: value.SYNC_RETENTION_DAYS,

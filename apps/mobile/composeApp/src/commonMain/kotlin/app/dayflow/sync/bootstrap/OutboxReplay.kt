@@ -20,6 +20,7 @@ import app.dayflow.sync.conflict.entityOf
 import app.dayflow.sync.push.CHAIN
 import app.dayflow.sync.push.GENERATED_THROUGH
 import app.dayflow.sync.push.PIECES
+import app.dayflow.sync.push.RestoredSubtasks
 import app.dayflow.sync.push.frozenCreateValues
 import app.dayflow.sync.push.readJson
 import app.dayflow.sync.rows.CREATE
@@ -47,9 +48,16 @@ import kotlinx.serialization.json.JsonObject
 /**
  * The complete account: every live row and the tombstones the server still keeps. [moreWaiting]: the server already has
  * newer changes, so a missing reference may still come. [isFirst]: this installation has never been bound. [isReplaced]: the
- * account's data was replaced as a whole since this device last saw it.
+ * account's data was replaced as a whole since this device last saw it. [cutoff]: the replacement was this device's own, and
+ * the user gave up every change up to this transaction (`tx_seq`).
  */
-internal class AccountSnapshot(val rows: List<ServerRow>, val moreWaiting: Boolean, val isFirst: Boolean, val isReplaced: Boolean)
+internal class AccountSnapshot(
+    val rows: List<ServerRow>,
+    val moreWaiting: Boolean,
+    val isFirst: Boolean,
+    val isReplaced: Boolean,
+    val cutoff: Long? = null,
+)
 
 /**
  * [held] rows could not be written yet and stay staged for the next pull. [isIncomplete]: one of them refers to something
@@ -76,9 +84,11 @@ internal class OutboxReplay(
     private val outboxDao = database.outboxDao()
     private val conflictDao = database.conflictDao()
     private val resultDao = database.pushResultDao()
+    private val restore = RestoreCutoff(database, conflicts, RestoredSubtasks(database, conflicts, clock))
 
     /** Only inside the transaction that replaces the data, with every row of [snapshot] still staged. */
     suspend fun apply(scope: WriteScope, snapshot: AccountSnapshot): ReplayReport {
+        snapshot.cutoff?.let { restore.apply(scope, snapshot.rows, it) }
         releaseBatch(snapshot)
         forgetLostRevisions(snapshot)
         val replay = Replay(snapshot)

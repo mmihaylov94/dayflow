@@ -6,6 +6,8 @@ import app.dayflow.backup.BackupSummary
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.LoadOutcome
 import app.dayflow.backup.ReminderSync
+import app.dayflow.sync.restore.ConfirmRestoreOutcome
+import app.dayflow.sync.restore.PrepareOutcome
 
 /**
  * What the Backup and restore screen shows (v2 section 5, prototype `backupPage()`). Picking is [Idle] with
@@ -38,6 +40,24 @@ sealed interface BackupPhase {
     /** A valid backup's counts and the "Replaces everything" warning; [isConfirming] shows the confirmation dialog. */
     data class Preview(val loaded: LoadOutcome.Loaded, val isConfirming: Boolean = false) : BackupPhase
 
+    /** Signed in: the private copy of the picked file is made and checked. Nothing else has changed. */
+    data object Preparing : BackupPhase
+
+    /** Signed in: the restore cannot be confirmed because of [reason]. Nothing has changed. */
+    data class NotNow(val reason: String) : BackupPhase
+
+    /**
+     * Signed in: the checked private copy, and what replacing the whole account with it means. [export] is a backup saved from
+     * the confirmation, [problem] why the confirmed restore did not start, and [isStarting] says that it is about to.
+     */
+    data class AccountPreview(
+        val ready: PrepareOutcome.Ready,
+        val isConfirming: Boolean = false,
+        val isStarting: Boolean = false,
+        val problem: ConfirmRestoreOutcome? = null,
+        val export: BackupPhase = Idle,
+    ) : BackupPhase
+
     /** The confirmed replacement is running; Back is disabled (it cannot be cancelled, decision 002 M3). */
     data object Restoring : BackupPhase
 
@@ -48,7 +68,8 @@ sealed interface BackupPhase {
      * "Data restored. Reminders will update the next time Dayflow opens." The screen stays until Done.
      */
     data class Restored(
-        val summary: BackupSummary,
+        /** Null after a restore into the account whose private copy could no longer be read. */
+        val summary: BackupSummary?,
         val notificationsUnavailable: Boolean,
         val exactTimingUnavailable: Boolean = false,
         val reminderSync: ReminderSync = ReminderSync.Done,
@@ -77,13 +98,19 @@ data class BackupUiState(
      */
     val awaiting: BackupPickerKind? = null,
 ) {
-    /** The toolbar arrow and system Back act; false only while restoring. */
-    val isBackEnabled: Boolean get() = phase !is BackupPhase.Restoring
+    /** The toolbar arrow and system Back act; false only while restoring or about to. */
+    val isBackEnabled: Boolean get() = phase !is BackupPhase.Restoring && (phase as? BackupPhase.AccountPreview)?.isStarting != true
 
     /** Export and restore start only from the Backup page and never while work runs. */
     val canStart: Boolean
         get() = awaiting == null && (
             phase is BackupPhase.Idle || phase is BackupPhase.ExportSaved || phase is BackupPhase.ExportFailed ||
-                phase is BackupPhase.Invalid
+                phase is BackupPhase.Invalid || phase is BackupPhase.NotNow
             )
+
+    /** The result of a restore is shown, or waits behind the question of a logout. */
+    val isRestoreOver: Boolean get() = phase is BackupPhase.Restored || phase is BackupPhase.RestoreFailed
+
+    /** The account's questions offer the export over such a result too, which stays as it is ([ExportRun] follows the export). */
+    val canExport: Boolean get() = canStart || awaiting == null && isRestoreOver
 }

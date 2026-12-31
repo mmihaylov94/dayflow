@@ -37,6 +37,7 @@ describe('loadConfig', () => {
       databaseUrl: URL,
       host: '127.0.0.1',
       port: 3000,
+      trustedProxyAddresses: [],
       logLevel: 'info',
       readinessTimeoutMs: 2000,
       syncRetentionDays: 180,
@@ -56,6 +57,7 @@ describe('loadConfig', () => {
       DATABASE_URL: 'postgres://u:p@db.example:5432/x',
       HOST: '0.0.0.0',
       PORT: '8080',
+      TRUSTED_PROXY_ADDRESSES: '192.0.2.1, 2001:db8::1',
       GOOGLE_WEB_CLIENT_ID: '123456789-test.apps.googleusercontent.com',
       LOG_LEVEL: 'debug',
       READINESS_TIMEOUT_MS: '500',
@@ -73,6 +75,7 @@ describe('loadConfig', () => {
       databaseUrl: 'postgres://u:p@db.example:5432/x',
       host: '0.0.0.0',
       port: 8080,
+      trustedProxyAddresses: ['192.0.2.1', '2001:db8::1'],
       googleWebClientId: '123456789-test.apps.googleusercontent.com',
       logLevel: 'debug',
       readinessTimeoutMs: 500,
@@ -144,6 +147,12 @@ describe('loadConfig', () => {
     assert.equal(CONFIG_DEFAULTS.SYNC_RETENTION_INTERVAL_MINUTES, '1440');
   });
 
+  test('V3-18: an empty TRUSTED_PROXY_ADDRESSES trusts no proxy; four addresses are the most', () => {
+    assert.deepEqual(loadConfig({ ...settings, DATABASE_URL: URL, TRUSTED_PROXY_ADDRESSES: '' }).trustedProxyAddresses, []);
+    const four = ['192.0.2.1', '192.0.2.2', '192.0.2.3', '2001:db8::1'];
+    assert.deepEqual(loadConfig({ ...settings, DATABASE_URL: URL, TRUSTED_PROXY_ADDRESSES: four.join(',') }).trustedProxyAddresses, four);
+  });
+
   test('a missing DATABASE_URL is named', () => {
     assert.deepEqual(failure({}).variables, ['DATABASE_URL']);
   });
@@ -192,6 +201,10 @@ describe('loadConfig', () => {
     ['GOOGLE_WEB_CLIENT_ID', '123.apps.googleusercontent.com,456.apps.googleusercontent.com'],
     ['DATABASE_URL', 'not a url'],
     ['DATABASE_URL', 'postgresql:///no-host'],
+    ['TRUSTED_PROXY_ADDRESSES', '192.0.2.0/24'],
+    ['TRUSTED_PROXY_ADDRESSES', 'proxy.example.invalid'],
+    ['TRUSTED_PROXY_ADDRESSES', '192.0.2.1,'],
+    ['TRUSTED_PROXY_ADDRESSES', '192.0.2.1,192.0.2.2,192.0.2.3,192.0.2.4,192.0.2.5'],
     ['PORT', ''],
     ['PORT', '-1'],
     ['PORT', '3000.5'],

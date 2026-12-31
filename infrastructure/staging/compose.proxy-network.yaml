@@ -1,0 +1,12 @@
+# The existing reverse proxy is a container: it and the backend share one dedicated network that the
+# owner creates and nothing else joins. The proxy has a fixed address on it (DAYFLOW_PROXY_ADDRESS)
+# and reaches http://dayflow-backend:3000. No port is published.
+services:
+  backend:
+    networks:
+      proxy: { aliases: [dayflow-backend] }
+
+networks:
+  proxy:
+    name: ${DAYFLOW_PROXY_NETWORK:?}
+    external: true

@@ -1,0 +1,14 @@
+# One backup operation: the instance name is full, diff, check or verify.
+[Unit]
+Description=Dayflow backup (%i)
+Requires=docker.service
+After=docker.service dayflow-staging.service
+# Skipped without an alert while the stack is closed after a restore: a reboot starts the timers again.
+ConditionPathExists=!/var/lib/dayflow/closed
+OnFailure=dayflow-failure@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/dayflow/staging/bin/backup.sh %i
+TimeoutStartSec=8400
+Nice=10

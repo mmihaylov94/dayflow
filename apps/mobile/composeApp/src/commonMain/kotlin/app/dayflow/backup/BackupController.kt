@@ -3,7 +3,6 @@ package app.dayflow.backup
 import app.dayflow.reminder.NotificationAccess
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
-import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -120,23 +119,21 @@ class BackupController(
             platform.log("Backup export could not read the data", e)
             return ExportOutcome.Failed(ExportFailure.ReadFailed)
         }
-        val metadata = currentMetadata(clock.now())
-        val bytes = withContext(workContext) { BackupCodec.encode(snapshot, metadata, digest) }
-        // The cheap size refusal first: the self-check decodes the whole file again in memory.
-        if (bytes.size > BackupFormat.MAX_FILE_BYTES) {
-            platform.log("Backup export is ${bytes.size} bytes, over the restore limit; nothing written", null)
-            return ExportOutcome.Failed(ExportFailure.TooLarge)
-        }
+        val metadata = backupMetadata(clock.now(), platform.appVersion, store.schemaVersion)
         // Self-check (owner answer Q1's premise): never save a file this build would refuse to restore.
-        selfCheck(bytes)?.let { problem ->
-            platform.log("Backup export refused: the data would not restore ($problem); nothing written", null)
-            return ExportOutcome.Failed(ExportFailure.Unrestorable(problem))
+        val backup = when (val composed = withContext(workContext) { composeBackup(snapshot, metadata, digest) }) {
+            is ComposedBackup.Ready -> composed
+            is ComposedBackup.TooLarge -> {
+                platform.log("Backup export is ${composed.size} bytes, over the restore limit; nothing written", null)
+                return ExportOutcome.Failed(ExportFailure.TooLarge)
+            }
+            is ComposedBackup.Unrestorable -> {
+                platform.log("Backup export refused: the data would not restore (${composed.problem}); nothing written", null)
+                return ExportOutcome.Failed(ExportFailure.Unrestorable(composed.problem))
+            }
         }
         try {
-            io.write(target, bytes)
-            // Read back: proves the provider kept exactly these bytes (no truncation failure or trailing old content).
-            val written = io.read(target, BackupFormat.MAX_FILE_BYTES)
-            if (!written.contentEquals(bytes)) {
+            if (!io.writeVerified(target, backup.bytes)) {
                 platform.log("Backup export read back different bytes", null)
                 return ExportOutcome.Failed(ExportFailure.WriteFailed)
             }
@@ -144,7 +141,7 @@ class BackupController(
             platform.log("Backup export could not write the file", e)
             return ExportOutcome.Failed(ExportFailure.WriteFailed)
         }
-        return ExportOutcome.Exported(BackupSummary(metadata, snapshot.counts()), bytes.size)
+        return ExportOutcome.Exported(backup.summary, backup.bytes.size)
     }
 
     override suspend fun load(source: BackupFileHandle): LoadOutcome {
@@ -256,20 +253,4 @@ class BackupController(
         platform.log("Backup restore could not $what", e)
         true
     }
-
-    /** Decodes and validates [bytes] in memory; the problem a restore would report, or null. */
-    private suspend fun selfCheck(bytes: ByteArray): BackupProblem? = withContext(workContext) {
-        when (val decoded = BackupCodec.decode(bytes, digest)) {
-            is BackupDecodeResult.Failed -> decoded.problem
-            is BackupDecodeResult.Decoded -> (validateBackup(decoded.snapshot) as? BackupValidation.Invalid)?.problem
-        }
-    }
-
-    private fun currentMetadata(now: Instant) = BackupMetadata(
-        formatVersion = BackupFormat.VERSION,
-        provisional = BackupFormat.PROVISIONAL,
-        createdAt = Instant.fromEpochMilliseconds(now.toEpochMilliseconds()),
-        appVersion = platform.appVersion,
-        roomSchemaVersion = store.schemaVersion,
-    )
 }

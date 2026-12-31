@@ -1,0 +1,133 @@
+# Private staging (README.md in this directory): one backend image, a separate PostgreSQL 18
+# container and two one-shot jobs. Always started through bin/, which adds exactly one of
+# compose.proxy-host.yaml and compose.proxy-network.yaml and supplies every variable.
+# `pnpm run infra:staging:validate` checks this file. No service publishes a port here, and
+# PostgreSQL never does.
+name: dayflow-staging
+
+x-service: &service
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  stop_grace_period: 75s
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+x-backend: &backend
+  <<: *service
+  image: ${DAYFLOW_BACKEND_IMAGE:?use bin/deploy.sh}
+  user: "1000:1000"
+  mem_limit: 768m
+  tmpfs: ["/tmp"]
+  env_file:
+    - path: ${DAYFLOW_RUNTIME_DIR:?}/backend.env
+      format: raw
+
+services:
+  postgres:
+    <<: *service
+    image: ${DAYFLOW_POSTGRES_IMAGE:?set in host.env}
+    user: "999:999"
+    # After a restart of the Docker daemon the systemd unit renders the secrets, then starts these
+    # containers. The daemon may start one before that if it ended with an error code; so where no
+    # backend may run, the scripts remove its container.
+    restart: on-failure
+    mem_limit: 768m
+    shm_size: 256m
+    tmpfs:
+      - /tmp
+      - /run/postgresql:uid=999,gid=999,mode=0775
+    environment:
+      # Used once, for an empty data directory; postgres/init-roles.sh then removes it again.
+      POSTGRES_PASSWORD_FILE: /etc/dayflow/database-password
+    volumes:
+      # The PostgreSQL 18 image keeps its data in /var/lib/postgresql/18/docker. A directory of the
+      # dedicated file system, never created here: a missing mount stops the start. The same holds for
+      # the rendered files, or Docker would create a directory in the place of a missing one.
+      - type: bind
+        source: ${DAYFLOW_PG_DIR:?}
+        target: /var/lib/postgresql
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${DAYFLOW_RUNTIME_DIR:?}/pg_hba.conf
+        target: /etc/dayflow/pg_hba.conf
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${DAYFLOW_RUNTIME_DIR:?}/database-password
+        target: /etc/dayflow/database-password
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${DAYFLOW_RUNTIME_DIR:?}/pgbackrest.conf
+        target: /etc/pgbackrest/pgbackrest.conf
+        read_only: true
+        bind: { create_host_path: false }
+    networks:
+      private: { ipv4_address: "${DAYFLOW_PRIVATE_PREFIX:?}.2" }
+      # Only for S3: the private network is internal and nothing else joins this one.
+      egress: {}
+    healthcheck:
+      # The first start runs a temporary server without TCP; that one is not healthy.
+      test: ["CMD-SHELL", "[ \"$$(psql -XAtqc \"SELECT current_setting('listen_addresses') <> '' AND NOT pg_is_in_recovery()\")\" = t ]"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
+      start_interval: 2s
+
+  backend:
+    <<: *backend
+    restart: on-failure
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks:
+      private: { ipv4_address: "${DAYFLOW_PRIVATE_PREFIX:?}.10" }
+      # The way to the host proxy, to mail and to Google.
+      edge: {}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 6s
+      retries: 4
+      start_period: 60s
+      start_interval: 2s
+
+  # The release step: bin/deploy.sh runs it with the new image before the switch.
+  migrate:
+    <<: *backend
+    profiles: [jobs]
+    command: ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+    env_file:
+      - path: ${DAYFLOW_RUNTIME_DIR:?}/migrate.env
+        format: raw
+    networks:
+      private: { ipv4_address: "${DAYFLOW_PRIVATE_PREFIX:?}.11" }
+
+  # Hourly, through bin/purge.sh.
+  purge:
+    <<: *backend
+    profiles: [jobs]
+    command: ["node", "dist/purge.js"]
+    networks:
+      private: { ipv4_address: "${DAYFLOW_PRIVATE_PREFIX:?}.12" }
+
+networks:
+  private:
+    name: dayflow-private
+    internal: true
+    ipam:
+      config:
+        - subnet: ${DAYFLOW_PRIVATE_PREFIX:?}.0/28
+  egress:
+    name: dayflow-egress
+  edge:
+    name: dayflow-edge
+    ipam:
+      config:
+        - subnet: ${DAYFLOW_EDGE_PREFIX:?}.0/28
+          # A proxy on the host reaches the backend from this address (TRUSTED_PROXY_ADDRESSES).
+          gateway: ${DAYFLOW_EDGE_PREFIX:?}.1

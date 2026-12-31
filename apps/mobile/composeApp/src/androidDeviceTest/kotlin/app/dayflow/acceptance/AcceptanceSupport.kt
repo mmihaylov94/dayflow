@@ -1,6 +1,8 @@
 package app.dayflow.acceptance
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
@@ -89,7 +91,8 @@ fun AndroidComposeTestRule<*, AcceptanceHostActivity>.startApp(
 /**
  * Recreates the activity as a rotation does: its view models stay, its views and windows (dialogs too) go. The rule
  * sets content only once, so the app is set again on the new activity, over the same operations as [startApp] got;
- * pass the same ones. What shows afterwards comes only from the kept view models (and saved state).
+ * pass the same ones. What shows afterwards comes only from the kept view models (and saved state). [recreate] is what
+ * makes the activity again, for example [rotateToLandscape].
  */
 fun AndroidComposeTestRule<ActivityScenarioRule<AcceptanceHostActivity>, AcceptanceHostActivity>.recreateApp(
     fake: FakeTaskOperations,
@@ -99,8 +102,9 @@ fun AndroidComposeTestRule<ActivityScenarioRule<AcceptanceHostActivity>, Accepta
     goals: FakeGoalOperations = FakeGoalOperations(tasks = fake),
     accounts: AccountController? = null,
     conflicts: ConflictResolver? = null,
+    recreate: () -> Unit = { activityRule.scenario.recreate() },
 ) {
-    activityRule.scenario.recreate()
+    recreate()
     activityRule.scenario.onActivity { activity ->
         activity.setContent { AcceptanceApp(fake, categories, preferences, search, goals, accounts, conflicts) }
     }
@@ -521,6 +525,19 @@ class ForcedDisplayRule : TestRule {
                 AcceptanceHostActivity.forcedDisplay = null
             }
         }
+    }
+}
+
+/** Rotates the activity and waits until it is there again. Under [ForcedDisplay] the wide side gets the dp width then. */
+fun AndroidComposeTestRule<*, AcceptanceHostActivity>.rotateToLandscape() {
+    // UiAutomation remembers a locked rotation when it connects, and locks the display to it again when the run ends. Connected
+    // only after the turn, it would leave the emulator in landscape for the next run.
+    checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation) { "UiAutomation did not connect" }
+    runOnUiThread { activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+    val end = SystemClock.uptimeMillis() + 10_000
+    while (activity.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+        check(SystemClock.uptimeMillis() < end) { "The activity did not rotate" }
+        SystemClock.sleep(100)
     }
 }
 

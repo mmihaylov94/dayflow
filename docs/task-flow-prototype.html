@@ -1760,6 +1760,7 @@ function backupPhase(){
   return backup.state;
 }
 function backupPage(){
+  const own=isDev()&&sim.account.bound?accountRestorePage():null;if(own)return own;
   const b=backup,s=backupPhase(),file=b.sample?'<small class="meta">'+esc(b.sample.name())+'</small>':'';
   const heading=text=>'<h3 id="backup-heading" tabindex="-1">'+esc(text)+'</h3>';
   const working=text=>'<div class="backup-step"><div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span><strong id="backup-heading" tabindex="-1">'+esc(text)+'</strong>';
@@ -1774,9 +1775,9 @@ function backupPage(){
         '<p>Backups are not encrypted. Anyone who can open the file can read your tasks, notes, lists, goals and reminders. Save it somewhere private.</p>'+
         '<p>Notification and alarm permissions aren’t included.</p></section>'+
       '<section class="backup-section"><h3>Export</h3><p>Save all your tasks, repeats, subtasks, reminders, lists, categories, goals, display settings and any unsaved task draft to one file.</p>'+
-        cmd('backup-export','Export backup','','pill primary',busy?'disabled':'')+status+'</section>'+
-      '<section class="backup-section"><h3>Restore</h3><p>Replace everything in Dayflow on this device with a backup file.</p>'+
-        cmd('backup-restore','Restore from backup','','pill',busy?'disabled':'')+'</section></div>';
+        cmd('backup-export','Export backup','','pill primary',busy?'disabled':'')+status+'</section>'+(isDev()?savedCopySection():'')+
+      '<section class="backup-section"><h3>Restore</h3>'+(isDev()&&sim.account.bound?accountRestoreSection(busy):'<p>Replace everything in Dayflow on this device with a backup file.</p>'+
+        cmd('backup-restore','Restore from backup','','pill',busy?'disabled':''))+'</section></div>';
   }
   if(s==='validating')return working('Checking backup…')+file+'</span></div></div>';
   if(s==='invalid')return '<div class="backup-step">'+heading('Can’t restore this file')+
@@ -1809,6 +1810,7 @@ function backupPage(){
   return '<div class="backup-step">'+heading('Couldn’t restore the backup')+'<p>Your data hasn’t changed.</p>'+file+'</div>';
 }
 function backupFooter(){
+  const own=isDev()&&sim.account.bound?accountRestoreFooter():null;if(own!==null)return own;
   switch(backupPhase()){
     case 'invalid':return cmd('backup-cancel','Cancel','','pill')+cmd('backup-restore','Choose another file','','pill primary');
     case 'preview':return cmd('backup-cancel','Cancel','','pill')+cmd('backup-review','Replace data…','','pill primary','aria-haspopup="dialog"');
@@ -1963,7 +1965,7 @@ function handleBackupAction(a,id){
 // - Next sync: what the next synchronization gets, once.
 // The same settings work as URL parameters: ?build=dev&theme=dark&today=2026-12-31&state=signin
 const simKey=dataKey+'-sim';
-const blankAccount=()=>({session:'none',email:'',unreadable:false,notice:'',bound:false,fresh:false,status:'synced',pending:0,lastSync:0,conflicts:[],notices:[],others:0,method:'password',google:false,draft:false});
+const blankAccount=()=>({session:'none',email:'',unreadable:false,notice:'',bound:false,fresh:false,status:'synced',pending:0,lastSync:0,conflicts:[],notices:[],others:0,method:'password',google:false,draft:false,setup:null,restore:null,savedCopy:false,notes:[]});
 const simParams=new URLSearchParams(location.search);
 const sim={build:'everyday',theme:'light',account:blankAccount(),...(read(simKey)||{})};
 sim.account={...blankAccount(),...sim.account};
@@ -2361,8 +2363,8 @@ function handleV3Action(a,id){
 // - pending: changes not sent yet. conflicts and notices: IDs of the samples below. others: other signed-in devices.
 // - method: how this device signed in (password or google); the server doesn't tell which ways an account has.
 // "Next sync" in the preview controls decides what the next run gets, once. Editing a task here doesn't add to `pending`.
-Object.assign(authTitles,{firstsync:'Dayflow account',account:'Account',methods:'Sign-in methods',linkgoogle:'Add Google',changepassword:'Change password',devices:'Signed-in devices',delete:'Delete account',deleteproof:'Confirm it’s you',deleted:'Account deletion'});
-Object.assign(authParents,{account:'profile',methods:'account',linkgoogle:'methods',changepassword:'methods',devices:'account',delete:'account',deleteproof:'delete',deleted:'welcome'});
+Object.assign(authTitles,{setup:'Set up sync',firstsync:'Dayflow account',account:'Account',methods:'Sign-in methods',linkgoogle:'Add Google',changepassword:'Change password',devices:'Signed-in devices',delete:'Delete account',deleteproof:'Confirm it’s you',deleted:'Account deletion'});
+Object.assign(authParents,{setup:'profile',account:'profile',methods:'account',linkgoogle:'methods',changepassword:'methods',devices:'account',delete:'account',deleteproof:'delete',deleted:'welcome'});
 const gatePages=['welcome','register','code','signin','forgot','reset','deletion','firstsync','deleted'];
 const gated=()=>isDev()&&!!sim.account.fresh&&!sim.account.bound;
 const noBack=()=>page==='firstsync'||page==='deleted'||page==='welcome'&&gated();
@@ -2424,7 +2426,7 @@ function conflictsRow(){
 // The Profile card. Log out is Profile's own row at the bottom, so the card has no sign-out button.
 function accountCard(){
   const a=sim.account,named=esc(a.email),off=auth.busy||isSyncing()?'disabled':'';
-  const local='The tasks on this device stay only here: nothing is uploaded. Adding them to your account comes in a later version of Dayflow.';
+  const local='The tasks on this device stay only here: nothing is uploaded. After you sign in, you choose whether to add them to your account.';
   const manage=cmd('auth-go','Manage account','account','pill',off),backup=cmd('profile-link','Export backup','','pill','data-to="backup" '+off),again=cmd('account-start','Sign in again','','pill primary',off);
   const keep='You can keep planning, and nothing on this device was removed.'+(a.bound&&a.pending?' '+changesOf(a.pending)+' will sync after you sign in.':'');
   let title,html='';const p=(...lines)=>lines.filter(Boolean).map(l=>'<p>'+l+'</p>').join('');
@@ -2436,10 +2438,10 @@ function accountCard(){
       cmd('account-start','Sign in to cancel the deletion','','pill primary',off)+(a.bound?backup:'');
   }else if(a.session==='ended'){
     title='Your session has ended';
-    html=p(a.unreadable?authCopy.unreadableHelp:a.notice==='refusedNew'?'You can keep planning, and nothing on this device was removed.':'Sign in again with '+(named||'the same account')+(a.bound?' to sync.':'.')+' '+keep,a.unreadable?'Your tasks stay as they are.':'')+again+(a.bound?backup:'');
+    html=p(a.unreadable?authCopy.unreadableHelp:a.notice==='refusedNew'?'You can keep planning, and nothing on this device was removed.':'Sign in again with '+(named||'the same account')+(a.bound?' to sync.':'.')+' '+keep,a.unreadable?'Your tasks stay as they are.':'',a.setup?'Setting up sync goes on after you sign in.':'')+again+(a.bound?backup:'');
   }else{
     title=a.email?(a.bound?named:'Signed in as '+named):'Signed in';
-    html=p(a.email?'':'Your email will appear here once it has loaded.')+(a.bound?statusLine(syncState(a))+cmd('sync-now','Sync now','','pill primary',auth.busy||isSyncing()||a.status==='reset'?'disabled':''):p(local))+manage;
+    html=p(a.email?'':'Your email will appear here once it has loaded.')+(a.bound?(a.restore?restoreStatus(a.restore):statusLine(syncState(a)))+a.notes.map(noteCard).join('')+cmd('sync-now','Sync now','','pill primary',auth.busy||isSyncing()||a.status==='reset'||a.restore?'disabled':''):setupStatus(a)+a.notes.map(noteCard).join(''))+manage;
   }
   return '<section class="backup-card account-card" aria-labelledby="account-label account-title"><h4 id="account-label">Dayflow account</h4><strong id="account-title" tabindex="-1">'+title+'</strong>'+
     (a.notice?alertCard(authCopy[{refused:'refusedProfile',refusedNew:'refusedNewProfile',unreadable:'unreadableProfile'}[a.notice]||a.notice],'account-alert'):'')+(auth.busy?busyCard(auth.busy):'')+html+(a.bound?conflictsRow():'')+'</section>';
@@ -2447,6 +2449,7 @@ function accountCard(){
 // Weekly and the Backlog show at most one banner, first in the scrolling list: it never covers or blocks the planner.
 function syncBanner(){
   const a=sim.account;if(!isDev()||!a.bound)return '';
+  if(a.restore&&a.session==='in')return '<div class="syncbanner" role="status">'+icon('Pending')+'<span>Restoring a backup. Changes you make now are kept and applied afterwards.</span>'+cmd('tab-profile','See details','')+'</div>';
   const [glyph,text,act]=a.session==='deleted'?['ErrorOutline','This account is scheduled for deletion. Nothing syncs.',['tab-profile','See details']]:
     a.session==='ended'?['InfoOutline','Your session has ended. Sign in again to sync.',['account-start','Sign in again']]:
     a.status==='upgrade'?['ErrorOutline','Update Dayflow to sync. You can keep planning.']:
@@ -2487,6 +2490,7 @@ function accountPage(wrap){
   const row=(to,label,cls='')=>action('auth-go',label,'<span>'+label+'</span>'+icon('ChevronRight','chevron'),'profile-row '+cls,'data-id="'+to+'"');
   const part=(title,html)=>'<section class="backup-section"><h3>'+title+'</h3>'+html+'</section>';
   switch(page){
+    case 'setup':return wrap(setupPage());
     case 'firstsync':
       if(auth.step==='work')return wrap(head('Getting your tasks')+'<p>Dayflow is getting your planner from '+named+'. This can take a moment.</p>'+
         '<div class="loadbar" role="progressbar" aria-label="Getting your tasks"><i></i></div><p class="small" aria-hidden="true">'+(auth.items?auth.items+' items so far':'Starting…')+'</p>');
@@ -2530,6 +2534,7 @@ function accountPage(wrap){
 function accountFooter(){
   const off=auth.busy||waiting()?'disabled':'';
   switch(page){
+    case 'setup':return setupFooter();
     case 'firstsync':return auth.step==='work'?'':cmd('logout','Log out','','pill')+cmd('first-retry','Try again','','pill primary');
     case 'account':case 'methods':return '';
     case 'devices':return auth.failed?cmd('auth-go','Try again','devices','pill primary'):'';
@@ -2620,6 +2625,7 @@ function wipe(kept){
 // ---- Log out: one dialog, so that the removal can't be swiped away. It syncs first, then asks once ----
 function startLogout(){
   const a=sim.account;exitExport=null;
+  if(a.restore||a.setup){openModal({type:'logout',step:'unfinished'});return}
   openModal({type:'logout',step:a.bound&&a.session==='in'?'sync':'ask'});
   if(modal.step==='sync')logoutSync();
 }
@@ -2635,6 +2641,7 @@ const logoutSheet=m=>({...logoutStep(m),centered:true});
 function logoutStep(m){
   const a=sim.account,cancel=cancelButton();
   if(m.step==='sync')return {title:'Log out',body:busyCard('Syncing your latest changes first…'),buttons:cancel};
+  const unfinished=logoutUnfinished(m);if(unfinished)return unfinished;
   if(m.step==='work')return {title:'Log out',body:busyCard(a.bound?'Removing your data from this device…':'Logging out…')};
   if(!a.bound)return {title:'Log out?',body:'<p>'+(a.fresh?'Nothing from your account is on this device yet.':'The tasks on this device stay here, because they aren’t part of your account.')+'</p>',buttons:cancel+confirmButton('logout-go','Log out')};
   const offline=a.status==='offline',away=offline||a.session!=='in';
@@ -2655,6 +2662,8 @@ function exitSheet(m){
     const row=(id,label,detail)=>action('exit-save-to',label+', '+detail,'<span>'+label+'<small class="meta">'+detail+'</small></span>','menurow','data-id="'+id+'"');
     return {title:'Save backup',body:'<p>Prototype stand-in for the Android “Save to” screen. Suggested name: '+esc(backupFileName())+'</p>'+row('ok','Save to Downloads','The file is written')+row('fail','Save to a location that fails','Writing stops partway (simulated)')+row('running','Save to a location that hangs','Writing never ends (simulated)'),buttons:cancelButton()};
   }
+  if(m.type==='setup-skip')return {title:'Skip the backup?',body:'<p>You won’t be able to roll back to the previous version.</p>'+(m.replaces?'<p>This device’s data will be replaced by the account’s.</p>':'')+'<p>Dayflow still keeps its own copy on this device until you log out.</p>',buttons:cancelButton()+confirmButton('setup-skip-go','Skip')};
+  if(m.type==='account-restore')return {title:'Restore for your whole account?',stack:true,body:'<p>This replaces all Dayflow data in '+esc(sim.account.email||'your account')+', on every device. It doesn’t merge.</p>'+(sim.account.pending?'<p>'+changesOf(sim.account.pending)+' on this device '+(sim.account.pending===1?'isn’t':'aren’t')+' synced yet and will be replaced too.</p>':'')+'<p>Changes you make from now on are kept and applied afterwards. If you change something that is different in the backup, you decide in Sync conflicts.</p>'+exportLine(),buttons:exportButton()+cmd('restore-go','Restore','','pill primary',exitExport==='running'?'disabled':'')+cancelButton()};
   if(m.type==='devices-out')return {title:sim.account.others===1?'Sign out the other device?':'Sign out '+sim.account.others+' other devices?',body:'<p>They stop syncing until someone signs in there again. Tasks already on them stay there.</p>',buttons:cancelButton()+confirmButton('devices-out-go','Sign out')};
   if(m.type==='conflict-discard')return {title:'Discard your version?',body:'<p>'+esc(m.text)+' This can’t be undone.</p>',buttons:cancelButton()+confirmButton('conflict-discard-go','Discard')};
   if(m.type==='conflict-delete')return {title:'Are you sure you want to delete?',body:'',buttons:cancelButton()+confirmButton('conflict-delete-go','Delete')};
@@ -2699,6 +2708,9 @@ function conflictSamples(){
       acts:[discard(),['apply','Apply again','','edit']],discard:'“Morning run” keeps the repeat it has now.',edit:()=>[{...baseTask('sync-run','Morning run','fitness',current),due:d(0)},{repeat:'Weekly',weekly:'days',days:[0,2,4],time:'07:00'},'Check your change, then save.']},
     'ser-all':{item:'Pack for the summer trip',line:'Completing it with its subtasks didn’t apply',type:'Task · 6 subtasks',why:'You completed this task and its 5 open subtasks here. It was changed on another device first, so nothing was completed.',
       sides:[['Your change','Changed on this device',[['Task','Completed'],['Subtasks','6 of 6 checked']]],['Now','In your account',[['Task','Not completed'],['Subtasks','1 of 6 checked']]]],acts:[discard(),['apply','Apply again','Task completed','primary']],discard:'The task stays as it is now.'},
+    'del-restore':{item:'Pack for the summer trip',line:'Removed by a restore, changed here',type:'Task',why:'A backup was restored for your account, and it doesn’t have this task. You changed the task here. This is your version.',
+      sides:[['Your version','From this device',[['Category','Personal development'],['Subtasks','Passport\nCharger']]]],acts:[discard('Task discarded'),['restore','Restore','Task restored','primary']],discard:'“Pack for the summer trip” stays removed.',
+      apply(){db.tasks.push({...baseTask(uid(),'Pack for the summer trip','personal_development',current),mode:'subtasks',items:['Passport','Charger'].map(s=>item(s))})}},
     copy:{item:'Water the herbs',line:'You have two copies of this task',type:'Task · '+dayText(d(2)),why:'This task was created on two devices for the same day. Yours is now a separate one-off task, and the other one keeps the repeat.',
       sides:[['Your copy','From this device',[['Planned day',dayText(d(2))],['Notes','Only the ones on the balcony.']]]],acts:[['delete','Delete this copy','Copy deleted'],['keep','Keep','Kept both tasks','primary']]},
     ended:{item:'Practice Bulgarian',line:'It’s after the end of its repeat',type:'Task · '+dayText(d(10)),why:'The repeat was ended on another device on '+dayText(d(6))+'. You changed this later one here.',
@@ -2761,6 +2773,7 @@ function conflictAct(act){
   settleConflict(message,!['keep-other','keep'].includes(act));
 }
 function handleAccountAction(a,id){
+  if(handleSetupAction(a,id))return true;
   switch(a){
     case 'sync-now':runSync();break;
     case 'first-retry':startFirstSync();break;
@@ -2768,7 +2781,7 @@ function handleAccountAction(a,id){
     case 'logout-sync':logoutSync();break;
     case 'logout-go':finishLogout();break;
     case 'exit-export':openModal({type:'exit-save',parent:modal});break;
-    case 'exit-save-to':{const parent=modal.parent;exitExport=id;modal=null;if(parent)openModal(parent);else render(true);announce(id==='ok'?'Backup saved':id==='running'?'Saving backup…':'Couldn’t save the backup');break}
+    case 'exit-save-to':{const parent=modal.parent;exitExport=id;modal=null;if(parent)openModal(parent);else if(page==='setup'&&id==='ok')setupUpload();else render(true);announce(id==='ok'?'Backup saved':id==='running'?'Saving backup…':'Couldn’t save the backup');break}
     case 'exit-cancel':exitExport='cancelled';render(true);announce('Export cancelled. The file you chose may be incomplete.');break;
     case 'devices-out':openModal({type:'devices-out'});break;
     case 'devices-out-go':modal=null;authSend('devices-out','Signing out other devices…');break;
@@ -2785,6 +2798,198 @@ function handleAccountAction(a,id){
     case 'notice-dismiss':case 'notice-act':{
       const s=sim.account;s.notices=s.notices.filter(n=>n!==id);if(a==='notice-act'){s.pending++;if(s.status==='synced')s.status='pending'}saveSim();
       render(true);if(a==='notice-act')notice(noticeSamples[id][2]);focusAuth();break}
+    default:return false;
+  }
+  return true;
+}
+
+// ==== V3 development run 3 (V3-17): existing data joins the account, and restore while signed in, designed here before Compose ====
+// Dev build only. `sim.account.setup` is a migration in progress ({step, choice, percent}); `restore` a confirmed restore
+// ({step, percent}); `savedCopy` the backup Dayflow made by itself before the upload; `notes` one-time results. The page before
+// a confirmation lives in memory: `auth.step` on Set up sync, `accountRestore` on Backup.
+let accountRestore=null;
+const setupCounts=()=>'<dl class="counts"><div><dt>Tasks</dt><dd>'+db.tasks.length+'</dd></div><div><dt>Lists</dt><dd>'+db.lists.length+'</dd></div><div><dt>Goals</dt><dd>'+goals().length+'</dd></div><div><dt>Categories</dt><dd>'+cats().length+'</dd></div></dl>';
+const progressBar=(label,percent)=>'<div class="loadbar" role="progressbar" aria-label="'+label+'"'+(percent==null?'':' aria-valuenow="'+percent+'" aria-valuemin="0" aria-valuemax="100"')+'><i></i></div>'+(percent==null?'':'<p class="small" aria-hidden="true">'+percent+' %</p>');
+const setupLines={
+  upload:{busy:true,title:'Uploading this device’s data…',text:'You can keep planning. Changes are synced afterwards.'},
+  wait:{glyph:'CloudOff',title:'Waiting for a connection',text:'The upload goes on by itself. You can keep planning. Changes are synced afterwards.'},
+  finish:{busy:true,title:'Finishing…',text:'You can keep planning. Changes are synced afterwards.'},
+  download:{busy:true,title:'Getting your account’s data…',text:'You can keep planning. Changes are synced afterwards.'},
+  cancelling:{glyph:'Pending',title:'Cancels when you’re online again',text:'Dayflow has to ask your account whether the upload already arrived.'},
+  export:{glyph:'Pending',title:'Setting up sync isn’t finished',text:'Export a backup first, or skip it. Nothing is uploaded yet.'},
+  choice:{glyph:'InfoOutline',title:'Setting up sync needs your choice',text:'Your account has data of its own now. Nothing was uploaded.'},
+  'fresh-export':{glyph:'ErrorOutline',title:'Setting up sync needs a new backup',text:'The copy Dayflow made can’t be read any more. Export a backup to go on. Nothing on this device was changed.'},
+  'wait-download':{glyph:'CloudOff',title:'Waiting for a connection',text:'Setting up sync goes on by itself. You can keep planning. Changes are synced afterwards.'},
+  'wait-saved':{glyph:'ErrorOutline',title:'Setting up sync waits for your last change',text:'This device gets your account’s data once your last change here is saved. If a task, goal, list or category is still open, save it or discard it, then try again.'},
+  'choice-empty':{glyph:'InfoOutline',title:'Setting up sync needs your choice',text:'Your account is empty now. Nothing on this device has changed.'},
+  upgrade:{glyph:'ErrorOutline',title:'Update Dayflow to sync',text:'This version can’t sync any more. You can keep planning. Your tasks are still on this device.'},
+  newer:{glyph:'InfoOutline',title:'This version can’t sync yet',text:'It’s newer than the Dayflow service. Setting up sync goes on by itself once the service is updated. You can keep planning.'},
+  error:{glyph:'ErrorOutline',title:'Couldn’t set up sync',text:'Something went wrong. Dayflow will try again by itself. Your tasks are still on this device.'}
+};
+// Why a confirmation prepared nothing. It shows on the page that asked, whose buttons stay.
+const setupProblems={
+  changed:'Something changed in the meantime. Check your account again.',
+  large:'This device has more data than Dayflow can upload. Nothing on this device has changed.',
+  unrestorable:'Dayflow couldn’t make a backup of this device’s data, so nothing was uploaded. Nothing on this device has changed.',
+  failed:'Couldn’t make a backup of this device’s data. Free some storage, then try again. Nothing on this device has changed.'
+};
+const setupNotes={
+  done:['Check','Sync is set up','What was on this device is in your account now.'],
+  // Counts what is left at every moment (noteText).
+  conflicts:['Check','Sync is set up','No differences are left to decide.'],
+  account:['Check','This device now has your account’s data','What was here before is in the backup.'],
+  cancelled:['InfoOutline','Setting up sync was cancelled','Nothing was uploaded, and your tasks are still on this device.'],
+  late:['InfoOutline','It was too late to cancel','Your data had already arrived in your account.'],
+  refused:['ErrorOutline','Your data couldn’t be uploaded','Your account didn’t accept it, and trying again won’t help until Dayflow is updated. Your tasks are still on this device.'],
+  damaged:['ErrorOutline','Setting up sync was stopped','The copy of your data was damaged before it was sent. Nothing was uploaded. Set up sync again.'],
+  'answer-lost':['InfoOutline','Sync is set up','Your account can’t say any more which items differed, so its version was kept. Your own versions are in the backup made before sync.'],
+  'r-cancelled':['InfoOutline','The restore was stopped','Your account’s data was not changed.'],
+  'r-late':['InfoOutline','It was too late to cancel the restore','Your account already had the backup’s data.'],
+  'r-refused':['ErrorOutline','Your account didn’t accept the backup','Your data was not changed.'],
+  'r-damaged':['ErrorOutline','The restore couldn’t be finished','The restore could not be finished because its saved copy was damaged. Your data was not changed. Choose the backup again.'],
+  'r-kept':['InfoOutline','Some of this device was kept','Your newer task draft, collapsed categories and Show completed stay as they were, because you changed them after confirming the restore.'],
+  'r-partial':['ErrorOutline','Part of the backup is missing here','The saved copy was damaged, so the backup’s task draft, collapsed categories and Show completed weren’t restored. Your tasks, lists and goals are complete.'],
+  'r-unsaved':['ErrorOutline','One change wasn’t saved','You made it while the data on this device was being replaced. Make it again.']
+};
+const noteText=id=>{const n=conflictCount();return ['done','conflicts'].includes(id)&&n?(n===1?'1 difference needs':n+' differences need')+' your decision. Open Sync conflicts below.':setupNotes[id][2]};
+// What begins now makes the results of the last one untrue. Kept or missing parts, a lost answer and lost changes stay.
+const setupResults=['done','conflicts','account','cancelled','late','refused','damaged'],restoreResults=['r-cancelled','r-late','r-refused','r-damaged'];
+const endNotes=ids=>{const a=sim.account;a.notes=a.notes.filter(n=>!ids.includes(n))};
+const noteCard=id=>{const [glyph,title]=setupNotes[id],text=noteText(id);return '<div class="backup-status'+(glyph==='ErrorOutline'?' fail':'')+'" role="status">'+icon(glyph)+'<span><strong>'+title+'</strong><small class="meta">'+text+'</small>'+action('note-dismiss','Dismiss: '+title,'Dismiss','textbtn','data-id="'+id+'"')+'</span></div>'};
+// The Profile card of a signed-in installation whose tasks aren't in the account.
+function setupStatus(a){
+  const s=a.setup;if(!s)return '<p>This device’s data isn’t synced yet.</p><p>Nothing is uploaded until you confirm it.</p>'+cmd('setup-start','Set up sync','','pill primary',auth.busy?'disabled':'');
+  return statusLine(setupLines[s.step])+(['export','choice','choice-empty','fresh-export'].includes(s.step)?cmd('setup-open','Continue','','pill primary'):['error','wait-saved'].includes(s.step)?cmd('setup-retry','Try again','','pill primary'):s.percent==null?'':progressBar('Uploading',s.percent))+(['upload','wait','export','choice','choice-empty','fresh-export','error','wait-saved','upgrade','newer'].includes(s.step)?cmd('setup-cancel','Cancel','','pill'):'');
+}
+function setupPage(){
+  const s=auth.step,named=esc(sim.account.email||'your account'),head=text=>'<h3 id="auth-heading" tabindex="-1">'+text+'</h3>';
+  const option=(id,title,text)=>'<section class="backup-card" aria-labelledby="choice-'+id+'"><h4 id="choice-'+id+'">'+title+'</h4><p>'+text+'</p>'+action('setup-choose',title,'Choose','pill','data-id="'+id+'" aria-describedby="choice-'+id+'"')+'</section>';
+  switch(s){
+    case 'check':return head('Checking your account…')+busyCard('Looking for data in your account…');
+    case 'offline':return head('You’re not connected')+'<p>Connect to the internet to set up sync.</p><p>Nothing on this device has changed.</p>';
+    case 'failed':return head('Couldn’t check your account')+'<p>Something went wrong. Try again.</p><p>Nothing on this device has changed.</p>';
+    case 'prepare':return head('Upload this device’s data to '+named+'?')+busyCard('Making a backup of this device’s data…');
+    case 'own':return (auth.problem?alertCard(setupProblems[auth.problem]):'')+head('Upload this device’s data to '+named+'?')+'<p>Only continue if this data belongs in that account.</p>'+setupCounts()+'<p>You can keep planning while it uploads.</p>';
+    case 'choice':case 'choice-again':case 'choice-empty':return (s==='choice-again'?infoCard('Another device added data to your account in the meantime. Nothing was uploaded.'):s==='choice-empty'?infoCard('Your account is empty now, so there is nothing to use on this device.'):'')+
+      head(s==='choice-empty'?'What should happen now?':'Your account already has data')+'<p>'+named+(s==='choice-empty'?' has no tasks, lists or goals.':' has tasks, lists or goals of its own. Choose what this device shows from now on.')+'</p>'+
+      (s==='choice-empty'?'':option('account','Use account data on this device','This device’s data is replaced by your account’s. Nothing is uploaded.'))+
+      option('merge','Add this device’s data','Both are combined. Where the same item differs, your account’s version stays and you decide.');
+    case 'export':case 'fresh-export':return head('Export a backup first')+'<p>'+(s==='export'?'Save a copy of this device’s data somewhere safe before it changes.':'The copy Dayflow made on this device can’t be read any more, so a new backup is needed before anything is replaced.')+'</p><p>Backups are not encrypted. Anyone who can open the file can read it.</p>'+exportLine();
+    default:return '';
+  }
+}
+function setupFooter(){
+  const runs=exitExport==='running'?'disabled':'';
+  switch(auth.step){
+    case 'offline':case 'failed':return cmd('back','Not now','','pill')+cmd('setup-start','Try again','','pill primary');
+    case 'own':return cmd('back','Not now','','pill')+cmd('setup-own','Continue','','pill primary');
+    case 'export':return cmd('setup-skip','Skip','','pill',runs)+(runs?exportButton():cmd('exit-export','Export backup','','pill primary'));
+    case 'fresh-export':return cmd('setup-cancel','Cancel','','pill',runs)+(runs?exportButton():cmd('exit-export','Export backup','','pill primary'));
+    case 'choice-again':case 'choice-empty':return cmd('setup-cancel','Cancel','','pill');
+    case 'choice':return cmd('back','Not now','','pill');
+    default:return '';
+  }
+}
+function setupUpload(){
+  const a=sim.account,choice=auth.choice||a.setup?.choice||'initial';exitExport=null;endNotes(setupResults);
+  a.setup={step:choice==='account'?'download':'upload',choice,percent:choice==='account'?null:0};saveSim();resetAuth();show('profile');focusAccount();setupTick();
+}
+let setupTimer=0;
+function setupTick(){
+  clearTimeout(setupTimer);
+  setupTimer=setTimeout(()=>{
+    const a=sim.account,s=a.setup;if(!s)return;
+    if(s.step==='upload'){
+      if(takeSync()==='offline'){s.step='wait';saveSim();render(true);return}
+      s.percent+=25;if(s.percent>=100)Object.assign(s,{step:'finish',percent:null});
+    }else if(['finish','download'].includes(s.step)){
+      Object.assign(a,{setup:null,bound:true,status:'synced',lastSync:Date.now(),savedCopy:true,notes:[...a.notes,s.choice==='account'?'account':s.choice==='merge'?'conflicts':'done'],conflicts:s.choice==='merge'?['f-day','f-goal','del-task']:[]});
+      saveSim();render(true);announce('Sync is set up');return;
+    }else return;
+    saveSim();render(true);setupTick();
+  },700);
+}
+// ---- Restore while signed in ----
+const restoreLines={
+  upload:{busy:true,title:'Uploading the backup…',text:'You can keep planning. Changes you make now are applied afterwards.'},
+  wait:{glyph:'CloudOff',title:'The restore waits for a connection',text:'It goes on by itself. Changes you make now are applied afterwards.'},
+  cancelling:{glyph:'Pending',title:'The restore is cancelled when you’re online again',text:'Dayflow has to ask your account whether it already happened.'},
+  local:{busy:true,title:'Replacing the data on this device…',text:'Your account already has the backup’s data.'},
+  space:{glyph:'ErrorOutline',title:'Not enough free storage',text:'Your account already has the backup’s data. Free some storage, and this device gets it too.'},
+  'wait-local':{glyph:'CloudOff',title:'The restore waits for a connection',text:'Your account already has the backup’s data. This device gets it when you’re online again. Your changes are kept.'},
+  'wait-saved':{glyph:'ErrorOutline',title:'The restore waits for your last change',text:'Your account already has the backup’s data. This device gets it once your last change here is saved. If a task, goal, list or category is still open, save it or discard it, then try again.'},
+  upgrade:{glyph:'ErrorOutline',title:'Update Dayflow to sync',text:'This version can’t sync any more, so the restore waits. You can keep planning. Your changes are kept.'},
+  newer:{glyph:'InfoOutline',title:'This version can’t sync yet',text:'It’s newer than the Dayflow service. The restore goes on by itself once the service is updated. You can keep planning.'},
+  error:{glyph:'ErrorOutline',title:'Couldn’t finish the restore',text:'Something went wrong. Dayflow will try again by itself. Your changes are kept.'}
+};
+// What keeps a restore from being confirmed. Nothing has changed then.
+const restoreBlocks={
+  nospace:'Not enough free storage to restore safely; free 34 MB.',
+  copy:'Dayflow couldn’t make a private copy of the file. Check that it is still available, then choose it again.',
+  another:'Another restore isn’t finished yet. Wait for it, or cancel it.',
+  setup:'Setting up sync isn’t finished. Finish or cancel it first.',
+  changed:'Something changed in the meantime. Choose the backup again.',
+  'signed-out':'This device’s data belongs to your account. Sign in again, then restore the backup. You can still export a backup.'
+};
+const restoreStatus=r=>statusLine(restoreLines[r.step])+(r.percent==null?'':progressBar('Uploading the backup',r.percent))+(['error','space','wait-saved'].includes(r.step)?cmd('restore-retry','Try again','','pill primary'):'')+(['upload','wait'].includes(r.step)?cmd('restore-cancel','Cancel restore','','pill'):'');
+const savedCopySection=()=>sim.account.savedCopy?'<section class="backup-section"><h3>Backup made before sync</h3><p>Dayflow saved this device’s data before it joined your account. The copy stays here until you log out.</p>'+cmd('backup-export','Export it','','pill')+'</section>':'';
+const accountRestoreSection=busy=>'<p>Replace everything in your account, on every device, with a backup file.</p>'+(sim.account.restore?restoreStatus(sim.account.restore):cmd('restore-pick','Restore from backup','','pill',busy?'disabled':''));
+function accountRestorePage(){
+  const r=accountRestore;if(!r)return null;
+  const head=text=>'<h3 id="backup-heading" tabindex="-1">'+text+'</h3>';
+  if(r.step==='prepare')return '<div class="backup-step"><div class="backup-status" role="status"><span class="spinner" aria-hidden="true"></span><span><strong id="backup-heading" tabindex="-1">Making a private copy…</strong><small class="meta">Dayflow checks the file and keeps a copy, so the restore can finish even if the file is moved.</small></span></div></div>';
+  if(restoreBlocks[r.step])return '<div class="backup-step">'+head('Can’t restore now')+'<p>'+restoreBlocks[r.step]+'</p><p>Nothing on this device has changed.</p></div>';
+  const why=r.step==='unsaved'?'Your last change on this device isn’t saved yet, so nothing was restored. If a task, goal, list or category is still open, save it or discard it, then try again.':r.step==='failed'?'Something went wrong, and nothing was restored. Try again.':r.step==='offline'?'Connect to the internet to restore. The backup replaces your account’s data, so Dayflow has to reach it.':'';
+  return '<div class="backup-step">'+head('Restore this backup?')+'<p class="meta small">Backup from '+esc(backupWhen(addDays(today,-12)+'T18:30:00',{dateStyle:'full',timeStyle:'short'}))+'</p><section aria-labelledby="backup-contents"><h4 class="subhead" id="backup-contents">In this backup</h4>'+setupCounts()+'</section>'+
+    '<section class="backup-card warn" aria-labelledby="backup-replace"><h4 id="backup-replace">Replaces everything in your account</h4><p>Restoring replaces all tasks, lists, categories and goals of '+esc(sim.account.email)+', on every device. It doesn’t merge.</p><p>Your unsaved task draft and display settings are replaced on this device only.</p></section>'+(why?alertCard(why):'')+'</div>';
+}
+function accountRestoreFooter(){
+  const r=accountRestore;if(!r)return null;
+  return cmd('restore-discard','Cancel','','pill')+(r.step==='prepare'?'':restoreBlocks[r.step]?cmd('restore-pick','Choose another file','','pill primary'):cmd('restore-review','Restore…','','pill primary','aria-haspopup="dialog"'));
+}
+let restoreTimer=0;
+function restoreTick(){
+  clearTimeout(restoreTimer);
+  restoreTimer=setTimeout(()=>{
+    const a=sim.account,r=a.restore;if(!r)return;
+    if(r.step==='upload'){
+      if(takeSync()==='offline'){r.step='wait';saveSim();render(true);return}
+      r.percent+=25;if(r.percent>=100)Object.assign(r,{step:'local',percent:null});
+    }else if(r.step==='local'){Object.assign(a,{restore:null,pending:0,status:'synced',lastSync:Date.now()});saveSim();render(true);notice('Data restored');return}
+    else return;
+    saveSim();render(true);restoreTick();
+  },800);
+}
+// ---- Log out while either is unfinished: nothing is cancelled before the user goes on ----
+function logoutUnfinished(m){
+  const a=sim.account,what=a.restore?'restore':'setup';
+  if(m.step==='unfinished')return a.restore?{title:'A restore is unfinished',body:'<p>Dayflow first cancels it or, if your account already has the backup’s data, finishes it. Then it shows what would be lost.</p>',buttons:cancelButton()+confirmButton('logout-resolve','Continue')}:
+    {title:'Setting up sync is unfinished',body:'<p>Dayflow first cancels it. The tasks on this device stay here.</p>',buttons:cancelButton()+confirmButton('logout-resolve','Continue')};
+  if(m.step==='resolve')return {title:'Log out',body:busyCard(what==='restore'?'Finishing the restore…':'Cancelling the upload…'),buttons:cancelButton()+cmd('logout-unclear','Skip','','pill')};
+  if(m.step==='unclear')return a.restore?{title:'Log out and lose these?',stack:true,body:'<p>There is no answer yet, so the restore can’t be finished or cancelled. It is discarded on this device. Your account may already have the backup’s data.</p>'+unsentCounts()+exportLine(),buttons:exportButton()+cmd('logout-go','Log out and delete local data','','pill dangerpill')+cancelButton()}:
+    {title:'Log out now?',body:'<p>There is no answer yet. Your account may already contain this device’s data. The tasks on this device stay here either way.</p>',buttons:cancelButton()+confirmButton('logout-go','Log out')};
+  return null;
+}
+function handleSetupAction(a,id){
+  const s=sim.account;
+  switch(a){
+    case 'setup-start':exitExport=null;goAuth('setup',{step:'check'});authLater(800,()=>{goAuth('setup',{step:takeSync()==='offline'?'offline':'own'})});break;
+    case 'setup-open':exitExport=null;goAuth('setup',{step:s.setup.step==='choice'?'choice-again':s.setup.step,choice:s.setup.choice});break;
+    case 'setup-retry':s.setup.step='upload';saveSim();render(true);setupTick();break;
+    case 'setup-own':goAuth('setup',{step:s.others?'choice':'export',choice:'initial'});break;
+    case 'setup-choose':if(s.setup){auth.choice=id;setupUpload()}else goAuth('setup',{step:'export',choice:id});break;
+    case 'setup-skip':openModal({type:'setup-skip',replaces:auth.choice==='account'});break;
+    case 'setup-skip-go':modal=null;setupUpload();break;
+    case 'setup-cancel':Object.assign(s,{setup:null,notes:[...s.notes,'cancelled']});saveSim();resetAuth();show('profile');focusAccount();announce('Setting up sync was cancelled');break;
+    case 'note-dismiss':s.notes=s.notes.filter(n=>n!==id);saveSim();render(true);focusAccount();break;
+    case 'restore-pick':accountRestore={step:'prepare'};render();setTimeout(()=>{if(accountRestore?.step!=='prepare')return;accountRestore.step=takeSync()==='offline'?'offline':'ready';render()},900);break;
+    case 'restore-retry':s.restore.step='local';saveSim();render(true);restoreTick();break;
+    case 'restore-discard':accountRestore=null;render();break;
+    case 'restore-review':if(exitExport!=='running')exitExport=null;openModal({type:'account-restore'});break;
+    case 'restore-go':modal=null;accountRestore=null;endNotes(restoreResults);s.restore={step:'upload',percent:0};saveSim();show('profile');focusAccount();restoreTick();break;
+    case 'restore-cancel':if(s.restore.step==='wait')s.restore={step:'cancelling'};else Object.assign(s,{restore:null,notes:[...s.notes,'r-cancelled']});saveSim();render(true);focusAccount();break;
+    case 'logout-resolve':{const m=modal;m.step='resolve';renderModal();authLater(1200,()=>{if(modal!==m||m.step!=='resolve')return;Object.assign(s,{setup:null,restore:null});saveSim();m.step='ask';renderModal()});break}
+    case 'logout-unclear':modal.step='unclear';renderModal();break;
     default:return false;
   }
   return true;
@@ -2912,10 +3117,35 @@ const syncStates=[
   ['delete','Delete account',onAccount('delete')],['delete-unsent','Delete account: changes and conflicts',onAccount('delete',{},{status:'pending',pending:3,conflicts:['f-day']})],['delete-exported','Delete account: backup saved',onBound({},()=>{exitExport='ok';goAuth('delete')})],['delete-local','Delete account: existing tasks stay',()=>{onProfile({session:'in',email:sam})();goAuth('delete')}],
   ['delete-password','Confirm deletion: password',onAccount('deleteproof',{mode:'password'})],['delete-wrong','Confirm deletion: wrong password',onAccount('deleteproof',{mode:'password',errors:{password:authCopy.proofPassword}})],['delete-send','Confirm deletion: send a code',onAccount('deleteproof',{mode:'code'})],['delete-code','Confirm deletion: emailed code',onAccount('deleteproof',{mode:'code',sent:true})],['delete-google','Confirm deletion: Google',onAccount('deleteproof',{mode:'google'})],
   ['delete-google-wrong','Confirm deletion: other Google account',onAccount('deleteproof',{mode:'google',form:authCopy.proofGoogle})],['delete-offline','Confirm deletion: no connection',onAccount('deleteproof',{mode:'password',form:authCopy.offline})],['delete-busy','Confirm deletion: account busy',onAccount('deleteproof',{mode:'password',form:authCopy.busy})],['deleted','Account deleted from this device',()=>{freshDevice();goAuth('deleted',{purgeAt:addDays(today,30)+'T14:20:00'})}]];
+// Run 3. `onSetup` is a signed-in installation with tasks of its own; `onRestore` a synced one.
+const onSetup=(account={},then)=>()=>{accountRestore=null;onProfile({session:'in',email:sam,...account})();then?.()};
+const onSetupPage=(step,fields={},account={})=>onSetup(account,()=>goAuth('setup',{step,...fields}));
+const onRestore=(account={},then)=>()=>{accountRestore=null;onBound(account)();then?.()};
+const onBackup=(step,account={})=>onRestore(account,()=>{show('backup');accountRestore=step?{step}:null;render()});
+const setupStates=[
+  ['setup-card','Profile: not set up',onSetup()],['setup-check','Checking the account',onSetupPage('check')],['setup-offline','Checking: no connection',onSetupPage('offline')],['setup-own','Whose data is it?',onSetupPage('own')],
+  ['setup-choice','The account has data',onSetupPage('choice')],['setup-export','Backup first',onSetupPage('export')],['setup-export-failed','Backup first: failed',onSetup({},()=>{exitExport='fail';goAuth('setup',{step:'export'})})],['setup-skip','Backup first: skip',onSetup({},()=>{goAuth('setup',{step:'export'});openModal({type:'setup-skip'})})],
+  ['setup-skip-account','Backup first: skip, account data',onSetup({},()=>{goAuth('setup',{step:'export',choice:'account'});openModal({type:'setup-skip',replaces:true})})],['setup-upload','Uploading',onSetup({setup:{step:'upload',choice:'initial',percent:50}})],['setup-wait','Waiting for a connection',onSetup({setup:{step:'wait',choice:'initial',percent:50}})],
+  ['setup-finish','Finishing',onSetup({setup:{step:'finish',choice:'initial'}})],['setup-download','Getting the account’s data',onSetup({setup:{step:'download',choice:'account'}})],['setup-cancelling','Cancelling when online again',onSetup({setup:{step:'cancelling',choice:'initial'}})],['setup-ended','Profile: session ended during set-up',onSetup({session:'ended',setup:{step:'wait',choice:'initial',percent:50}})],
+  ['setup-choice-card','Profile: needs a choice',onSetup({setup:{step:'choice',choice:'initial'}})],['setup-choice-again','The account is no longer empty',onSetupPage('choice-again',{},{setup:{step:'choice',choice:'initial'}})],['setup-choice-empty','The account is empty after all',onSetupPage('choice-empty',{},{setup:{step:'choice',choice:'account'}})],
+  ['setup-failed','Checking: failed',onSetupPage('failed')],['setup-prepare','Making a backup before the upload',onSetupPage('prepare')],...Object.keys(setupProblems).map(k=>['setup-problem-'+k,'Whose data is it: '+k,onSetupPage('own',{problem:k})]),
+  ...[['wait-download','waiting, account data'],['wait-saved','waiting for the last change'],['choice-empty','needs a choice, account empty'],['error','couldn’t set up sync'],['upgrade','update needed'],['newer','newer than the service']].map(([k,label])=>['setup-line-'+k,'Profile: '+label,onSetup({setup:{step:k,choice:'initial'}})]),['setup-answer-lost','Result: done, questions lost',onBound({notes:['answer-lost'],savedCopy:true})],
+  ['setup-fresh','A new backup is needed',onSetupPage('fresh-export',{choice:'account'},{setup:{step:'fresh-export',choice:'account'}})],
+  ['setup-done','Result: done',onBound({notes:['done'],savedCopy:true})],['setup-done-conflicts','Result: done, with conflicts',onBound({notes:['conflicts'],savedCopy:true,conflicts:['f-day','f-goal','del-task']})],['setup-done-decided','Result: done, all decided',onBound({notes:['conflicts'],savedCopy:true})],['setup-done-account','Result: account data on this device',onBound({notes:['account'],savedCopy:true})],
+  ['setup-cancelled','Result: cancelled',onSetup({notes:['cancelled']})],['setup-late','Result: too late to cancel',onBound({notes:['late'],savedCopy:true})],['setup-refused','Result: couldn’t be uploaded',onSetup({notes:['refused']})],['setup-damaged','Result: damaged copy',onSetup({notes:['damaged']})],
+  ['setup-saved','Backup page: made before sync',onBackup('',{savedCopy:true})],
+  ['setup-logout','Log out: set-up unfinished',onSetup({setup:{step:'upload',choice:'initial',percent:50}},()=>openModal({type:'logout',step:'unfinished'}))],['setup-logout-unclear','Log out: set-up, no answer',onSetup({setup:{step:'wait',choice:'initial'}},()=>openModal({type:'logout',step:'unclear'}))]];
+const restoreStates=[
+  ['restore-prepare','Making a private copy',onBackup('prepare')],...[['nospace','not enough space'],['copy','no private copy'],['another','another restore'],['setup','set-up unfinished'],['changed','something changed'],['signed-out','session ended']].map(([k,label])=>['restore-block-'+k,'Can’t restore now: '+label,onBackup(k,k==='signed-out'?{session:'ended'}:{})]),['restore-failed','Starting it failed',onBackup('failed')],['restore-unsaved','The last change isn’t saved',onBackup('unsaved')],['restore-offline','No connection',onBackup('offline')],['restore-ready','Ready to confirm',onBackup('ready')],
+  ['restore-confirm','Confirmation',onRestore({status:'pending',pending:3},()=>{show('backup');accountRestore={step:'ready'};render();openModal({type:'account-restore'})})],
+  ...[['upload','uploading'],['wait','waiting for a connection'],['cancelling','cancelling when online again'],['local','replacing data on this device'],['space','waiting for free storage'],['wait-local','this device waits for a connection'],['wait-saved','this device waits for the last change'],['error','couldn’t finish'],['upgrade','update needed'],['newer','newer than the service']].map(([k,label])=>['restore-'+k,'Profile: '+label,onRestore({restore:{step:k,percent:k==='upload'?50:null}})]),
+  ['restore-backup','Backup page during a restore',onBackup('',{restore:{step:'upload',percent:50}})],['restore-banner','Banner: restoring',onRestore({restore:{step:'upload',percent:50}},()=>{week=current;show('weekly')})],
+  ...[['r-cancelled','cancelled'],['r-late','too late to cancel'],['r-refused','refused'],['r-damaged','damaged copy'],['r-kept','newer draft and settings kept'],['r-partial','sections not restored'],['r-unsaved','a change wasn’t saved']].map(([k,label])=>['note-'+k,'Notice: '+label,onRestore({notes:[k]})]),
+  ['restore-logout','Log out: restore unfinished',onRestore({restore:{step:'upload',percent:50}},()=>openModal({type:'logout',step:'unfinished'}))],['restore-logout-resolve','Log out: finishing the restore',onRestore({restore:{step:'local'}},()=>openModal({type:'logout',step:'resolve'}))],['restore-logout-offline','Log out: restore, no answer',onRestore({status:'offline',pending:2,restore:{step:'wait'}},()=>openModal({type:'logout',step:'unclear'}))]];
 const allEntries=()=>Object.keys(conflictSamples()).filter(id=>id!=='f-again'&&id!=='del-short');
 const onEntry=id=>onBound({conflicts:[id]},()=>{openConflict=id;conflictFull=false;show('conflict')});
 const entryStates=[['conflicts','Sync conflicts: every kind',onBound({conflicts:allEntries(),notices:Object.keys(noticeSamples)},()=>showConflicts())],['conflicts-notices','Sync conflicts: notices only',onBound({notices:Object.keys(noticeSamples)},()=>showConflicts())],['conflicts-none','Sync conflicts: none',onBound({},()=>showConflicts())],
-  ...[['f-day','two versions, day and time'],['f-notes','two versions, long text'],['f-goal','two versions, goal'],['f-again','changed again'],['inv-time','a time needs a day'],['inv-week','a repeat needs a week'],['del-task','deleted, with changes'],['del-one','deleted, one-off task'],['del-series','deleted, one-off tasks'],['del-short','deleted, too large to keep all'],['ser-edit','series change'],['ser-all','grouped edit'],['copy','duplicate copy'],['ended','past the end of its repeat'],['invalid','not accepted'],['large','too large to sync']].map(([id,label])=>['entry-'+id,'Conflict: '+label,onEntry(id)]),
+  ...[['f-day','two versions, day and time'],['f-notes','two versions, long text'],['f-goal','two versions, goal'],['f-again','changed again'],['inv-time','a time needs a day'],['inv-week','a repeat needs a week'],['del-task','deleted, with changes'],['del-one','deleted, one-off task'],['del-series','deleted, one-off tasks'],['del-short','deleted, too large to keep all'],['del-restore','removed by a restore'],['ser-edit','series change'],['ser-all','grouped edit'],['copy','duplicate copy'],['ended','past the end of its repeat'],['invalid','not accepted'],['large','too large to sync']].map(([id,label])=>['entry-'+id,'Conflict: '+label,onEntry(id)]),
   ['entry-discard','Conflict: confirm Discard',onBound({conflicts:['del-task']},()=>{openConflict='del-task';show('conflict');conflictAct('discard')})],['entry-editor','Conflict: Keep mine opens the editor',onBound({conflicts:['inv-time']},()=>{openConflict='inv-time';show('conflict');conflictAct('keep-mine')})]];
 // Both builds. Fixed dates, so that each case looks the same on any day; the next state returns to the real date.
 let stateDay=false;
@@ -2924,7 +3154,7 @@ const onPicker=(day,chosen,month=chosen)=>()=>{setToday(day);stateDay=true;week=
 const pickerStates=[['today-selected','Today in the selected week',onPicker('2026-12-16','2026-12-16')],['today-other','Today in another week',onPicker('2026-12-16','2026-12-23')],['today-adjacent','Today in the next month’s days',onPicker('2027-01-02','2026-12-16')],['today-adjacent-selected','Today in the previous month’s days, week selected',onPicker('2026-12-31','2026-12-31','2027-01-15')],['today-away','Today not in the shown month',onPicker('2026-12-16','2027-02-10')]];
 function openState(id){
   if(restoreActive())return;
-  const inAccounts=[...accountStates,...syncStates,...entryStates].find(([k])=>k===id),state=inAccounts||[...conflictStates,...pickerStates].find(([k])=>k===id);if(!state)return;
+  const inAccounts=[...accountStates,...syncStates,...entryStates,...setupStates,...restoreStates].find(([k])=>k===id),state=inAccounts||[...conflictStates,...pickerStates].find(([k])=>k===id);if(!state)return;
   if(inAccounts)sim.build='dev';
   if(stateDay){stateDay=false;setToday(startToday)}
   if(gated()){sim.account=blankAccount()}
@@ -2938,7 +3168,7 @@ function updateSim(){
   $('sim-other-row').hidden=!target;$('sim-answer-row').hidden=$('sim-sync-row').hidden=!isDev();$('sim-today').value=today;
   if(other.dataset.kind!==target){other.dataset.kind=target;other.innerHTML=optionList(otherOptions[target]||[],'Choose a change…')}
 }
-$('sim-state').innerHTML='<option value="">Choose a state…</option><optgroup label="Editing on two devices">'+optionList(conflictStates)+'</optgroup><optgroup label="Week picker: today">'+optionList(pickerStates)+'</optgroup><optgroup label="Synchronization and account (dev build)">'+optionList(syncStates)+'</optgroup><optgroup label="Sync conflicts (dev build)">'+optionList(entryStates)+'</optgroup><optgroup label="Signing in (dev build)">'+optionList(accountStates)+'</optgroup>';
+$('sim-state').innerHTML='<option value="">Choose a state…</option><optgroup label="Editing on two devices">'+optionList(conflictStates)+'</optgroup><optgroup label="Week picker: today">'+optionList(pickerStates)+'</optgroup><optgroup label="Synchronization and account (dev build)">'+optionList(syncStates)+'</optgroup><optgroup label="Set up sync with existing data (dev build)">'+optionList(setupStates)+'</optgroup><optgroup label="Restore while signed in (dev build)">'+optionList(restoreStates)+'</optgroup><optgroup label="Sync conflicts (dev build)">'+optionList(entryStates)+'</optgroup><optgroup label="Signing in (dev build)">'+optionList(accountStates)+'</optgroup>';
 $('sim-answer').innerHTML=optionList(simAnswers);$('sim-sync').innerHTML=optionList(syncAnswers);
 document.querySelector('.simbox').addEventListener('change',e=>{
   const el=e.target;e.stopPropagation();

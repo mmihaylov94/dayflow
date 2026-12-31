@@ -188,6 +188,10 @@ abstract class DayflowDatabase : RoomDatabase() {
 
     abstract fun bindingDao(): BindingDao
 
+    abstract fun migrationDao(): MigrationDao
+
+    abstract fun replaceJournalDao(): ReplaceJournalDao
+
     abstract fun wipeDao(): WipeDao
 }
 

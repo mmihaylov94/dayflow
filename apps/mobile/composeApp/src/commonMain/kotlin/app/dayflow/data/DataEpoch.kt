@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,14 +31,45 @@ class DataEpochCounter internal constructor() {
     private val writes = MutableStateFlow(emptySet<Job>())
 
     /** The current epoch; observers adopt a replacement when it grows. [keepsDataSince] tells what kind it was. */
-    val value: StateFlow<Long> = EpochFlow(current, lastOther, writes)
+    val value: StateFlow<Long> = EpochFlow(current, lastOther, writes, ::onRefused)
+
+    /** The last epoch that reported what it refused, and how many writes that were. */
+    private val lastReporting = MutableStateFlow(0L)
+    private val refused = MutableStateFlow(0)
+
+    /** The writes that a restore into the account, or account data in place of this device's, has refused in this process. What they would have changed is not stored. */
+    internal val refusedWrites: StateFlow<Int> = refused.asStateFlow()
+
+    /**
+     * Runs a [replacement] whose refused writes are worth a word to the user. When it did not happen, the next one is another,
+     * and only that one says what is worth a word.
+     */
+    internal suspend fun <T> reportingRefused(replacement: suspend () -> T): T {
+        val before = lastReporting.value
+        lastReporting.value = current.value + 1
+        try {
+            return replacement()
+        } finally {
+            if (current.value < lastReporting.value) lastReporting.value = before
+        }
+    }
+
+    /** A write that began under epoch [started] was refused. */
+    internal fun onRefused(started: Long) {
+        if (started < lastReporting.value) refused.update { it + 1 }
+    }
 
     /** A write of a screen is still on its way, for example a draft that is saved a moment after the last letter. */
     internal val hasOpenWrites: Boolean get() = writes.value.isNotEmpty()
 
-    /** Lets the writes that are on their way end, for at most [limit]. Never from inside a transaction, which they may need. */
-    internal suspend fun awaitWrites(limit: Duration) {
-        withTimeoutOrNull(limit) { writes.first { it.isEmpty() } }
+    /**
+     * Lets the writes that are on their way end, for at most [limit]. False: some have not. Never from inside a transaction,
+     * which they may need.
+     */
+    internal suspend fun awaitWrites(limit: Duration): Boolean = withTimeoutOrNull(limit) { awaitWrites() } != null
+
+    internal suspend fun awaitWrites() {
+        writes.first { it.isEmpty() }
     }
 
     /**
@@ -55,14 +87,23 @@ class DataEpochCounter internal constructor() {
 
 /** The epoch, with the last one that brought other data: a backup, an account's first download or an emptied planner. */
 @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
-private class EpochFlow(current: StateFlow<Long>, val lastOther: StateFlow<Long>, val writes: MutableStateFlow<Set<Job>>) :
-    StateFlow<Long> by current
+private class EpochFlow(
+    current: StateFlow<Long>,
+    val lastOther: StateFlow<Long>,
+    val writes: MutableStateFlow<Set<Job>>,
+    val onRefused: (started: Long) -> Unit,
+) : StateFlow<Long> by current
 
 /**
  * Whether every replacement after [epoch] brought the same account's data again (a reset or a repair). False for a flow that
  * does not come from a [DataEpochCounter]: other data is the assumption that never mixes two planners.
  */
 internal fun StateFlow<Long>.keepsDataSince(epoch: Long): Boolean = this is EpochFlow && lastOther.value <= epoch
+
+/** What the user did under epoch [epoch] came too late to be written at all, which counts as a write that was refused. */
+internal fun StateFlow<Long>.refuse(epoch: Long) {
+    (this as? EpochFlow)?.onRefused?.invoke(epoch)
+}
 
 /**
  * Launches a write of a screen that shows the data of epoch [epoch] of [epochs]. Once other data is there it writes nothing
@@ -106,7 +147,10 @@ class DataSupersededException(val startedUnder: Long, val current: Long) :
 internal suspend fun DataEpochCounter.requireCurrent() {
     val tagged = currentCoroutineContext()[DataEpoch] ?: return
     val now = value.value
-    if (tagged.value != now) throw DataSupersededException(tagged.value, now)
+    if (tagged.value != now) {
+        onRefused(tagged.value)
+        throw DataSupersededException(tagged.value, now)
+    }
     tagged.passed++
 }
 

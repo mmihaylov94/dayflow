@@ -15,14 +15,17 @@ import app.dayflow.account.DeletionProof
 import app.dayflow.account.GoogleIdentityProvider
 import app.dayflow.account.GoogleIdentityResult
 import app.dayflow.account.GoogleNoncePurpose
+import app.dayflow.account.LeaveOutcome
 import app.dayflow.account.PendingWipe
 import app.dayflow.account.Session
+import app.dayflow.account.SetupExit
 import app.dayflow.account.SignInMethod
 import app.dayflow.account.SignInMethodStore
 import app.dayflow.account.SignInOutcome
 import app.dayflow.account.SignedInDevice
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
+import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WaitingChanges
 import app.dayflow.sync.SyncTrigger
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -165,6 +168,9 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
     val calls = mutableListOf<String>()
     var waiting = WaitingChanges()
     var failsToLeave = false
+
+    /** A commit was sent since the last look, and nobody has answered it. */
+    var isUnclear = false
     var failsToSettle = false
 
     /** What a run says of itself: false when it ended without a result and without a reason. */
@@ -191,13 +197,34 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
         return hasResult
     }
 
-    override suspend fun leave(forget: suspend () -> Unit) {
+    override suspend fun leave(isAgreed: Boolean, mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome {
         calls += "leave"
         if (failsToLeave) throw IllegalStateException("storage")
+        if (!mayLeave()) return LeaveOutcome.BOUND
+        if (isUnclear && !isAgreed) return LeaveOutcome.UNCLEAR
         forget()
+        return LeaveOutcome.LEFT
     }
 
     override suspend fun waiting() = waiting
+
+    /** What has to end before a logout, and how the end of a restore goes. */
+    var work: UnfinishedWork? = null
+    var onEndRestore: suspend () -> Unit = {}
+    var restoreEnds = 0
+        private set
+
+    override suspend fun unfinished() = work
+
+    var onEndSetup: suspend () -> SetupExit = { SetupExit.NONE }
+
+    override suspend fun endSetup() = onEndSetup()
+
+    override suspend fun endRestore(): Boolean {
+        restoreEnds++
+        onEndRestore()
+        return work == null
+    }
 
     override suspend fun remove(block: suspend () -> Boolean): Boolean {
         calls += "stop"

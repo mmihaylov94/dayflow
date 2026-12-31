@@ -173,6 +173,31 @@ class LogoutTest {
         assertNull(state.logout)
     }
 
+    /** The set-up had an answer when it was ended, but a run has sent the upload again before the session could end. */
+    @Test
+    fun anUploadWithoutAnAnswerAtTheLastMomentIsAskedAbout() = accountTest(isBound = false) {
+        sync.work = UnfinishedWork.SETUP
+        sync.isUnclear = true
+        act { signOut() }
+        assertEquals(LogoutStep.UNFINISHED, state.logout?.step)
+        act { continueLogout() }
+        assertEquals(LogoutState(LogoutStep.ASKING, removesData = false, problem = LogoutProblem.UPLOAD_UNCLEAR), state.logout)
+        assertFalse(state.isSigningOut)
+        assertEquals(emptyList(), api.calls.filter { it.startsWith("sign-out") }, "the session is still needed")
+        assertIs<StoredCredential.Active>(store.credential)
+
+        act { cancelLogout() }
+        assertNull(state.logout)
+        assertIs<StoredCredential.Active>(store.credential)
+        act { signOut() }
+        act { continueLogout() }
+        act { confirmLogout() }
+        assertEquals(AccountStatus.NotSignedIn, state.status)
+        assertEquals(1, api.calls.count { it.startsWith("sign-out") })
+        assertEquals(0, wipe.wipes)
+        assertNull(state.logout)
+    }
+
     @Test
     fun withoutAWipeLoggingOutKeepsTheDataAndItsAccount() = accountTest {
         restart(canWipe = false)

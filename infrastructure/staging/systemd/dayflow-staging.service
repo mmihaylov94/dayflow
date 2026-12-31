@@ -1,0 +1,22 @@
+# Starts the recorded release after a boot and after every restart of the Docker daemon, which does
+# not restart these containers itself. The secrets in /run are rendered first.
+[Unit]
+Description=Dayflow private staging
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+PartOf=docker.service
+# fstab mounts the data disk with nofail, so a start does not wait for it otherwise.
+RequiresMountsFor=/srv/dayflow
+OnFailure=dayflow-failure@%n.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/bash /opt/dayflow/staging/bin/stack.sh start
+ExecStop=/usr/bin/bash /opt/dayflow/staging/bin/stack.sh stop
+TimeoutStartSec=900
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target docker.service

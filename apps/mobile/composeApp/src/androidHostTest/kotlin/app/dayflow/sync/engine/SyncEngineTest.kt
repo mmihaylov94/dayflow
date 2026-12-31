@@ -84,6 +84,8 @@ class SyncEngineTest {
     @Test
     fun withoutASessionEverythingWaits() = databases.engine {
         planner.edit(NOTES_TASK, "title" to "Mine")
+        // The count comes from the database a moment later, and the missing session from the run itself, so it could be first.
+        awaitStatus(SyncStatus.Pending(1))
         session = null
         assertSilent(RunOutcome.NOT_BOUND, SyncTrigger.START, SyncTrigger.MANUAL)
         assertEquals(1, awaitStatus(SyncStatus.AuthRequired(accountDeleted = false)).pending)

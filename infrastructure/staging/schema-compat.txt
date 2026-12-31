@@ -1,0 +1,12 @@
+# Every migration of apps/backend/prisma/migrations, one line each: <compatible|breaking> <directory>
+# compatible: the previous backend version keeps working on the migrated schema.
+# breaking:   it does not. bin/deploy.sh then needs --maintenance, and bin/rollback.sh refuses to
+#             return to an image without that migration.
+# A migration without a line fails `pnpm run infra:staging:validate` and stops a deployment.
+compatible 20261217000000_init
+compatible 20261219113000_authentication
+breaking 20261219180000_google_deletion
+breaking 20261219210000_google_mailbox
+compatible 20261220010000_planner
+compatible 20261220120000_sync_push
+compatible 20261223120000_migration_upload

@@ -15,7 +15,7 @@ internal val LAST_SYNC_LIMIT = 10.seconds
 internal val REVOCATION_LIMIT = 5.seconds
 
 /** What ending the account's use of this device would do now. */
-internal class LocalAccount(val removesData: Boolean, val waiting: WaitingChanges)
+internal class LocalAccount(val removesData: Boolean, val waiting: WaitingChanges, val unfinished: UnfinishedWork? = null)
 
 /** [CHANGED]: something else waits than the user agreed to lose, so nothing was removed. [FAILED]: nothing was removed either. */
 internal enum class Removal { DONE, CHANGED, FAILED }
@@ -28,12 +28,15 @@ internal class AccountRemoval(
     private val wipe: AccountWipe?,
     private val scope: CoroutineScope,
 ) {
-    /** Null when it cannot be read. Only a bound database holds the account's data; anything else stays. */
+    /** Only a bound database holds the account's data; anything else stays. Throws when it cannot be read. */
+    suspend fun removesData(): Boolean = sync != null && wipe != null && bindings.read().state == BindingState.BOUND
+
+    /** Null when it cannot be read. */
     suspend fun look(): LocalAccount? = attempt {
-        if (sync == null || wipe == null || bindings.read().state != BindingState.BOUND) {
-            LocalAccount(removesData = false, WaitingChanges())
+        if (sync == null || !removesData()) {
+            LocalAccount(removesData = false, WaitingChanges(), sync?.unfinished())
         } else {
-            LocalAccount(removesData = true, sync.waiting())
+            LocalAccount(removesData = true, sync.waiting(), sync.unfinished())
         }
     }
 

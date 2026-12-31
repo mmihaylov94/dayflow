@@ -6,7 +6,7 @@ import android.os.Bundle
 import android.util.Log
 import app.dayflow.data.DayflowStorage
 import app.dayflow.data.createConflictResolver
-import app.dayflow.data.createSyncEngine
+import app.dayflow.data.createSyncConnection
 import app.dayflow.reminder.reconcileSafely
 import app.dayflow.sync.SyncConnection
 import app.dayflow.sync.SyncTrigger
@@ -32,7 +32,8 @@ internal fun createSync(application: DayflowApplication, storage: () -> DayflowS
     val backend = config.backendBaseUrl?.takeIf { config.accountsEnabled } ?: return null
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val scheduler = WorkManagerSyncScheduler(application)
-    val engine = createSyncEngine(
+    val sync = createSyncConnection(
+        context = application,
         storage = storage(),
         engine = Android.create(),
         baseUrl = backend,
@@ -43,10 +44,12 @@ internal fun createSync(application: DayflowApplication, storage: () -> DayflowS
         reconcileReminders = { application.reminderReconciler.reconcileSafely(ReconcileReason.DataChanged) },
         // The type only: a message could hold planner content.
         onFailure = { type -> Log.w(LOG_TAG, "A run failed unexpectedly: $type") },
+        platform = application.backupPlatform,
+        coordinator = application.restoreCoordinator,
     )
-    application.registerActivityLifecycleCallbacks(ForegroundWatch { scope.launch { engine.run(SyncTrigger.FOREGROUND) } })
-    scope.launch { engine.run(SyncTrigger.START) }
-    return SyncConnection(engine, scheduler)
+    application.registerActivityLifecycleCallbacks(ForegroundWatch { scope.launch { sync.engine.run(SyncTrigger.FOREGROUND) } })
+    scope.launch { sync.start() }
+    return sync
 }
 
 /** Carries out the choices about sync conflicts, where the channel synchronizes. */

@@ -52,7 +52,8 @@ export async function startBackend({ prisma, mail, logger, port }: LiveOptions):
     googleWebClientId: GOOGLE_AUDIENCE,
   });
   const clock = new LiveClock();
-  const faults = new FaultGuard();
+  const faults = new FaultGuard(async (tokenHash) =>
+    (await prisma.session.findUnique({ where: { tokenHash }, select: { device: { select: { accountId: true, installationId: true } } } }))?.device);
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const keys = createLocalJWKSet({ keys: [{ ...await exportJWK(publicKey), kid: KEY_ID }] });
   // As in google-scenarios.ts: every check of the real verifier, with a local key instead of Google's.
@@ -81,6 +82,20 @@ export async function startBackend({ prisma, mail, logger, port }: LiveOptions):
     throw listenError(error, port);
   }
 
+  /** The account and, when asked for, one of its devices; undefined when either does not exist. */
+  async function dropTarget(email: string, installationId: string | undefined) {
+    const account = await prisma.account.findUnique({ where: { email }, include: { devices: true } });
+    const device = account?.devices.find((row) => row.installationId === installationId?.toLowerCase());
+    if (!account || (installationId !== undefined && !device)) return undefined;
+    return { accountId: account.id, email, ...(device && { installationId: device.installationId }) };
+  }
+  async function closeIdleConnections(): Promise<void> {
+    app.getHttpServer().closeIdleConnections();
+    // Answer only when the clients have seen their idle connections close; a request sent on one
+    // in that instant would fail before it reached the server.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
   return {
     app,
     actions: {
@@ -90,16 +105,21 @@ export async function startBackend({ prisma, mail, logger, port }: LiveOptions):
       pending: () => faults.pending(),
       purge: () => purgeDue(prisma, clock, config),
       retention: () => app.get(RetentionService).run(),
-      failSync: (count, failure) => faults.fail(count, failure),
+      failSync: (count, failure) => faults.sync.fail(count, failure),
+      failMigration: (count, failure) => faults.migration.fail(count, failure),
       async dropPushResponse(email, installationId) {
-        const account = await prisma.account.findUnique({ where: { email }, include: { devices: true } });
-        const device = account?.devices.find((row) => row.installationId === installationId?.toLowerCase());
-        if (!account || (installationId !== undefined && !device)) return false;
-        faults.dropNext({ accountId: account.id, email, ...(device && { installationId: device.installationId }) });
-        app.getHttpServer().closeIdleConnections();
-        // Answer only when the clients have seen their idle connections close; a request sent on one
-        // in that instant would fail before it reached the server.
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        const target = await dropTarget(email, installationId);
+        if (!target) return false;
+        faults.sync.dropNext(target, (drop) => drop.accountId === target.accountId && drop.installationId === target.installationId);
+        await closeIdleConnections();
+        return true;
+      },
+      async dropMigrationResponse(email, installationId, step) {
+        const target = await dropTarget(email, installationId);
+        if (!target) return false;
+        faults.migration.dropNext({ ...target, ...(step && { step }) }, (drop) =>
+          drop.accountId === target.accountId && drop.installationId === target.installationId && drop.step === step);
+        await closeIdleConnections();
         return true;
       },
       googleToken(name, nonce) {

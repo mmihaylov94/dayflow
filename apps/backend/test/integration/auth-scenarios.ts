@@ -399,6 +399,36 @@ export async function runAuthScenarios(url: string, schema: string, context: Tes
       await expect(200, 'account', undefined, token);
     });
 
+    await scenario('V3-18: behind a trusted proxy each forwarded client has its own IP limit', async () => {
+      const { token } = await activate(invite());
+      const proxied = await Test.createTestingModule({
+        imports: [AppModule.register({ ...config, trustedProxyAddresses: ['127.0.0.1'] }, log.logger)],
+      }).overrideProvider(PRISMA_CLIENT).useValue(prisma)
+        .overrideProvider(Clock).useValue({ now: () => new Date(time) })
+        .overrideProvider(MailService).useValue(mailbox)
+        .compile();
+      const behind = proxied.createNestApplication<NestExpressApplication>({ bufferLogs: true });
+      try {
+        await configureApp(behind);
+        await behind.listen(0, '127.0.0.1');
+        const url = (await behind.getUrl()).replace('[::1]', '127.0.0.1') + '/v1/auth/account';
+        const status = async (forwarded: string) => {
+          const response = await fetch(url, { headers: { Authorization: 'Bearer ' + token, 'X-Forwarded-For': forwarded } });
+          await response.arrayBuffer();
+          return response.status;
+        };
+        // The first entry is what a client sent itself: changing it never gives a new budget.
+        for (let i = 0; i < 120; i += 10) {
+          const batch = await Promise.all(Array.from({ length: 10 }, (_, j) => status(`203.0.113.${i + j}, 198.51.100.1`)));
+          assert.ok(batch.every((code) => code === 200), 'IP budget exhausted early');
+        }
+        assert.equal(await status('203.0.113.200, 198.51.100.1'), 429);
+        assert.equal(await status('198.51.100.2'), 200, 'another client has its own budget');
+      } finally {
+        await behind.close();
+      }
+    });
+
     await scenario('HTTP logs contain no credentials, codes or private addresses', async () => {
       const lines = log.text();
       for (const secret of [...secrets, ...registrationEmails]) assert.ok(!lines.includes(secret), 'private auth value in logs');

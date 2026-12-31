@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -58,6 +57,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentType
@@ -171,18 +172,17 @@ internal fun AccountPages(
                 runCatching { focus.asked.requestFocus() }
             }
         }
-        AlertDialog(
+        ScrollingDialog(
+            title = AccountText.signOutOthersTitle(others),
             onDismissRequest = dismiss,
-            title = { Text(AccountText.signOutOthersTitle(others)) },
-            text = { Text(AccountText.SIGN_OUT_OTHERS_BODY) },
-            confirmButton = {
+            buttons = {
+                TextButton(onClick = dismiss) { Text(AccountText.CANCEL) }
                 Button(onClick = {
                     isAsking = false
                     accounts.signOutOthers()
                 }) { Text(AccountText.SIGN_OUT_THERE) }
             },
-            dismissButton = { TextButton(onClick = dismiss) { Text(AccountText.CANCEL) } },
-        )
+        ) { Text(AccountText.SIGN_OUT_OTHERS_BODY) }
     }
 }
 
@@ -203,20 +203,37 @@ internal class PageFocus {
     /** The button that opened a question. */
     val asked = FocusRequester()
     val fields = AccountField.entries.associateWith { FocusRequester() }
+
+    /** A field that is not on the page leaves focus where it is. */
+    fun request(field: AccountField) {
+        runCatching { fields.getValue(field).requestFocus() }
+    }
 }
 
 @Composable
 internal fun PageFocusEffect(focus: PageFocus, form: AccountForm, accounts: AccountController, hasContent: Boolean, scroll: ScrollState) {
     val shownNotice = accounts.uiState.notice.takeIf { form.showsNotice }
     val hasMessage = form.alert != null || form.info != null || shownNotice != null
+    val keyboard = rememberWindowKeyboard()
     // A page that is still being filled gets its focus when there is something to focus.
     var isPlaced by remember(form.page, form.way) { mutableStateOf(false) }
+    // The field that had focus when the screen was made again, for example by a rotation. A message that is still there was
+    // read before, so it does not take focus from the field a second time.
+    var returning by remember { mutableStateOf(form.focused) }
     LaunchedEffect(form.page, form.way, form.alert, form.info, shownNotice, hasContent) {
+        val field = returning
+        returning = null
+        if (field != null && form.focus == null) {
+            isPlaced = true
+            keyboard.returnTo { focus.request(field) }
+            return@LaunchedEffect
+        }
         if (!hasMessage && (isPlaced || !hasContent)) return@LaunchedEffect
         withFrameNanos { }
         when {
             hasMessage -> {
                 runCatching { focus.message.requestFocus() }
+                accounts.onFocused(null)
                 // What happened is at the top: show it when it changes.
                 scroll.animateScrollTo(0)
             }
@@ -227,8 +244,8 @@ internal fun PageFocusEffect(focus: PageFocus, form: AccountForm, accounts: Acco
     // Once: the controller forgets it, and a rotation does not repeat it.
     LaunchedEffect(form.page, form.focus) {
         val field = form.focus ?: return@LaunchedEffect
-        withFrameNanos { }
-        runCatching { focus.fields.getValue(field).requestFocus() }
+        keyboard.openFor { focus.request(field) }
+        // Last, because it ends this effect.
         accounts.acknowledgeFocus()
     }
 }
@@ -352,8 +369,12 @@ private fun BeforeDeletion(block: PageBlock.BeforeDeletion) = Surface(
 
 /** What would be lost, each read as one line: both counts, zeros included, and the editor's draft if there is one. */
 @Composable
-internal fun WaitingCounts(waiting: WaitingChanges) = Column {
-    AccountText.counts(waiting).forEach { (label, count) ->
+internal fun WaitingCounts(waiting: WaitingChanges) = CountRows(AccountText.counts(waiting))
+
+/** [counts] below each other, each read as one line. */
+@Composable
+internal fun CountRows(counts: List<Pair<String, Int>>) = Column {
+    counts.forEach { (label, count) ->
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
@@ -521,6 +542,8 @@ private fun PageLink(text: String, enabled: Boolean, onClick: () -> Unit) {
 /** A filled or outlined button as wide as its label. */
 @Composable
 internal fun PageButton(action: PageAction, modifier: Modifier = Modifier) {
+    @Suppress("NAME_SHADOWING")
+    val modifier = action.tag?.let { modifier.testTag(it) } ?: modifier
     val label: @Composable () -> Unit = { Text(action.label, textAlign = TextAlign.Center) }
     if (action.style == PageAction.Style.PRIMARY) {
         Button(action.onClick, modifier.heightIn(min = 48.dp), action.isEnabled) { label() }
@@ -547,7 +570,7 @@ private fun EmailField(form: AccountForm, focus: FocusRequester, accounts: Accou
     value = form.email,
     onValueChange = accounts::setEmail,
     form = form,
-    onDone = accounts::submit,
+    accounts = accounts,
     keyboard = KeyboardOptions(
         capitalization = KeyboardCapitalization.None,
         autoCorrectEnabled = false,
@@ -565,7 +588,7 @@ private fun CodeField(form: AccountForm, focus: FocusRequester, accounts: Accoun
     value = form.code,
     onValueChange = accounts::setCode,
     form = form,
-    onDone = accounts::submit,
+    accounts = accounts,
     keyboard = KeyboardOptions(
         autoCorrectEnabled = false,
         keyboardType = KeyboardType.Number,
@@ -593,7 +616,7 @@ private fun PasswordField(
         value = if (field == AccountField.NEW_PASSWORD) form.newPassword else form.password,
         onValueChange = if (field == AccountField.NEW_PASSWORD) accounts::setNewPassword else accounts::setPassword,
         form = form,
-        onDone = accounts::submit,
+        accounts = accounts,
         help = AccountText.PASSWORD_HELP.takeIf { isNew },
         keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = if (isLast) ImeAction.Done else ImeAction.Next),
         transformation = if (isShown) VisualTransformation.None else PasswordVisualTransformation(),
@@ -618,7 +641,7 @@ private fun AccountTextField(
     value: String,
     onValueChange: (String) -> Unit,
     form: AccountForm,
-    onDone: () -> Unit,
+    accounts: AccountController,
     keyboard: KeyboardOptions,
     modifier: Modifier,
     help: String? = null,
@@ -644,8 +667,10 @@ private fun AccountTextField(
             }
         },
         keyboardOptions = keyboard,
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = modifier.fillMaxWidth().semantics { if (wrong != null) error(wrong) },
+        keyboardActions = KeyboardActions(onDone = { accounts.submit() }),
+        // Losing focus is not told: a screen that is taken down for a rotation loses it too.
+        modifier = modifier.onFocusChanged { if (it.isFocused) accounts.onFocused(field) }
+            .fillMaxWidth().semantics { if (wrong != null) error(wrong) },
     )
 }
 

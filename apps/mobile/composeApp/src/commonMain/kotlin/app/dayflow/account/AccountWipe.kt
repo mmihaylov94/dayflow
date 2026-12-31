@@ -1,6 +1,7 @@
 package app.dayflow.account
 
 import androidx.room.useReaderConnection
+import app.dayflow.backup.RestoreCoordinator
 import app.dayflow.data.CategoryEntity
 import app.dayflow.data.CategorySeed
 import app.dayflow.data.DataEpochCounter
@@ -53,7 +54,7 @@ internal val WRITES_LIMIT = 5.seconds
 internal suspend fun DayflowDatabase.waitingChanges(): WaitingChanges {
     val waiting = syncStateDao().countWaiting()
     val open = syncStateDao().findOpenConflictIds()
-    return WaitingChanges(waiting.pending, open.size, waiting.newest, open.toSet(), waiting.draft)
+    return WaitingChanges(waiting.pending, open.size, waiting.newest, open.toSet(), waiting.draft, waiting.restoreId)
 }
 
 /**
@@ -65,6 +66,8 @@ internal class PlannerWipe(
     private val database: DayflowDatabase,
     private val epoch: DataEpochCounter,
     private val clock: Clock = Clock.System,
+    /** Whose result of a finished restore must not wait for the next account. Null where nothing shows one. */
+    private val restores: RestoreCoordinator? = null,
 ) {
     private val writer = PlannerWriter(database, epoch)
 
@@ -86,6 +89,8 @@ internal class PlannerWipe(
                 // Capture is off from here on, as for the seed of a new file.
                 database.backupDao().insertCategories(defaultCategories())
                 if (agreed != null && epoch.hasOpenWrites) throw NotAgreedException()
+                // Before the epoch advances: whoever sees that still asks whether a restore brought the new data.
+                restores?.forgetResult()
             }
         } catch (_: NotAgreedException) {
             return false

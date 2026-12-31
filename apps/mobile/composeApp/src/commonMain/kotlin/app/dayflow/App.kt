@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.dayflow.account.AccountController
 import app.dayflow.account.AccountPage
+import app.dayflow.account.AccountStatus
+import app.dayflow.account.LogoutState
 import app.dayflow.account.plannerGateOf
 import app.dayflow.account.ui.AccountCard
 import app.dayflow.account.ui.AccountEffects
@@ -50,6 +53,7 @@ import app.dayflow.lists.ui.ListsViewModel
 import app.dayflow.planner.CategoriesScreen
 import app.dayflow.planner.CategoriesViewModel
 import app.dayflow.planner.HistoryScreen
+import app.dayflow.planner.PlannerIcons
 import app.dayflow.planner.SearchScreen
 import app.dayflow.planner.TaskSearchViewModel
 import app.dayflow.planner.InboxScreen
@@ -73,8 +77,15 @@ import app.dayflow.planner.rememberTaskDateFormat
 import app.dayflow.planner.rememberWeekRangeFormat
 import app.dayflow.reminder.NoReminderAccess
 import app.dayflow.reminder.PlatformReminderAccess
+import app.dayflow.sync.SyncConnection
+import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.bootstrap.PlannerGate
 import app.dayflow.sync.conflict.ConflictResolver
+import app.dayflow.sync.migration.ui.SetupPages
+import app.dayflow.sync.migration.ui.SetupViewModel
+import app.dayflow.sync.restore.ui.RestoreStatus
+import app.dayflow.sync.restore.ui.RestoreText
+import app.dayflow.sync.ui.Banner
 import app.dayflow.sync.ui.ConflictsEffects
 import app.dayflow.sync.ui.ConflictsPages
 import app.dayflow.sync.ui.BannerAnnouncement
@@ -167,6 +178,8 @@ typealias PlatformStopEffect = @Composable (onStop: () -> Unit) -> Unit
  *
  * [conflicts] adds the pages of the sync conflicts to Profile (V3-16), and the editor that some of them open; null as above.
  *
+ * [sync] adds "Set up sync" to Profile (V3-17), which brings this device's data into the account; null as above.
+ *
  * Week ranges everywhere come from the platform's locale formatter ([rememberWeekRangeFormat]), provided once here as
  * [LocalWeekRangeFormat]; snackbar text uses the same instance. Task dates and reminder times come from
  * [rememberTaskDateFormat], provided as [LocalTaskDateFormat] (F001 FU3).
@@ -194,6 +207,7 @@ fun App(
     postRestoreNotice: PostRestoreNotice? = null,
     accounts: AccountController? = null,
     conflicts: ConflictResolver? = null,
+    sync: SyncConnection? = null,
 ) {
     DayflowTheme {
         // The window's second-pointer guard for the planner shortcuts (F001 G2); dialogs and sheets install their own.
@@ -219,6 +233,7 @@ fun App(
                         ),
                         accounts,
                         conflicts,
+                        sync,
                     )
                 }
             }
@@ -235,6 +250,21 @@ private class BackupHost(
     val coordinator: RestoreCoordinator?,
     val notice: PostRestoreNotice?,
 )
+
+/**
+ * Whether the Backup screen has to come in front for a restore. A logout that the user has begun ends first, or is cancelled.
+ * A form with changes ([hasChangedForm]) stays in front like an open task: nothing is replaced while it is there, and
+ * leaving its screen would close it.
+ */
+internal fun mustShowRestore(restore: RestoreState, logout: LogoutState?, hasChangedForm: Boolean = false): Boolean =
+    restore != RestoreState.Idle && logout == null && !hasChangedForm
+
+/**
+ * Whether a tapped reminder may open its task. Not while a restore runs or its result shows, and not while a confirmed one is
+ * about to begin on the Backup screen, now at [backup]: what is done until then would count as before the confirmation.
+ */
+internal fun mayOpenReminder(restore: RestoreState, backup: BackupPhase?): Boolean =
+    restore == RestoreState.Idle && (backup as? BackupPhase.AccountPreview)?.isStarting != true
 
 /** Where outside the Backup page a backup can be exported right now; null: nowhere. Always null without accounts. */
 private fun exportPlaceOf(accounts: AccountController?): String? = when {
@@ -256,14 +286,17 @@ private fun ExportPlaceEffect(place: String?, backup: BackupViewModel?) {
     }
 }
 
+/** What is said about an [export] that ended without a question of its own, or null when the Backup page, now at [page], says it itself. */
+internal fun leftExportText(page: BackupPhase, export: BackupPhase): String? =
+    AccountText.export(export)?.takeIf { page != export && (page as? BackupPhase.AccountPreview)?.export != export }
+
 /** An export that ends after its question was left still says how it went. */
 @Composable
 private fun LeftExportEffect(place: String?, backup: BackupViewModel, snackbarHostState: SnackbarHostState) {
     LaunchedEffect(place == null, backup.exportRun.phase) {
         val phase = backup.exportRun.phase
         if (place != null || phase == BackupPhase.Exporting) return@LaunchedEffect
-        // The Backup page says it itself.
-        val text = AccountText.export(phase)?.takeIf { backup.uiState.phase != phase }
+        val text = leftExportText(backup.uiState.phase, phase)
         if (text != null) snackbarHostState.showSnackbar(text)
         backup.forgetExport()
     }
@@ -288,6 +321,7 @@ private fun PlannerRoot(
     backupHost: BackupHost,
     accounts: AccountController?,
     conflicts: ConflictResolver?,
+    sync: SyncConnection?,
 ) {
     val ranges = LocalWeekRangeFormat.current
     val viewModel = viewModel {
@@ -299,14 +333,17 @@ private fun PlannerRoot(
     // Each ViewModel that writes tags its writes with the data epoch and resets its transient state on a restore (D-147).
     val dataEpoch = backupHost.coordinator?.dataEpoch
     val listsViewModel = viewModel {
-        ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault, categories, dataEpoch = dataEpoch)
+        ListsViewModel(lists, Clock.System, TimeZone::currentSystemDefault, categories, dataEpoch = dataEpoch, restore = backupHost.coordinator)
     }
     val searchViewModel = viewModel { TaskSearchViewModel(search, categories, preferences) }
-    val categoriesViewModel = viewModel { CategoriesViewModel(categories, dataEpoch = dataEpoch) }
-    val goalsViewModel = viewModel { GoalsViewModel(goals, dataEpoch = dataEpoch) }
+    val categoriesViewModel = viewModel { CategoriesViewModel(categories, dataEpoch = dataEpoch, restore = backupHost.coordinator) }
+    val goalsViewModel = viewModel { GoalsViewModel(goals, dataEpoch = dataEpoch, restore = backupHost.coordinator) }
     val goalLinkSearchViewModel = viewModel(key = "goal-link-search") { TaskSearchViewModel(search, categories, preferences) }
     val goalLinkSearchActions = remember(goalLinkSearchViewModel) { GoalLinkSearchActions.of(goalLinkSearchViewModel) }
     val conflictsViewModel = conflicts?.let { resolver -> viewModel { ConflictsViewModel(resolver, tasks, dataEpoch) } }
+    val setupViewModel = sync?.takeIf { accounts != null }?.let { connection ->
+        viewModel { SetupViewModel(connection.migration, connection.notices, { connection.engine.run(SyncTrigger.MANUAL) }, connection.restore) }
+    }
     val searchState = searchViewModel.uiState
     // Backup and restore (v2 section 5): its own ViewModel on the process-wide restore coordinator (D-147). Done, Back
     // on the result and Cancel on a failure acknowledge through the planner, which then shows Weekly and the draft.
@@ -320,6 +357,10 @@ private fun PlannerRoot(
                 coordinator = coordinator!!,
                 acknowledgeRestore = viewModel::onRestoreFinished,
                 exportLimit = if (accounts != null) EXPORT_LIMIT else null,
+                accountRestore = sync?.restore,
+                isBound = { accounts?.isBound == true },
+                // Profile shows how it goes on.
+                onAccountRestoreStarted = { if (viewModel.uiState.destination == PlannerDestination.Backup) viewModel.navigateBack() },
             )
         }
     }
@@ -327,8 +368,12 @@ private fun PlannerRoot(
     val restoreIdle = restoreState == RestoreState.Idle
     val state = viewModel.uiState
     // While a restore runs or its result waits, the Backup screen stays in front, also after recreation.
-    LaunchedEffect(restoreIdle, state.destination) {
-        if (!restoreIdle && backupViewModel != null) viewModel.showRestoreInProgress()
+    val hasChangedForm by remember(listsViewModel, goalsViewModel, categoriesViewModel) {
+        derivedStateOf { listsViewModel.hasChangedForm || goalsViewModel.hasChangedForm || categoriesViewModel.hasChangedForm }
+    }
+    val isRestoreInFront = mustShowRestore(restoreState, accounts?.uiState?.logout, hasChangedForm)
+    LaunchedEffect(isRestoreInFront, state.destination, state.editor == null) {
+        if (isRestoreInFront && backupViewModel != null) viewModel.showRestoreInProgress()
     }
     val listsState = listsViewModel.uiState
     dateChangeEffect(viewModel::onDateMayHaveChanged)
@@ -377,9 +422,10 @@ private fun PlannerRoot(
     }
 
     val currentOnOpenTaskRequestHandled by rememberUpdatedState(onOpenTaskRequestHandled)
-    // A reminder tap waits, unconsumed, while a restore runs or its result shows; the host keeps it across recreation.
-    LaunchedEffect(openTaskRequest, restoreIdle) {
-        if (openTaskRequest == null || !restoreIdle) return@LaunchedEffect
+    // A reminder tap waits, unconsumed, for a restore; the host keeps it across recreation.
+    val mayOpenReminder = mayOpenReminder(restoreState, backupViewModel?.uiState?.phase)
+    LaunchedEffect(openTaskRequest, mayOpenReminder) {
+        if (openTaskRequest == null || !mayOpenReminder) return@LaunchedEffect
         viewModel.openTaskFromReminder(openTaskRequest)
         currentOnOpenTaskRequestHandled()
     }
@@ -390,16 +436,19 @@ private fun PlannerRoot(
 
     // Leaving Lists (Back to its tab, a reminder tap, Show on a message) clears its transient state.
     LaunchedEffect(state.destination) {
-        if (state.destination != PlannerDestination.Lists) listsViewModel.reset()
+        // Behind the Backup screen for a restore, what is open stays: when nothing is replaced, the user goes on with it, and
+        // new data closes it anyway.
+        if (state.destination != PlannerDestination.Lists && !viewModel.isBehindRestore(PlannerDestination.Lists)) listsViewModel.reset()
         // Leaving Search for its tab (Back, a tab, Show on a message) resets its text, filters and results (AC-CS23).
         if (state.destination != PlannerDestination.Search) {
             searchViewModel.reset()
             viewModel.showSearchResults(null)
             searchSession++
         }
-        if (state.destination != PlannerDestination.Goals) goalsViewModel.reset()
+        if (state.destination != PlannerDestination.Goals && !viewModel.isBehindRestore(PlannerDestination.Goals)) goalsViewModel.reset()
         // Also runs after a rotation, which must not drop an export that waits for the system's save screen.
         if (state.destination != PlannerDestination.Backup && exportPlace == null) backupViewModel?.reset()
+        if (state.destination != PlannerDestination.Backup) setupViewModel?.forgetSavedCopy()
     }
 
     // The backup screen's picker requests open the system pickers once; their answers are handed over once.
@@ -413,10 +462,18 @@ private fun PlannerRoot(
             BackupPickerKind.Import -> picker.requestImport()
         }
     }
+    val setupPickerRequest = setupViewModel?.uiState?.pickerRequest
+    LaunchedEffect(setupPickerRequest?.id) {
+        val request = setupPickerRequest ?: return@LaunchedEffect
+        val picker = backupHost.picker ?: return@LaunchedEffect
+        setupViewModel.onPickerLaunched(request.id)
+        picker.requestExport(request.suggestedName, request.id)
+    }
     val currentOnBackupFileResultHandled by rememberUpdatedState(backupHost.onResultHandled)
     LaunchedEffect(backupHost.result?.id) {
         val result = backupHost.result ?: return@LaunchedEffect
         backupViewModel?.onFileResult(result)
+        setupViewModel?.onFileResult(result)
         currentOnBackupFileResultHandled()
     }
 
@@ -536,6 +593,17 @@ private fun PlannerRoot(
         )
     }
 
+    if (accounts != null && setupViewModel != null) {
+        val hasPage = state.destination == PlannerDestination.Profile && accounts.uiState.status is AccountStatus.SignedIn
+        LaunchedEffect(hasPage) { if (!hasPage) setupViewModel.close() }
+        val news = setupViewModel.uiState.message
+        LaunchedEffect(news) {
+            if (news == null) return@LaunchedEffect
+            snackbarHostState.showSnackbar(news)
+            setupViewModel.onMessageShown()
+        }
+    }
+
     if (conflictsViewModel != null) {
         ConflictsEffects(
             viewModel = conflictsViewModel,
@@ -554,6 +622,10 @@ private fun PlannerRoot(
                 viewModel.selectTab(PlannerTab.Profile)
                 if (cause == BannerCause.ENDED) accounts.open()
             }
+        }
+    } ?: setupViewModel?.takeIf { accounts?.isBound == true && it.restoreState.isActive }?.let {
+        {
+            Banner(PlannerIcons.Pending, RestoreText.BANNER, RestoreText.SEE_DETAILS) { viewModel.selectTab(PlannerTab.Profile) }
         }
     }
     val export = backupViewModel?.let(::exportOf)
@@ -672,6 +744,8 @@ private fun PlannerRoot(
             export = export,
             syncProblem = SyncText.problem(accounts.syncState),
         )
+    } else if (setupViewModel?.uiState?.page != null && restoreIdle && state.destination == PlannerDestination.Profile) {
+        SetupPages(setupViewModel, (accounts?.uiState?.status as? AccountStatus.SignedIn)?.email, snackbarHostState, backHandler)
     } else if (conflictsViewModel?.uiState?.isOpen == true && restoreIdle && state.destination == PlannerDestination.Profile) {
         ConflictsPages(
             conflictsViewModel,
@@ -777,6 +851,7 @@ private fun PlannerRoot(
                             today = state.today,
                             onOpenConflicts = { conflictsViewModel?.open() },
                             onExportBackup = if (backupViewModel != null) viewModel::openBackup else null,
+                            setup = setupViewModel,
                         )
                     }
                 },
@@ -909,6 +984,7 @@ private fun PlannerRoot(
                 onEditorBack = { categoriesViewModel.back() },
             )
             PlannerDestination.Backup -> if (backupViewModel != null) {
+                val restoreCard = setupViewModel?.takeIf { accounts?.isBound == true }?.restoreCard(accounts?.overview?.status)
                 BackupScreen(
                     state = backupViewModel.uiState,
                     snackbarHostState = snackbarHostState,
@@ -930,7 +1006,13 @@ private fun PlannerRoot(
                         },
                         onCancel = backupViewModel::cancel,
                         onDone = backupViewModel::done,
+                        onExportSavedCopy = { setupViewModel?.exportSavedCopy() },
+                        onConfirmAccountRestore = backupViewModel::confirmAccountRestore,
                     ),
+                    savedCopy = setupViewModel?.takeIf { it.state.hasSavedCopy }?.uiState?.savedCopy,
+                    accountRestore = restoreCard?.let { { RestoreStatus(it, isFree = setupViewModel.mayCancelRestore) } },
+                    isBound = accounts?.isBound == true,
+                    isExportRunning = backupViewModel.isExportRunning,
                 )
             } else {
                 // A host without backup support never shows the row; leave if the destination survived somehow.

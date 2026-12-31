@@ -12,15 +12,21 @@ import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.LoadOutcome
 import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.RestoreIntoAccount
 import app.dayflow.backup.RestoreOutcome
 import app.dayflow.backup.RestoreState
 import app.dayflow.backup.backupFileName
 import app.dayflow.data.keepsDataSince
 import app.dayflow.reminder.NotificationAccess
+import app.dayflow.sync.restore.AccountRestoreActions
+import app.dayflow.sync.restore.ConfirmRestoreOutcome
+import app.dayflow.sync.restore.PrepareOutcome
+import app.dayflow.sync.restore.ui.RestoreText
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +63,10 @@ internal val EXPORT_LIMIT = 2.minutes
  * An export ends with its result, with [cancelExport], or after [exportLimit]; null: there is no limit. A document provider
  * that hangs does not notice a cancellation, so nothing waits for it, and what it still answers belongs to an export that is
  * over ([ExportJob]) and changes nothing. No file is ever deleted.
+ *
+ * With [accountRestore] a file for a device whose data belongs to the signed-in account ([isBound]) is restored into that
+ * account instead (V3-17). Its private copy is removed again when it is not restored, and [onAccountRestoreStarted] leaves
+ * this screen: the restore goes on by itself, and the planner stays usable.
  */
 class BackupViewModel(
     private val actions: BackupActions,
@@ -65,6 +75,9 @@ class BackupViewModel(
     private val coordinator: RestoreCoordinator,
     private val acknowledgeRestore: (Long) -> Unit = { coordinator.acknowledge(it) },
     private val exportLimit: Duration? = null,
+    private val accountRestore: AccountRestoreActions? = null,
+    private val isBound: () -> Boolean = { false },
+    private val onAccountRestoreStarted: () -> Unit = {},
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(coroutineScope) {
 
@@ -78,6 +91,9 @@ class BackupViewModel(
     var exportRun: ExportRun by mutableStateOf(ExportRun())
         private set
 
+    /** Any export, also one that was started before its page was left. */
+    val isExportRunning: Boolean get() = exportRun.phase == BackupPhase.Exporting
+
     /** One export, from the chosen file to its result. Its identity is what a result is matched by. */
     private class ExportJob {
         var jobs: List<Job> = emptyList()
@@ -90,7 +106,10 @@ class BackupViewModel(
     private var lastRequestId = 0L
     private val handledResults = mutableSetOf<Long>()
 
-    /** The running export or validation; dropped (its result ignored) when the screen is left or reset. */
+    /** The export request whose save screen was open when a restore began. Whoever still chooses a file there gets no backup. */
+    private var lostRequest: Long? = null
+
+    /** The running validation; dropped (its result ignored) when the screen is left or reset. An export is never one ([ExportJob]). */
     private var workJob: Job? = null
 
     /** The confirmed backup, kept for "Try again" while this ViewModel lives. */
@@ -116,6 +135,7 @@ class BackupViewModel(
         if (!hasChanged || isSameUser) return
         cancelExport()
         forgetExport()
+        lostRequest = null
         reset()
     }
 
@@ -124,11 +144,21 @@ class BackupViewModel(
 
     /** Mirrors the coordinator: Restoring and Finished replace the page's own phase; Idle ends a shown result. */
     private fun show(state: RestoreState) {
+        // Also an export over this very result goes on.
+        if (state is RestoreState.Finished && uiState.phase.resultOf == state.id) return
+        if (state != RestoreState.Idle && uiState.awaiting == BackupPickerKind.Export) lostRequest = lastRequestId
         uiState = when (state) {
             is RestoreState.Restoring -> uiState.copy(phase = BackupPhase.Restoring, pickerRequest = null, awaiting = null)
             is RestoreState.Finished -> uiState.copy(
                 phase = when (val outcome = state.outcome) {
                     is RestoreOutcome.Restored -> BackupPhase.Restored(
+                        summary = outcome.summary,
+                        notificationsUnavailable = outcome.notificationsUnavailable,
+                        exactTimingUnavailable = outcome.exactTimingUnavailable,
+                        reminderSync = outcome.reminderSync,
+                        restoreId = state.id,
+                    )
+                    is RestoreOutcome.AccountRestored -> BackupPhase.Restored(
                         summary = outcome.summary,
                         notificationsUnavailable = outcome.notificationsUnavailable,
                         exactTimingUnavailable = outcome.exactTimingUnavailable,
@@ -148,6 +178,14 @@ class BackupViewModel(
         }
     }
 
+    /** Of the restore whose result this is; null for anything else. */
+    private val BackupPhase.resultOf: Long?
+        get() = when (this) {
+            is BackupPhase.Restored -> restoreId
+            is BackupPhase.RestoreFailed -> restoreId
+            else -> null
+        }
+
     /** "Export backup" and the export failure's "Try again": opens the save picker with today's suggested name. */
     fun export() = requestPicker(BackupPickerKind.Export)
 
@@ -155,7 +193,11 @@ class BackupViewModel(
     fun chooseBackupFile() = requestPicker(BackupPickerKind.Import)
 
     private fun requestPicker(kind: BackupPickerKind) {
-        if (!uiState.canStart || coordinator.state.value != RestoreState.Idle) return
+        val isFirst = kind == BackupPickerKind.Export && uiState.awaiting == null && uiState.phase is BackupPhase.AccountPreview && !isExportRunning
+        // Over the result of a restore only the export of a logout can start; the result itself is still to be read.
+        val isOverResult = kind == BackupPickerKind.Export && uiState.canExport && uiState.isRestoreOver && !isExportRunning
+        if (!isOverResult && (!uiState.canStart && !isFirst || coordinator.state.value != RestoreState.Idle)) return
+        lostRequest = null
         val name = backupFileName(clock.todayIn(timeZone()))
         uiState = uiState.copy(pickerRequest = BackupPickerRequest(++lastRequestId, kind, name), awaiting = kind)
     }
@@ -167,7 +209,8 @@ class BackupViewModel(
 
     /**
      * A picker result, handled once per id. Only the awaited kind is used; anything else (a repeat, the other kind, or
-     * a result with nothing pending, for example after process death) is ignored.
+     * a result with nothing pending, for example after process death) is ignored. Only a file for an export that a restore
+     * has overtaken gets the ordinary failure, because it stays empty.
      */
     fun onFileResult(result: BackupFileResult) {
         if (!handledResults.add(result.id)) return
@@ -175,7 +218,10 @@ class BackupViewModel(
             is BackupFileResult.ExportTarget -> BackupPickerKind.Export
             is BackupFileResult.ImportSource -> BackupPickerKind.Import
         }
-        if (uiState.awaiting != kind) return
+        if (uiState.awaiting != kind) {
+            if (result is BackupFileResult.ExportTarget) onLostTarget(result)
+            return
+        }
         // The picker of a request that was given up answers late. Only the last request can be awaited.
         if (result is BackupFileResult.ExportTarget && result.requestId != null && result.requestId != lastRequestId) return
         val handle = when (result) {
@@ -184,7 +230,7 @@ class BackupViewModel(
         }
         uiState = uiState.copy(awaiting = null, pickerRequest = null)
         if (handle == null) {
-            uiState = uiState.copy(phase = BackupPhase.Idle)
+            if (uiState.phase !is BackupPhase.AccountPreview && !uiState.isRestoreOver) uiState = uiState.copy(phase = BackupPhase.Idle)
             forgetExport()
             return
         }
@@ -194,13 +240,25 @@ class BackupViewModel(
         }
     }
 
+    private fun onLostTarget(result: BackupFileResult.ExportTarget) {
+        val lost = lostRequest ?: return
+        if (result.requestId != null && result.requestId != lost) return
+        lostRequest = null
+        if (result.handle == null) return
+        val failed = BackupPhase.ExportFailed(ExportFailure.WriteFailed)
+        if (runningExports.isEmpty()) exportRun = ExportRun(failed)
+        if (uiState.phase == BackupPhase.Idle) uiState = uiState.copy(phase = failed)
+    }
+
     private fun runExport(handle: BackupFileHandle) {
         val export = ExportJob()
-        uiState = uiState.copy(phase = BackupPhase.Exporting)
+        val preview = uiState.phase as? BackupPhase.AccountPreview
+        if (!uiState.isRestoreOver) uiState = uiState.copy(phase = preview?.copy(export = BackupPhase.Exporting) ?: BackupPhase.Exporting)
         exportRun = ExportRun(BackupPhase.Exporting)
         runningExports += export
         shownExport = export
         workJob?.cancel()
+        workJob = null
         val work = viewModelScope.launch {
             val phase = when (val outcome = actions.export(handle)) {
                 is ExportOutcome.Exported -> BackupPhase.ExportSaved(outcome.summary.counts)
@@ -208,7 +266,6 @@ class BackupViewModel(
             }
             end(export, phase)
         }
-        workJob = work
         val watch = viewModelScope.launch {
             delay(EXPORT_PATIENCE)
             exportRun = exportRun.copy(isSlow = true)
@@ -224,11 +281,15 @@ class BackupViewModel(
     private fun end(export: ExportJob, phase: BackupPhase) {
         if (!runningExports.remove(export)) return
         // An earlier one that was left on the Backup page may still run.
-        if (runningExports.isEmpty()) exportRun = ExportRun(phase)
-        if (shownExport == export) {
-            shownExport = null
-            if (uiState.phase == BackupPhase.Exporting) uiState = uiState.copy(phase = phase)
-        }
+        val isLast = runningExports.isEmpty()
+        if (isLast) exportRun = ExportRun(phase)
+        val isShown = shownExport == export
+        if (isShown) shownExport = null
+        val preview = uiState.phase as? BackupPhase.AccountPreview
+        // The question has waited for any export, so it also says how an earlier one ended.
+        if (preview != null) {
+            if (isShown || isLast && preview.isConfirming) uiState = uiState.copy(phase = preview.copy(export = phase))
+        } else if (isShown && uiState.phase == BackupPhase.Exporting) uiState = uiState.copy(phase = phase)
         export.jobs.forEach { it.cancel() }
     }
 
@@ -247,25 +308,86 @@ class BackupViewModel(
     }
 
     private fun runLoad(handle: BackupFileHandle) {
-        uiState = uiState.copy(phase = BackupPhase.Validating)
+        val accountRestore = accountRestore
+        uiState = uiState.copy(phase = if (accountRestore != null && isBound()) BackupPhase.Preparing else BackupPhase.Validating)
         workJob?.cancel()
         workJob = viewModelScope.launch {
+            if (accountRestore != null && prepare(accountRestore, handle)) return@launch
+            if (uiState.phase == BackupPhase.Preparing) uiState = uiState.copy(phase = BackupPhase.Validating)
             val phase = when (val outcome = actions.load(handle)) {
                 is LoadOutcome.Loaded -> BackupPhase.Preview(outcome)
-                is LoadOutcome.Invalid -> BackupPhase.Invalid(outcome.problem)
+                is LoadOutcome.Invalid -> if (outcome.problem == RestoreIntoAccount && accountRestore != null) BackupPhase.NotNow(RestoreText.SIGN_IN)
+                    else BackupPhase.Invalid(outcome.problem)
             }
             if (uiState.phase == BackupPhase.Validating) uiState = uiState.copy(phase = phase)
         }
     }
 
+    /** Returns false when the restore has nothing to do with an account. */
+    private suspend fun prepare(restore: AccountRestoreActions, handle: BackupFileHandle): Boolean {
+        val outcome = attempt(PrepareOutcome.Failed) { restore.prepare(handle) }
+        if (outcome == PrepareOutcome.NotAvailable) return false
+        if (uiState.phase != BackupPhase.Preparing && uiState.phase != BackupPhase.Validating) {
+            (outcome as? PrepareOutcome.Ready)?.let { discard(it.id) }
+            return true
+        }
+        val phase = when (outcome) {
+            is PrepareOutcome.Ready -> BackupPhase.AccountPreview(outcome)
+            is PrepareOutcome.NoSpace -> BackupPhase.NotNow(RestoreText.noSpace(outcome.missingBytes))
+            is PrepareOutcome.Invalid -> BackupPhase.Invalid(outcome.problem)
+            is PrepareOutcome.Unfinished -> BackupPhase.NotNow(RestoreText.unfinished(outcome.work))
+            PrepareOutcome.Failed, PrepareOutcome.NotAvailable -> BackupPhase.NotNow(RestoreText.COPY_FAILED)
+        }
+        uiState = uiState.copy(phase = phase)
+        return true
+    }
+
+    /** The private copy is not needed. The next start of the app removes one that is left. */
+    private fun discard(id: String) {
+        val restore = accountRestore ?: return
+        viewModelScope.launch { attempt(Unit) { restore.discard(id) } }
+    }
+
+    private suspend fun <T> attempt(failed: T, block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        failed
+    }
+
+    /** The confirmation's "Restore": from here on the whole account is replaced, and later changes are kept. */
+    fun confirmAccountRestore() {
+        val restore = accountRestore ?: return
+        val preview = uiState.phase as? BackupPhase.AccountPreview ?: return
+        // Also an export that was started earlier still reads this data, and the user may be waiting for it to be saved.
+        if (!preview.isConfirming || isExportRunning) return
+        uiState = uiState.copy(phase = preview.copy(isConfirming = false, isStarting = true, problem = null))
+        viewModelScope.launch {
+            val outcome = attempt(ConfirmRestoreOutcome.FAILED) { restore.confirm(preview.ready.id) }
+            val isShown = uiState.phase is BackupPhase.AccountPreview
+            when (outcome) {
+                ConfirmRestoreOutcome.STARTED -> {
+                    if (isShown) uiState = uiState.copy(phase = BackupPhase.Idle)
+                    onAccountRestoreStarted()
+                }
+                ConfirmRestoreOutcome.CHANGED -> if (isShown) uiState = uiState.copy(phase = BackupPhase.NotNow(RestoreText.CHANGED))
+                ConfirmRestoreOutcome.OFFLINE, ConfirmRestoreOutcome.UNSAVED, ConfirmRestoreOutcome.FAILED ->
+                    if (isShown) uiState = uiState.copy(phase = preview.copy(isConfirming = false, problem = outcome, export = BackupPhase.Idle))
+            }
+        }
+    }
+
     /** The preview's "Replace data…": asks for confirmation. */
     fun requestReplace() {
+        (uiState.phase as? BackupPhase.AccountPreview)?.takeIf { !it.isStarting }?.let { uiState = uiState.copy(phase = it.copy(isConfirming = true, problem = null)) }
         val preview = uiState.phase as? BackupPhase.Preview ?: return
         uiState = uiState.copy(phase = preview.copy(isConfirming = true))
     }
 
     /** The confirmation's Cancel, Back or an outside tap: back to the preview; nothing is written. */
     fun dismissConfirmation() {
+        (uiState.phase as? BackupPhase.AccountPreview)?.let { uiState = uiState.copy(phase = it.copy(isConfirming = false)) }
         val preview = uiState.phase as? BackupPhase.Preview ?: return
         uiState = uiState.copy(phase = preview.copy(isConfirming = false))
     }
@@ -323,10 +445,11 @@ class BackupViewModel(
     /** Cancel on the invalid, preview and failure screens: back to the Backup page; nothing is written. */
     fun cancel() {
         when (val phase = uiState.phase) {
-            is BackupPhase.Validating, is BackupPhase.Invalid, is BackupPhase.Preview -> {
+            BackupPhase.Validating, BackupPhase.Preparing, is BackupPhase.Invalid, is BackupPhase.NotNow, is BackupPhase.Preview -> {
                 workJob?.cancel()
                 uiState = uiState.copy(phase = BackupPhase.Idle)
             }
+            is BackupPhase.AccountPreview -> if (!phase.isStarting) leavePreview(phase)
             is BackupPhase.RestoreFailed -> {
                 confirmed = null
                 uiState = uiState.copy(phase = BackupPhase.Idle)
@@ -334,6 +457,13 @@ class BackupViewModel(
             }
             else -> Unit
         }
+    }
+
+    /** A backup that is being saved goes on, and [exportRun] tells how it ended. */
+    private fun leavePreview(preview: BackupPhase.AccountPreview) {
+        shownExport = null
+        uiState = BackupUiState()
+        discard(preview.ready.id)
     }
 
     /**
@@ -346,7 +476,8 @@ class BackupViewModel(
             BackupPhase.Restoring -> return false
             is BackupPhase.Restored -> done()
             is BackupPhase.Preview -> if (phase.isConfirming) dismissConfirmation() else cancel()
-            BackupPhase.Validating, is BackupPhase.Invalid, is BackupPhase.RestoreFailed -> cancel()
+            is BackupPhase.AccountPreview -> if (phase.isConfirming) dismissConfirmation() else cancel()
+            BackupPhase.Validating, BackupPhase.Preparing, is BackupPhase.NotNow, is BackupPhase.Invalid, is BackupPhase.RestoreFailed -> cancel()
             BackupPhase.Idle, BackupPhase.Exporting, is BackupPhase.ExportSaved, is BackupPhase.ExportFailed -> {
                 reset()
                 return true
@@ -361,8 +492,13 @@ class BackupViewModel(
      */
     fun reset() {
         if (coordinator.state.value != RestoreState.Idle) return
+        (uiState.phase as? BackupPhase.AccountPreview)?.let { preview ->
+            // What was confirmed goes on, and its own answer ends the page.
+            if (!preview.isStarting) leavePreview(preview)
+            return
+        }
         // An export is not cancelled mid-write (that could leave a partial file); only its result is dropped.
-        if (uiState.phase != BackupPhase.Exporting) workJob?.cancel()
+        workJob?.cancel()
         workJob = null
         shownExport = null
         confirmed = null

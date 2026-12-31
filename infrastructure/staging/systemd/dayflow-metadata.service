@@ -1,0 +1,19 @@
+# Of the programs on this host only root reaches the instance metadata service (D-210; README.md, instance
+# role). Enable it in step B9 of the staging runbook, after step A5 has found what else uses the service.
+[Unit]
+Description=Dayflow: only root reaches the instance metadata service
+# A firewall service of the host replaces the rules when it starts.
+After=ufw.service firewalld.service nftables.service netfilter-persistent.service
+Before=docker.service
+OnFailure=dayflow-failure@%n.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# First in the chain: ufw lets new connections out in rules of its own, and what stands behind them is never asked.
+ExecStart=/usr/sbin/iptables --wait 10 --insert OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root --jump REJECT
+ExecStop=/usr/sbin/iptables --wait 10 --delete OUTPUT --proto tcp --destination 169.254.169.254 --match owner ! --uid-owner root --jump REJECT
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

@@ -1,7 +1,12 @@
 package app.dayflow.backup
 
 import android.content.Context
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.InputStream
@@ -11,9 +16,11 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
@@ -78,6 +85,34 @@ class AndroidBackupFileIoTest {
         val error = assertFailsWith<BackupIoException> { io.read(BackupFileHandle(uri.toString()), 100) }
         assertEquals(BackupIoFailure.Failed, error.failure)
         assertIs<IllegalStateException>(error.cause)
+    }
+
+    /** The size is only a hint, so a provider that does not know it or fails is no failure. */
+    @Test
+    fun aSizeIsKnownOnlyFromTheProvider() = runBlocking<Unit> {
+        val uri = Uri.parse("content://app.dayflow.test.sizes/backup.json")
+        val provider = Robolectric.setupContentProvider(SizeProvider::class.java, "app.dayflow.test.sizes")
+        provider.size = 1_234L
+        assertEquals(1_234L, io.sizeOf(BackupFileHandle(uri.toString())))
+        provider.size = null
+        assertNull(io.sizeOf(BackupFileHandle(uri.toString())))
+        provider.isBroken = true
+        assertNull(io.sizeOf(BackupFileHandle(uri.toString())))
+        assertNull(io.sizeOf(BackupFileHandle("content://app.dayflow.test.nobody/backup.json")))
+    }
+
+    class SizeProvider : ContentProvider() {
+        var size: Long? = null
+        var isBroken = false
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor {
+            check(!isBroken) { "synthetic" }
+            return MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(size)) }
+        }
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
     }
 
     @Test

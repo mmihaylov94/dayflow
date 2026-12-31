@@ -103,6 +103,8 @@ internal object AccountText {
     )
     const val BEFORE_YOU_DELETE = "Before you delete"
     const val WOULD_BE_LOST = "These would be lost:"
+    const val RESTORE_ENDS = "An unfinished restore ends as well. Your account may already have the backup's data."
+    const val SETUP_ENDS = "Setting up sync is unfinished and ends as well."
     const val ALL_SYNCED = "Everything is synced. A backup is the only copy left after 30 days."
     const val NOT_SYNCED = "Changes not synced"
     const val NOT_DECIDED = "Conflicts not decided"

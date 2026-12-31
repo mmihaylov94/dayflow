@@ -8,21 +8,45 @@ import app.dayflow.account.AccountSync
 import app.dayflow.account.CredentialStore
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
+import app.dayflow.account.migrationFiles
+import app.dayflow.account.restoreFiles
+import app.dayflow.backup.AndroidBackupFileIo
+import app.dayflow.backup.AndroidPrivateDirectory
+import app.dayflow.backup.BackupPlatform
 import app.dayflow.backup.BackupStore
 import app.dayflow.backup.PendingRestoreMarker
+import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.Sha256BackupDigest
+import app.dayflow.backup.UnsavedWork
 import app.dayflow.sync.RoomSyncEngine
 import app.dayflow.sync.SessionSource
-import app.dayflow.sync.SyncEngine
+import app.dayflow.sync.SyncConnection
 import app.dayflow.sync.SyncScheduler
 import app.dayflow.sync.SyncSession
 import app.dayflow.sync.SyncSurroundings
 import app.dayflow.sync.bootstrap.BindingStep
 import app.dayflow.sync.bootstrap.RoomAccountSync
 import app.dayflow.sync.bootstrap.RoomBindingCoordinator
+import app.dayflow.sync.bootstrap.RoomBootstrapper
 import app.dayflow.sync.conflict.ConflictResolver
 import app.dayflow.sync.conflict.PlannerRepositories
 import app.dayflow.sync.conflict.RoomConflictResolver
+import app.dayflow.sync.conflict.RoomConflictStore
+import app.dayflow.sync.migration.MergeEntries
+import app.dayflow.sync.migration.MigrationFiles
+import app.dayflow.sync.migration.MigrationRunner
+import app.dayflow.sync.migration.MigrationStore
+import app.dayflow.sync.migration.RoomMigrations
+import app.dayflow.sync.migration.RoomSyncNotices
+import app.dayflow.sync.migration.SetupAccount
+import app.dayflow.sync.migration.UploadSession
+import app.dayflow.sync.restore.LocalPhase
+import app.dayflow.sync.restore.ReplaceJournal
+import app.dayflow.sync.restore.RestorePayload
+import app.dayflow.sync.restore.RestoreRunner
+import app.dayflow.sync.restore.RoomAccountRestores
 import app.dayflow.sync.syncParts
+import app.dayflow.sync.wire.KtorMigrationApi
 import app.dayflow.sync.wire.KtorSyncApi
 import io.ktor.client.engine.HttpClientEngine
 import kotlin.time.Clock
@@ -82,7 +106,7 @@ class DayflowStorage internal constructor(
     val dataEpoch: DataEpochCounter,
     /** Used by the account client of the dev channel only. */
     val accountBinding: AccountBindingStore,
-    /** For [createSyncEngine] and [createAccountSync] only. */
+    /** For [createSyncConnection] and [createAccountSync] only. */
     internal val database: DayflowDatabase,
 )
 
@@ -111,11 +135,14 @@ fun createDayflowStorage(context: Context, clock: Clock = Clock.System): Dayflow
 }
 
 /**
- * The sync engine on [storage]'s database, for the dev channel only; everyday calls nothing of it. Call it once per process.
- * [engine] and [baseUrl] reach the server and [credentials] holds the session. [scope] is the application's, because runs
- * live in it. [reconcileReminders] and [onFailure] are as in [SyncSurroundings].
+ * The channel's synchronization on [storage]'s database, for the dev channel only; everyday calls nothing of it. Call it once
+ * per process and [SyncConnection.start] it once. [engine] and [baseUrl] reach the server and [credentials] holds the session,
+ * which it names to nobody while the app is logging out. [scope] is the application's, because runs live in it.
+ * [reconcileReminders] and [onFailure] are as in [SyncSurroundings], and [platform] and [coordinator] are those of the app's
+ * backups.
  */
-fun createSyncEngine(
+fun createSyncConnection(
+    context: Context,
     storage: DayflowStorage,
     engine: HttpClientEngine,
     baseUrl: String,
@@ -125,36 +152,69 @@ fun createSyncEngine(
     scope: CoroutineScope,
     reconcileReminders: suspend () -> Unit,
     onFailure: (type: String) -> Unit,
+    platform: BackupPlatform,
+    coordinator: RestoreCoordinator,
     clock: Clock = Clock.System,
-): SyncEngine {
-    // Without a session no installation ID is asked for, because asking creates one and the account client does that.
-    val sessions = SessionSource { credentials.activeSession()?.let { credentials.syncSession(it) } }
-    val coordinator = bindingCoordinator(storage, credentials)
-    return RoomSyncEngine(
-        database = storage.database,
-        epoch = storage.dataEpoch,
-        parts = syncParts(storage.database, storage.dataEpoch, clock, KtorSyncApi(engine, baseUrl)),
-        sessions = sessions,
+): SyncConnection {
+    val database = storage.database
+    val epoch = storage.dataEpoch
+    val api = KtorSyncApi(engine, baseUrl)
+    val uploads = KtorMigrationApi(engine, baseUrl)
+    val parts = syncParts(database, epoch, clock, api)
+    val bindings = bindingCoordinator(storage, credentials)
+    val notices = RoomSyncNotices(database, epoch)
+    val bootstrapper = parts.bootstrapper as RoomBootstrapper
+    val store = MigrationStore(database, epoch)
+    val directory = AndroidPrivateDirectory(context, migrationFiles(context))
+    val files = MigrationFiles(database, directory, Sha256BackupDigest, clock, platform.appVersion)
+    val unsaved = UnsavedWork(epoch, coordinator)
+    val runner = MigrationRunner(
+        database, epoch, store, files, directory, uploads, bootstrapper,
+        MergeEntries(database, RoomConflictStore(database), clock), notices, platform::deliveredMarks, bindings::abandonMigration, unsaved,
+    )
+    val documents = AndroidBackupFileIo(context)
+    val copies = AndroidPrivateDirectory(context, restoreFiles(context))
+    val journals = ReplaceJournal(database, epoch, notices)
+    val payloads = RestorePayload(copies, documents, Sha256BackupDigest, clock, platform.appVersion)
+    val restorer = RestoreRunner(
+        epoch, journals, payloads, UploadSession(uploads, copies), bootstrapper,
+        LocalPhase(database, epoch, journals, payloads, Sha256BackupDigest, bootstrapper, notices, platform, coordinator, unsaved),
+    )
+    val syncEngine = RoomSyncEngine(
+        database = database,
+        epoch = epoch,
+        parts = parts,
+        // Without a session no installation ID is asked for, because asking creates one and the account client does that.
+        sessions = SessionSource { credentials.activeSession()?.let { credentials.syncSession(it) } },
         // The run's own session decides; the email is only shown.
         bind = { session ->
-            coordinator.ensure(session, session?.let { credentials.activeSession()?.takeIf { stored -> stored.accountId == it.accountId }?.email })
+            bindings.ensure(session, session?.let { credentials.activeSession()?.takeIf { stored -> stored.accountId == it.accountId }?.email })
         },
         app = SyncSurroundings(scope, scheduler, appVersion, reconcileReminders, onFailure),
         clock = clock,
+        migration = runner,
+        restore = restorer,
     )
+    val account: suspend () -> SetupAccount? = { credentials.activeSession()?.let { SetupAccount(credentials.syncSession(it), it.email) } }
+    val migrations = RoomMigrations(
+        database, bindings, store, files, runner, notices, syncEngine, syncEngine, account,
+        syncApi = api, migrationApi = uploads, documents = documents, digest = Sha256BackupDigest, platform = platform, scope = scope,
+    )
+    val restores = RoomAccountRestores(
+        database, epoch, journals, payloads, restorer, notices, unsaved, syncEngine, syncEngine, account,
+        syncApi = api, migrationApi = uploads, digest = Sha256BackupDigest, clock = clock, scope = scope,
+    )
+    return SyncConnection(syncEngine, scheduler, migrations, restores, notices)
 }
 
-/**
- * What the account client needs of synchronization, over [engine] and [scheduler] on the same [storage] and [credentials] as
- * [createSyncEngine] got.
- */
-fun createAccountSync(storage: DayflowStorage, credentials: CredentialStore, engine: SyncEngine, scheduler: SyncScheduler): AccountSync {
+/** What the account client needs of synchronization, over the [sync] that was made for the same [storage] and [credentials]. */
+fun createAccountSync(storage: DayflowStorage, credentials: CredentialStore, sync: SyncConnection): AccountSync {
     val coordinator = bindingCoordinator(storage, credentials)
     val ensure: suspend () -> BindingStep = {
         val session = credentials.activeSession()
         coordinator.ensure(session?.let { credentials.syncSession(it) }, session?.email)
     }
-    return RoomAccountSync(storage.database, coordinator, ensure, engine, scheduler)
+    return RoomAccountSync(storage.database, coordinator, ensure, sync.engine, sync.scheduler, sync.migrations, sync.restores)
 }
 
 /**

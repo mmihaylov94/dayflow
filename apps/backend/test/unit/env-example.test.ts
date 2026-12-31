@@ -55,6 +55,10 @@ test('the sync transaction timeout and work budget placeholders are the defaults
   }
 });
 
+test('no proxy is trusted by default (V3-18)', () => {
+  assert.equal(value('TRUSTED_PROXY_ADDRESSES'), CONFIG_DEFAULTS.TRUSTED_PROXY_ADDRESSES);
+});
+
 test('Google sign-in is opt-in and needs only the public Web client ID', () => {
   assert.ok(lines.includes('# GOOGLE_WEB_CLIENT_ID=<web-client-id>.apps.googleusercontent.com'));
   assert.ok(!lines.some((line) => line.startsWith('GOOGLE_') || line.includes('CLIENT_SECRET')));

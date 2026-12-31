@@ -8,6 +8,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { PRISMA_CLIENT } from '../database/prisma.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { AccountController, AuthController } from './auth.controller.js';
+import { clientAddress } from './client-address.js';
 import { keyedDigest, MINUTE, takeAttempt } from './storage.js';
 
 /** IPv4, including mapped addresses, or an IPv6 /64 irrespective of text representation. */
@@ -25,9 +26,11 @@ export class AuthRateGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getClass() !== AuthController && context.getClass() !== AccountController) return true;
-    const { socket } = context.switchToHttp().getRequest<IncomingMessage>();
-    // Never use forwarding headers. The operation key is independent of URL spelling.
-    const network = socket.remoteAddress ? networkKey(socket.remoteAddress) : 'unknown';
+    const { socket, headers } = context.switchToHttp().getRequest<IncomingMessage>();
+    // A forwarding header counts only from a configured proxy (TRUSTED_PROXY_ADDRESSES).
+    const address = clientAddress(socket.remoteAddress, headers['x-forwarded-for'], this.config.trustedProxyAddresses);
+    // The operation key is independent of URL spelling.
+    const network = address ? networkKey(address) : 'unknown';
     const key = keyedDigest(this.config.authSecret, 'ip', context.getHandler().name, network);
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(30403, hashtext(${key}))`;

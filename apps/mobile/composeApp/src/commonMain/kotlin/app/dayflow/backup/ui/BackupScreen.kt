@@ -58,7 +58,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
+import app.dayflow.account.ui.AccountText
+import app.dayflow.account.ui.ScrollingDialog
 import app.dayflow.backup.BackupCounts
+import app.dayflow.backup.BackupSummary
 import app.dayflow.backup.ReminderSync
 import app.dayflow.planner.CompactTopBar
 import app.dayflow.planner.ListMaxContentWidth
@@ -67,6 +70,8 @@ import app.dayflow.planner.PlannerIcons
 import app.dayflow.planner.rememberIs24HourFormat
 import app.dayflow.reminder.NotificationAccess
 import app.dayflow.reminder.ReminderAccessController
+import app.dayflow.sync.restore.ui.RestoreTestTags
+import app.dayflow.sync.restore.ui.RestoreText
 import app.dayflow.theme.LocalDayflowColors
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
@@ -81,6 +86,7 @@ object BackupTestTags {
     const val RESTORE = "backup_restore"
     const val PRIMARY = "backup_primary_action"
     const val CANCEL = "backup_cancel"
+    const val SAVED_COPY = "backup_saved_copy"
 }
 
 /** The Backup screen's callbacks (see [BackupViewModel]). */
@@ -95,6 +101,8 @@ class BackupScreenActions(
     val onRetryRestore: () -> Unit,
     val onCancel: () -> Unit,
     val onDone: () -> Unit,
+    val onExportSavedCopy: () -> Unit = {},
+    val onConfirmAccountRestore: () -> Unit = {},
 )
 
 /**
@@ -102,7 +110,10 @@ class BackupScreenActions(
  * and "Backup and restore", then the page for [state]'s phase, with the step's actions pinned at the bottom. Back is
  * disabled while restoring (the toolbar arrow greys out; system Back does nothing). Progress text is a polite live
  * region and every target is at least 48 dp. [access] drives the Restored notification notice live, so allowing
- * notifications removes its line. Dates use the locale formatter ([LocalTaskDateFormat]) in [timeZone].
+ * notifications removes its line. Dates use the locale formatter ([LocalTaskDateFormat]) in [timeZone]. [savedCopy] is how
+ * the export of the backup goes that Dayflow made before the device joined an account (V3-17); null: there is none.
+ * [accountRestore] shows the restore into the account that is under way, and [isBound] says that a restore is one into the account.
+ * [isExportRunning]: also an export that this page no longer shows.
  */
 @Composable
 fun BackupScreen(
@@ -112,6 +123,10 @@ fun BackupScreen(
     access: ReminderAccessController,
     timeZone: TimeZone,
     actions: BackupScreenActions,
+    savedCopy: BackupPhase? = null,
+    accountRestore: (@Composable () -> Unit)? = null,
+    isBound: Boolean = false,
+    isExportRunning: Boolean = false,
 ) {
     LaunchedEffect(Unit) { actions.onShown() }
     backHandler(true, actions.onBack)
@@ -151,7 +166,14 @@ fun BackupScreen(
                 ) {
                     when (phase) {
                         BackupPhase.Idle, BackupPhase.Exporting, is BackupPhase.ExportSaved, is BackupPhase.ExportFailed ->
-                            BackupPage(state, actions)
+                            BackupPage(state, actions, savedCopy, accountRestore, isBound)
+                        BackupPhase.Preparing -> StatusRow(RestoreText.PREPARING, RestoreText.PREPARING_BODY, takeFocus = true)
+                        is BackupPhase.NotNow -> {
+                            StepHeading(RestoreText.NOT_NOW, focusKey = phase)
+                            Text(phase.reason, style = MaterialTheme.typography.bodyLarge)
+                            Text(BackupText.NOTHING_CHANGED, style = MaterialTheme.typography.bodyLarge)
+                        }
+                        is BackupPhase.AccountPreview -> AccountPreviewPage(phase, timeZone)
                         BackupPhase.Validating -> StatusRow(BackupText.VALIDATING, body = null, takeFocus = true)
                         is BackupPhase.Invalid -> {
                             StepHeading(BackupText.INVALID_TITLE, focusKey = phase)
@@ -171,6 +193,7 @@ fun BackupScreen(
             }
         }
     }
+    if (phase is BackupPhase.AccountPreview && phase.isConfirming) AccountRestoreDialog(phase, isExportRunning, actions)
     if (phase is BackupPhase.Preview && phase.isConfirming) {
         AlertDialog(
             onDismissRequest = actions.onDismissConfirmation,
@@ -186,7 +209,13 @@ fun BackupScreen(
 
 /** Idle, exporting and the export results: the sensitivity card, then Export and Restore. */
 @Composable
-private fun ColumnScope.BackupPage(state: BackupUiState, actions: BackupScreenActions) {
+private fun ColumnScope.BackupPage(
+    state: BackupUiState,
+    actions: BackupScreenActions,
+    savedCopy: BackupPhase?,
+    accountRestore: (@Composable () -> Unit)?,
+    isBound: Boolean,
+) {
     val phase = state.phase
     val canStart = state.canStart
     InfoCard(BackupText.PRIVACY_TITLE) {
@@ -206,8 +235,24 @@ private fun ColumnScope.BackupPage(state: BackupUiState, actions: BackupScreenAc
             else -> Unit
         }
     }
-    Section(BackupText.RESTORE_HEADING, BackupText.RESTORE_BODY) {
-        OutlinedButton(
+    if (savedCopy != null) {
+        Section(BackupText.SAVED_COPY_HEADING, BackupText.SAVED_COPY_BODY) {
+            OutlinedButton(
+                onClick = actions.onExportSavedCopy,
+                enabled = canStart && savedCopy != BackupPhase.Exporting,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(BackupTestTags.SAVED_COPY),
+            ) { Text(BackupText.SAVED_COPY_ACTION, textAlign = TextAlign.Center) }
+            when (savedCopy) {
+                BackupPhase.Exporting -> StatusRow(BackupText.EXPORTING, body = null)
+                is BackupPhase.ExportSaved -> ExportSaved(savedCopy.counts)
+                is BackupPhase.ExportFailed -> ExportFailed(savedCopy, onRetry = actions.onExportSavedCopy)
+                else -> Unit
+            }
+        }
+    }
+    Section(BackupText.RESTORE_HEADING, if (isBound) RestoreText.SECTION else BackupText.RESTORE_BODY) {
+        if (accountRestore != null) accountRestore() else OutlinedButton(
             onClick = actions.onChooseFile,
             enabled = canStart,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -216,14 +261,69 @@ private fun ColumnScope.BackupPage(state: BackupUiState, actions: BackupScreenAc
     }
 }
 
+/** The checked copy, and that it replaces the whole account and not only this device. */
+@Composable
+private fun AccountPreviewPage(phase: BackupPhase.AccountPreview, timeZone: TimeZone) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        BackupContents(phase.ready.summary, phase.ready.id, timeZone)
+        WarningCard(RestoreText.REPLACES_TITLE) {
+            Text(RestoreText.replaces(phase.ready.email), style = MaterialTheme.typography.bodyMedium)
+            Text(RestoreText.REPLACES_HERE, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (phase.isStarting) StatusRow(RestoreText.STARTING, body = null, takeFocus = true)
+        phase.problem?.let(RestoreText::problem)?.let { problem ->
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(phase) { runCatching { focus.requestFocus() } }
+            StatusSurface(error = true) { Text(problem, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.focusRequester(focus).focusable()) }
+        }
+    }
+}
+
+/** The last question before the account is replaced, with the way to keep what would go. */
+@Composable
+private fun AccountRestoreDialog(phase: BackupPhase.AccountPreview, isExportRunning: Boolean, actions: BackupScreenActions) {
+    // One that was started before this preview may still run. The next one and the restore wait for it.
+    val export = if (isExportRunning) BackupPhase.Exporting else phase.export
+    val isExporting = export == BackupPhase.Exporting
+    ScrollingDialog(
+        title = RestoreText.CONFIRM_TITLE,
+        onDismissRequest = actions.onDismissConfirmation,
+        buttons = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val button = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                OutlinedButton(actions.onExport, button.testTag(RestoreTestTags.EXPORT), enabled = !isExporting) { Text(BackupText.EXPORT_ACTION, textAlign = TextAlign.Center) }
+                Button(actions.onConfirmAccountRestore, button.testTag(RestoreTestTags.CONFIRM), enabled = !isExporting) { Text(RestoreText.RESTORE, textAlign = TextAlign.Center) }
+                TextButton(actions.onDismissConfirmation, button) { Text(BackupText.CANCEL, textAlign = TextAlign.Center) }
+            }
+        },
+    ) {
+        Text(RestoreText.confirmBody(phase.ready.email))
+        RestoreText.pending(phase.ready.pending)?.let { Text(it) }
+        Text(RestoreText.LATER_CHANGES)
+        AccountText.export(export)?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+    }
+}
+
 @Composable
 private fun PreviewPage(phase: BackupPhase.Preview, timeZone: TimeZone) {
-    val summary = phase.loaded.summary
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        BackupContents(phase.loaded.summary, phase.loaded, timeZone)
+        // The current-device card: the same rows from this device's data now, without Display settings.
+        InfoCard(BackupText.DEVICE_HEADING) { Counts(phase.loaded.currentCounts, displaySettings = null) }
+        WarningCard(BackupText.REPLACES_TITLE) {
+            Text(BackupText.REPLACES_BODY, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** The preview's title, when and with what the backup was made, and what is in it. */
+@Composable
+private fun BackupContents(summary: BackupSummary, focusKey: Any, timeZone: TimeZone) {
     val created = summary.metadata.createdAt.toLocalDateTime(timeZone)
     val dates = LocalTaskDateFormat.current
     val time = dates.time(created.time, rememberIs24HourFormat())
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        StepHeading(BackupText.PREVIEW_TITLE, focusKey = phase.loaded)
+        StepHeading(BackupText.PREVIEW_TITLE, focusKey = focusKey)
         MutedText(
             BackupText.backupFrom(dates.fullDate(created.date), time) + "\n" +
                 BackupText.madeWith(summary.metadata.appVersion.name),
@@ -235,11 +335,6 @@ private fun PreviewPage(phase: BackupPhase.Preview, timeZone: TimeZone) {
                 modifier = Modifier.semantics { heading() },
             )
             Counts(summary.counts, displaySettings = BackupText.displaySettings(summary.metadata.formatVersion))
-        }
-        // The current-device card: the same rows from this device's data now, without Display settings.
-        InfoCard(BackupText.DEVICE_HEADING) { Counts(phase.loaded.currentCounts, displaySettings = null) }
-        WarningCard(BackupText.REPLACES_TITLE) {
-            Text(BackupText.REPLACES_BODY, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -302,11 +397,8 @@ private fun Counts(c: BackupCounts, displaySettings: String?) {
 private fun RestoredPage(phase: BackupPhase.Restored, access: ReminderAccessController, timeZone: TimeZone) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         StepHeading(BackupText.RESTORED_TITLE, focusKey = phase.restoreId)
-        Text(
-            BackupText.restoredBody(shortDate(phase.summary.metadata.createdAt, timeZone)),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        if (phase.summary.counts.hasDraft) Text(BackupText.DRAFT_REOPENS, style = MaterialTheme.typography.bodyLarge)
+        phase.summary?.let { Text(BackupText.restoredBody(shortDate(it.metadata.createdAt, timeZone)), style = MaterialTheme.typography.bodyLarge) }
+        if (phase.summary?.counts?.hasDraft == true) Text(BackupText.DRAFT_REOPENS, style = MaterialTheme.typography.bodyLarge)
         // The reminder lines, in this order: pending (owner-approved), notifications, exact timing. The access lines were
         // decided at the commit and then follow the live access, so granting one removes its line at once.
         val pending = phase.reminderSync == ReminderSync.Pending
@@ -492,6 +584,10 @@ private fun MutedText(text: String, modifier: Modifier = Modifier) {
 private fun BackupFooter(phase: BackupPhase, actions: BackupScreenActions) {
     val (secondary, primary) = when (phase) {
         is BackupPhase.Invalid -> (BackupText.CANCEL to actions.onCancel) to (BackupText.CHOOSE_ANOTHER_FILE to actions.onChooseFile)
+        is BackupPhase.NotNow -> (BackupText.CANCEL to actions.onCancel) to (BackupText.CHOOSE_ANOTHER_FILE to actions.onChooseFile)
+        BackupPhase.Preparing -> null to (BackupText.CANCEL to actions.onCancel)
+        is BackupPhase.AccountPreview ->
+            if (phase.isStarting) return else (BackupText.CANCEL to actions.onCancel) to (RestoreText.RESTORE_ACTION to actions.onRequestReplace)
         is BackupPhase.Preview -> (BackupText.CANCEL to actions.onCancel) to (BackupText.REPLACE_ACTION to actions.onRequestReplace)
         is BackupPhase.Restored -> null to (BackupText.DONE to actions.onDone)
         is BackupPhase.RestoreFailed ->

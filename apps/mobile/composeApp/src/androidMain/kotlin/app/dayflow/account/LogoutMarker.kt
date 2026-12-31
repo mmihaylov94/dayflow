@@ -31,6 +31,7 @@ class LogoutMarker(context: Context) {
         val newestChange: Long = 0,
         val conflictIds: Set<String> = emptySet(),
         val draft: Long? = null,
+        val restoreId: String? = null,
     )
 
     /** False also when it cannot be read: without a certain mark nothing is removed. */
@@ -49,14 +50,14 @@ class LogoutMarker(context: Context) {
         if (content.begun) return PendingWipe(hasBegun = true, agreed = null)
         return PendingWipe(
             hasBegun = false,
-            WaitingChanges(content.pending, content.conflicts, content.newestChange, content.conflictIds, content.draft),
+            WaitingChanges(content.pending, content.conflicts, content.newestChange, content.conflictIds, content.draft, content.restoreId),
         )
     }
 
     /** The user agreed to lose [agreed]. A removal that has begun stays so. */
     internal fun confirm(agreed: WaitingChanges) {
         if (read()?.hasBegun == true) return
-        write(Content(begun = false, agreed.pending, agreed.conflicts, agreed.newestChange, agreed.conflictIds, agreed.draft))
+        write(Content(begun = false, agreed.pending, agreed.conflicts, agreed.newestChange, agreed.conflictIds, agreed.draft, agreed.restoreId))
     }
 
     /** Something is gone, or goes whatever waits. */
