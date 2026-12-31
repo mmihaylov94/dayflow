@@ -150,7 +150,8 @@ jobs:
       - name: Test, lint and build the app
         # build includes shared-code checks, common/Room host tests, lint and APK assembly.
         # --continue collects independent failures but still exits unsuccessfully on failure.
-        run: ./gradlew --no-daemon --stacktrace --continue build
+        # Give APK packaging more heap and limit concurrent work on the runner.
+        run: ./gradlew --no-daemon --stacktrace --continue --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' build
 
       - name: Check committed Room schemas match the build
         run: |

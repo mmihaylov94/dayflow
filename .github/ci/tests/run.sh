@@ -474,7 +474,7 @@ for line in \
   "          cache-provider: basic" \
   "          cache-read-only: \${{ github.event.pull_request.head.repo.full_name != github.repository }}" \
   "          validate-wrappers: true" \
-  "        run: ./gradlew --no-daemon --stacktrace --continue build" \
+  "        run: ./gradlew --no-daemon --stacktrace --continue --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' build" \
   "          schema_changes=\"\$(git status --porcelain --untracked-files=all -- composeApp/schemas)\"" \
   "            echo '::error::Room schemas changed during the build. Review and commit the exported schemas.'" \
   "        if: \${{ always() }}" \

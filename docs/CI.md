@@ -69,8 +69,11 @@ installed SDK Platform 37.1 / Build Tools 36.0.0. It first runs `.github/ci/mobi
 (`apps/mobile` must not reference another application), then runs from `apps/mobile`:
 
 ~~~bash
-./gradlew --no-daemon --stacktrace --continue build
+./gradlew --no-daemon --stacktrace --continue --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' build
 ~~~
+
+CI allows a 4 GiB Gradle heap and two workers to reduce memory pressure during APK packaging.
+Local builds retain the 2 GiB project default.
 
 This runs shared `commonTest` and Robolectric/Room host tests, the shared-source Android-import
 check, Android lint of the `everyday` and `dev` debug variants, the merged-manifest check of all four
