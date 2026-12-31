@@ -53,7 +53,7 @@ node tools/infra/check-acceptance.ts --final
 
 | Acceptance ID | Requirement | Implementation reference | Test or other evidence | Verification status | Outstanding release-stage requirement |
 | --- | --- | --- | --- | --- | --- |
-| AC-MR1 | Mobile builds with Gradle alone | `.github/workflows/android-ci.yml` | `android-ci.yml › run: ./gradlew --no-daemon --stacktrace --continue build` | Verified automatically | None |
+| AC-MR1 | Mobile builds with Gradle alone | `.github/workflows/android-ci.yml` | `android-ci.yml › run: ./gradlew --no-daemon --stacktrace --continue --max-workers=2 '-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8' build` | Verified automatically | None |
 | AC-MR2 | pnpm workspace; no Nx or Turborepo | `pnpm-workspace.yaml` | `backend-ci.yml › Install the workspace from the lockfile`, `pnpm-workspace.yaml › apps/mobile is a Gradle project and never a workspace member`, no check looks for Nx or Turborepo; neither is in the lockfile | Verified automatically | None |
 | AC-MR3 | No imports between applications, checked in CI | `tools/boundaries/check.ts`, `.github/ci/mobile-boundary.sh` | `check.test.ts › 'relative-escape': 'violation'`, `backend-ci.yml › Check application boundaries`, `android-ci.yml › Check that apps/mobile references no other application` | Verified automatically | None |
 | AC-MR4 | Only the backend has PostgreSQL drivers or credentials | `tools/boundaries/check.ts` | `check.test.ts › a PostgreSQL URL in another application is flagged`, `check.test.ts › every listed driver or ORM is flagged` | Verified automatically | None |
