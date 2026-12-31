@@ -88,8 +88,10 @@ ExecStop=-/usr/sbin/iptables --wait 10 --delete OUTPUT --proto tcp --destination
 Then `sudo systemctl restart dayflow-metadata.service` and the check of step B9. During the restart every program can reach the
 service for a moment: do it before the role gets its policy, or detach the policy first.
 
-To take an exception back, remove its two lines with the same command, then delete only its own rule. Do not stop the unit: the
-rule that keeps everybody else out must stay in force. Then check as in step B9. CI does not rehearse exceptions.
+To take an exception back, remove its two lines with the same command, but leave the line `[Service]`: systemd does not save an
+empty file, and the exception would return at the next start. `systemctl cat dayflow-metadata.service` must no longer show the
+two lines. Then delete only the exception's own rule. Do not stop the unit: the rule that keeps everybody else out must stay in
+force. Then check as in step B9, and that this user now gets `000` too. CI does not rehearse exceptions or an active ufw.
 
 ```bash
 sudo iptables --wait 10 --delete OUTPUT --proto tcp --destination 169.254.169.254 --match owner --uid-owner <user> --jump ACCEPT
@@ -111,7 +113,7 @@ Every step needs the owner's approval at the time. Nothing below has been run. T
    `/etc/dayflow/host.env` (mode 0600), and replace every placeholder.
 5. Build the PostgreSQL image (below) and push the first backend image. *Deploy staging* does the second:
    on a host without a release its last step fails, and the image is in the registry.
-6. Enable `systemd/dayflow-metadata.service` (adaptation point 4), without which the preflight stops. Then
+6. Install and enable `systemd/dayflow-metadata.service` (adaptation point 4), without which the preflight stops. Then
    `bash /opt/dayflow/staging/bin/deploy.sh <image@digest> <revision> --first-install`. It creates
    the database and the backup repository, migrates, starts the backend and makes a full backup.
 7. Copy `systemd/*` to `/etc/systemd/system`, then enable `dayflow-staging.service` and every timer.
