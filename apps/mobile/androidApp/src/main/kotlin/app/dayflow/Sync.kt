@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 private const val LOG_TAG = "DayflowSync"
 
 /**
- * The dev channel's synchronization: the shared engine over the same HTTP engine as the accounts, and WorkManager for the
+ * Dayflow's synchronization: the shared engine over the same HTTP engine as the accounts, and WorkManager for the
  * runs without an open app. It runs when the process starts and whenever the app returns to the foreground. The first run with
  * a session binds an installation without data of its own and gives it work. One that is not bound gets none and sends nothing.
  *

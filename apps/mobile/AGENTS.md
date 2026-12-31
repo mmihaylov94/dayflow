@@ -18,12 +18,12 @@ For Android UI/UX work, also read the relevant sections of [docs/DESIGN.md](../.
 ## Build channels
 
 - Product flavors exist only in `androidApp` (D-194): `everyday` (`app.dayflow`, the owner's installed planner) and `dev` (`app.dayflow.dev`, "Dayflow Dev"). Never change the everyday application ID, name, icon or signing.
-- Everyday has no `INTERNET`, no accounts and no new runnable component until V3-19 (D-166). Declare a dependency that adds any of them with `devImplementation`, and put its components in `androidApp/src/dev`.
+- Everyday connects only to https://dayflow-api.mihaylov.io. Dev alone may use the emulator HTTP exception.
 - `:androidApp:checkMergedManifests` enforces this for every variant, in `check` and before an APK is packaged. Extending its everyday baseline needs the owner's approval.
 - Build authorities, permissions and other device-wide names from `${applicationId}` or `packageName`, so both apps can be installed together.
-- Accounts (V3-14) are dev only: `androidApp/src/dev` wires the HTTP engine, the Keystore store and Google through `createAccounts`, and `src/everyday` returns null. The manifest check also compares dev's network security config and backup rules with the approved list; change both together. The Google double exists only in `src/devDebug`; never reference it elsewhere.
-- Synchronization (V3-15, V3-16) is dev only: `createSync` in `androidApp/src/dev` wires the engine and WorkManager, and `src/everyday` returns null. WorkManager is a `devImplementation` dependency; the manifest check keeps its components out of everyday.
-- Migration and account restore (V3-17) are dev only and use the same wiring (`RoomMigrations`, `RoomAccountRestores`). Store a step before the request it is about, let only an answer with one of Dayflow's own codes decide, and never send a commit again after a cancel. Keep account files only in `files/sync` and `noBackupFilesDir/restore`, written through `AndroidPrivateDirectory`; a new place also needs the account wipe, the dev backup rules and the manifest check.
+- Both channels use shared account wiring, backup exclusions and WorkManager. Only devDebug may contain the Google test double.
+- Keep the original signing key and increment the version code for phone upgrades.
+- Migration and account restore (V3-17) use the same wiring (`RoomMigrations`, `RoomAccountRestores`). Store a step before the request it is about, let only an answer with one of Dayflow's own codes decide, and never send a commit again after a cancel. Keep account files only in `files/sync` and `noBackupFilesDir/restore`, written through `AndroidPrivateDirectory`; a new place also needs the account wipe, the shared backup rules and the manifest check.
 - The live two-client suite (`composeApp/src/androidHostTest/kotlin/app/dayflow/live`) runs through `android-host-tests` against a disposable local test backend and is skipped unless `-Ddayflow.live.backend=<url>` is passed. The comment on `LiveTest` in `LiveScene.kt` says how to start the backend and run it.
 - Device tests of the week picker use a fixed local date, because the picker marks today with an outline and names it in that week's spoken label, in both apps.
 - Channel configuration is `BuildChannelConfig` in `androidApp`; shared code must not read it directly.

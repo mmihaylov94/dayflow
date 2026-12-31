@@ -99,7 +99,7 @@ class DayflowApplication : Application(), ReminderHost {
         )
     }
 
-    /** The channel's accounts (V3-14): null in everyday, whose planner then waits for nothing. First used after [onCreate]. */
+    /** The channel's accounts (V3-14): shared by both channels. First used after [onCreate]. */
     val accounts: AccountController? by lazy {
         createAccounts(AccountsHost(this, buildChannelConfig, storage, sync))
     }
@@ -112,7 +112,7 @@ class DayflowApplication : Application(), ReminderHost {
         if (buildChannelConfig.accountsEnabled && buildChannelConfig.backendBaseUrl != null) LogoutMarker(this) else null
     }
 
-    /** The channel's synchronization, set in [onCreate]: null in everyday, which has no engine and no work. */
+    /** The channel's synchronization, set in [onCreate]: shared by both channels. */
     var sync: SyncConnection? = null
         private set
 
@@ -153,7 +153,7 @@ class DayflowApplication : Application(), ReminderHost {
             reminderNotifications.ensureChannel()
             runReminderChecks(taskRepository.observeReminderCandidates(), reminderReconciler::reconcileSafely)
         }
-        // Before any activity starts, because dev's follows them. Everyday's returns null without opening the storage.
+        // Initialize synchronization before the first activity starts in either channel.
         sync = createSync(this) { storage }
         // The accounts finish a logout that an earlier process confirmed, also when no screen opens. Until then reminders
         // pause and the credential store names no account, so nothing above can use the old data.

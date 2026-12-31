@@ -397,6 +397,7 @@ function checkConfiguration(files: Record<string, string>): string[] {
 // ---- Public repository (B18) --------------------------------------------------------------------
 
 const HOSTS = [
+  /^ghcr\.io$/,
   /^dayflow-api\.mihaylov\.io$/, /^smtp\.gmail\.com$/, /(?:^|\.)amazonaws\.com$/, /^apps\.googleusercontent\.com$/, /^token\.actions\.githubusercontent\.com$/,
   /^(?:apt-archive|www)\.postgresql\.org$/, /^docs\.aws\.amazon\.com$/, /^github\.com$/, /^pgbackrest\.org$/, /^www\.prisma\.io$/, /^hub\.docker\.com$/, /^myaccount\.google\.com$/,
 ];

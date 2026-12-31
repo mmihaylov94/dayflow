@@ -70,31 +70,32 @@ class WipeInventoryTest {
         assertEquals(stores.mapValues { it.value.first }.toSortedMap(), found.toSortedMap())
     }
 
-    /** D-166: the everyday app builds nothing that brings its data into an account, and nothing that restores one. */
     @Test
-    fun everydayNeverMeetsTheMigration() {
+    fun sharedMigrationWiringIsUnique() {
+        val doubles = sources("../androidApp/src").filter { "GoogleDouble(" in code(it) }
+        assertTrue("/src/devDebug/" in doubles.single().invariantSeparatorsPath)
+
         val names = Regex("\\b(?:createSyncConnection|createAccountSync|createConflictResolver)\\b\\(|\\b(?:AndroidPrivateDirectory|RoomMigrations|MigrationRunner|KtorMigrationApi|RoomAccountRestores|RestoreRunner|RestorePayload|ReplaceJournal|LocalPhase)\\b")
         val uses = sources("../androidApp/src").flatMap { file -> names.findAll(code(file)).map { file.invariantSeparatorsPath.substringAfter("/src/") to it.value } }
         assertEquals(
             setOf(
-                "dev/kotlin/app/dayflow/Sync.kt" to "createSyncConnection(",
-                "dev/kotlin/app/dayflow/Sync.kt" to "createConflictResolver(",
-                "dev/kotlin/app/dayflow/Accounts.kt" to "createAccountSync(",
+                "main/kotlin/app/dayflow/Sync.kt" to "createSyncConnection(",
+                "main/kotlin/app/dayflow/Sync.kt" to "createConflictResolver(",
+                "main/kotlin/app/dayflow/Accounts.kt" to "createAccountSync(",
             ),
             uses.toSet(),
         )
         assertEquals(3, uses.size)
     }
 
-    /** D-166: the everyday app has no logout, looks for none and starts as before. */
     @Test
-    fun everydayNeverMeetsTheWipe() {
+    fun sharedWipeWiringIsUnique() {
         val names = Regex("\\b(?:createAccountWipe|AndroidAccountWipe|PlannerWipe|LogoutMarker|clearAll)\\b\\(")
         val uses = sources("../androidApp/src").flatMap { file -> names.findAll(code(file)).map { file.name to it.value } }
         assertEquals(setOf("Accounts.kt" to "createAccountWipe(", "DayflowApplication.kt" to "LogoutMarker("), uses.toSet())
         assertEquals(2, uses.size)
         val wipe = sources("../androidApp/src").single { "createAccountWipe(" in code(it) }.invariantSeparatorsPath
-        assertTrue("/src/dev/" in wipe, wipe)
+        assertTrue("/src/main/" in wipe, wipe)
 
         val application = code(File("../androidApp/src/main/kotlin/app/dayflow/DayflowApplication.kt")).replace(Regex("\\s+"), " ")
         assertTrue("if (buildChannelConfig.accountsEnabled && buildChannelConfig.backendBaseUrl != null) LogoutMarker(this) else null" in application)

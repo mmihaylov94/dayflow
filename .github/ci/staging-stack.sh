@@ -17,6 +17,8 @@ ready() { client expect GET /health/ready 200; }
 # ------------------------------------------------------------------------------------------------
 step 'Images: build'
 build_images
+step 'Shared staging: release against an independently owned PostgreSQL 18 database'
+bash .github/ci/shared-staging.sh
 # Release 2 is the same code; 3 never starts; 4 brings a migration; 5 brings another one and never
 # starts; 6 is 5 repaired; 7 brings a migration that fails in its SQL; 8 is 7 repaired.
 derive() { docker build --quiet --tag "dayflow-ci-backend:$1" - > /dev/null; }

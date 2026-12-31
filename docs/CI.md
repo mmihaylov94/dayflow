@@ -1,5 +1,7 @@
 # Pull request CI
 
+> **Current staging (31 December 2026).** [Shared EC2 setup](../infrastructure/shared-staging/README.md) supersedes the dedicated AWS deployment and separate activation gate. GitHub Packages, Compose, local `.env` and shared PostgreSQL are the deployment path. Everyday now connects over HTTPS. Earlier rollout steps below are historical wherever they differ.
+
 Two workflows check every pull request whose **target is `main`**: [Android CI](../.github/workflows/android-ci.yml) (required check **Android checks**) and [Backend CI](../.github/workflows/backend-ci.yml) (check **Backend checks**). Both checks are required by the Protect main ruleset (the owner completed and verified that on 2026-12-17). Both are path-aware (delivered by V3-02, proposal P-88, approved by the owner on 2026-12-17): they always run, a `changes` job selects the other jobs, and an always-running gate job reports the required check. Build jobs check out the exact `pull_request.head.sha`, so results correspond to the proposed branch commit. The design and the rejected alternatives are in [MONOREPO section 7](MONOREPO.md#7-continuous-integration). A third workflow, *Deploy staging*, is started only by hand and is not a check ([The deploy workflow](#the-deploy-workflow)).
 
 ## When it runs

@@ -14,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /**
- * The dev channel's accounts (V3-14): Ktor on the platform's HttpURLConnection, so the network security config applies to
+ * Dayflow's accounts (V3-14): Ktor on the platform's HttpURLConnection, so the network security config applies to
  * it, the Keystore-encrypted credential store and Google through Credential Manager.
  */
 internal fun createAccounts(host: AccountsHost): AccountController? {
