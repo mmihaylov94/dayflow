@@ -1,0 +1,9 @@
+[Unit]
+Description=Hourly Dayflow account purge
+
+[Timer]
+OnCalendar=*-*-* *:45:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
