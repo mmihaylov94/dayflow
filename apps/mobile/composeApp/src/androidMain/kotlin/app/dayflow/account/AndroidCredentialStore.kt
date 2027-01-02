@@ -22,14 +22,15 @@ import kotlinx.serialization.json.Json
  * atomically:
  *
  * - `installation-id`: the random UUID of this installation. Nothing here deletes it.
- * - `session.bin`: the token, account ID and email, encrypted by [cipher] with the installation ID as associated data,
+ * - `session.bin`: the token and the account's ID, email and name, encrypted by [cipher] with the installation ID as associated data,
  *   so a file copied from another installation cannot be read.
  * - `account.json`: the account ID and email in plain text, neither of them a credential. It outlives the session, so a
  *   device whose key was lost still knows which account it belongs to.
  *
- * `account.json` without a readable `session.bin` means that the session ended. The device belongs to nobody only while
- * neither file exists: one that exists and cannot be read stands for an unknown account and stays until [clear]. The
- * planner's data is never touched.
+ * `account.json` without `session.bin`, or with one that is damaged for good, means that the session ended. A read that
+ * failed only now says nothing ([StoredCredential.Unreadable]). The device belongs to nobody only while neither file exists:
+ * one that exists and cannot be read stands for an unknown account and stays until [clear]. The planner's data is never
+ * touched.
  *
  * While [isRemoving], the user has confirmed that the account leaves this device and it has not left completely, so there is
  * no account any more for whoever asks: nothing can synchronize with a session that is about to go.
@@ -54,8 +55,9 @@ class AndroidCredentialStore(
         val account = readAccount()
         if (stored == Reading.Absent && account == Reading.Absent) return@locked StoredCredential.None
         val known = account.value
+        if (stored.mayPass || account.mayPass) return@locked StoredCredential.Unreadable(known?.accountId, known?.email)
         // Without a known account, even a session that is lost for good shows that the device belongs to somebody.
-        if (known != null && stored is Reading.Unreadable && stored.isFinal) {
+        if (known != null && stored is Reading.Unreadable) {
             try {
                 delete(sessionFile)
             } catch (_: IOException) {
@@ -76,7 +78,7 @@ class AndroidCredentialStore(
         val isFree = stored == Reading.Absent && account == Reading.Absent
         check(owners.all { it == session.accountId }) { "This device belongs to another account" }
         check(isFree || owners.isNotEmpty()) { "This device belongs to an account that cannot be read" }
-        val plain = Json.encodeToString(SessionFile(session.token, session.accountId, session.email)).encodeToByteArray()
+        val plain = Json.encodeToString(SessionFile(session.token, session.accountId, session.email, session.name)).encodeToByteArray()
         write(sessionFile, cipher.encrypt(plain, readOrCreateInstallationId().encodeToByteArray()))
         try {
             write(accountFile, encode(AccountFile(session.accountId, session.email)))
@@ -121,6 +123,9 @@ class AndroidCredentialStore(
     private sealed interface Reading<out T : Any> {
         val value: T? get() = null
 
+        /** The next look may find what is there. */
+        val mayPass: Boolean get() = this is Unreadable && !isFinal
+
         data object Absent : Reading<Nothing>
         class Found<out T : Any>(override val value: T) : Reading<T>
 
@@ -141,7 +146,7 @@ class AndroidCredentialStore(
     private fun readSession(): Reading<StoredSession> = read(sessionFile) { blob ->
         // Without its installation ID the file belongs to no installation; do not create one just to read it.
         val plain = readInstallationId()?.let { cipher.decrypt(blob, it.encodeToByteArray()) }
-        plain?.let { decode<SessionFile>(it) }?.let { StoredSession(it.token, it.accountId, it.email) }
+        plain?.let { decode<SessionFile>(it) }?.let { StoredSession(it.token, it.accountId, it.email, it.name) }
     }
 
     private fun readAccount(): Reading<AccountFile> = read(accountFile) { bytes ->
@@ -188,9 +193,9 @@ class AndroidCredentialStore(
         Files.deleteIfExists(file.toPath())
     }
 
-    /** Not a data class, so nothing prints the token. */
+    /** Not a data class, so nothing prints the token. Version 3.0.0 wrote no [name], so neither is one that is not known. */
     @Serializable
-    private class SessionFile(val token: String, val accountId: String, val email: String?)
+    private class SessionFile(val token: String, val accountId: String, val email: String?, val name: String? = null)
 
     @Serializable
     private data class AccountFile(val accountId: String? = null, val email: String? = null, val deleted: Boolean = false)

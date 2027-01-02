@@ -19,6 +19,7 @@ import { isLockTimeout } from '../database/savepoint.js';
 import type { operations } from '../generated/api.js';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { Planner } from '../planner/planner.module.js';
+import { requireAccountProtocol } from '../sync/protocol.js';
 import { isTransactionTimeout } from '../sync/push.service.js';
 import { parseDocument } from './document.js';
 import { commitInitial, commitMerge, commitReplace, type ModeDependencies, type ModeOutcome } from './modes.js';
@@ -94,10 +95,11 @@ export class MigrationUploads {
     private readonly statistics: PlannerStatistics,
   ) {}
 
-  private async authenticate(tx: Tx, authorization: string | undefined) {
+  private async authenticate(tx: Tx, authorization: string | undefined, protocol: number) {
     await limitLockWait(tx);
     const auth = await this.sessions.authenticateForSync(tx, authorization);
     if (auth.account.purgeAt) throw new ProblemException('account_deleted');
+    requireAccountProtocol(protocol, auth.account);
     return auth;
   }
 
@@ -143,7 +145,7 @@ export class MigrationUploads {
     }
   }
 
-  async open(authorization: string | undefined, request: OpenRequest, requestId: string): Promise<OpenOutcome> {
+  async open(authorization: string | undefined, protocol: number, request: OpenRequest, requestId: string): Promise<OpenOutcome> {
     const errors = [];
     if (request.mode === 'replace' && request.restoreId === undefined) errors.push({ field: 'restoreId', code: 'required' });
     if (request.mode !== 'replace' && request.restoreId !== undefined) errors.push({ field: 'restoreId', code: 'unexpected' });
@@ -152,7 +154,7 @@ export class MigrationUploads {
     if (request.chunkCount * this.config.migrationMaxChunkBytes < request.totalBytes) errors.push({ field: 'chunkCount', code: 'too_small' });
     if (errors.length) throw new ProblemException('invalid', undefined, errors);
     const outcome = await this.run('open', requestId, () => this.prisma.$transaction(async tx => {
-      const { accountId, installationId } = await this.authenticate(tx, authorization);
+      const { accountId, installationId } = await this.authenticate(tx, authorization, protocol);
       const now = this.clock.now();
       const restoreId = request.restoreId ?? null;
       const committed = await this.committedFor(tx, accountId, restoreId);
@@ -186,9 +188,9 @@ export class MigrationUploads {
     return { status: outcome.status, body: outcome.body };
   }
 
-  async putChunk(authorization: string | undefined, uploadId: string, index: number, bytes: Buffer, requestId: string): Promise<ChunkReceipt> {
+  async putChunk(authorization: string | undefined, protocol: number, uploadId: string, index: number, bytes: Buffer, requestId: string): Promise<ChunkReceipt> {
     const receipt = await this.run('chunk', requestId, () => this.prisma.$transaction(async tx => {
-      const { accountId } = await this.authenticate(tx, authorization);
+      const { accountId } = await this.authenticate(tx, authorization, protocol);
       const row = await this.session(tx, accountId, uploadId);
       if (row.state !== 'open' || row.expires_at <= this.clock.now()) throw aborted();
       if (!Number.isSafeInteger(index) || index < 0 || index >= row.chunk_count) {
@@ -213,9 +215,9 @@ export class MigrationUploads {
     return receipt;
   }
 
-  async abort(authorization: string | undefined, uploadId: string, requestId: string): Promise<AbortResult> {
+  async abort(authorization: string | undefined, protocol: number, uploadId: string, requestId: string): Promise<AbortResult> {
     const result = await this.run('abort', requestId, () => this.prisma.$transaction(async tx => {
-      const { accountId } = await this.authenticate(tx, authorization);
+      const { accountId } = await this.authenticate(tx, authorization, protocol);
       const row = await this.session(tx, accountId, uploadId);
       const stored = (session: SessionRow): AbortResult =>
         validAbort({ uploadId: row.id, status: 'already_committed', result: JSON.parse(session.result?.toString('utf8') ?? 'null') as CommitResult });
@@ -233,13 +235,13 @@ export class MigrationUploads {
   }
 
   /** Returns the exact response bytes: new ones, stored in the same transaction, or a replay. */
-  async commit(authorization: string | undefined, uploadId: string, requestId: string): Promise<Buffer> {
+  async commit(authorization: string | undefined, protocol: number, uploadId: string, requestId: string): Promise<Buffer> {
     const begun = performance.now();
     const progress: { started: boolean; accountId?: string } = { started: false };
     try {
       const outcome = await this.prisma.$transaction(async tx => {
         progress.started = true;
-        const { accountId, installationId, account } = await this.authenticate(tx, authorization);
+        const { accountId, installationId, account } = await this.authenticate(tx, authorization, protocol);
         progress.accountId = accountId;
         const row = await this.session(tx, accountId, uploadId);
         const now = this.clock.now();

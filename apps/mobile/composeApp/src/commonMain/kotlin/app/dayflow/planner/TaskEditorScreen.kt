@@ -81,12 +81,11 @@ import app.dayflow.lists.ChecklistTemplate
 import app.dayflow.lists.ListId
 import app.dayflow.lists.ListItemId
 import app.dayflow.task.Category
-import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.Keep
 import app.dayflow.task.UnitRef
-import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
 import app.dayflow.task.ChangeScope
@@ -99,6 +98,7 @@ import app.dayflow.task.TaskContentMode
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.TaskInputField
 import app.dayflow.task.WeekStart
+import app.dayflow.task.categoryPaint
 import app.dayflow.task.countCodePoints
 import app.dayflow.theme.CategoryGlyph
 import kotlinx.coroutines.CancellationException
@@ -175,6 +175,7 @@ internal class FieldTarget(
  * under the Reminder row. [templates] fill a new task's template sheet. [weekPicker] is the open editor-mode week picker.
  * [categories] is the catalog the Category dropdown lists (V2 section 3). [goals] are the choices of the Goal row in More
  * (V2 section 4). [hint] says what to do first, above the form, when the editor opened with a change from a sync conflict.
+ * [forGoal] names the goal that a new task was started from.
  * Stateless.
  */
 @Composable
@@ -190,6 +191,7 @@ fun TaskEditorScreen(
     categories: List<Category>,
     goals: List<GoalChoice> = emptyList(),
     hint: String? = null,
+    forGoal: String? = null,
 ) {
     backHandler(true, actions.onRequestClose)
     val fields = editor.fields
@@ -407,6 +409,7 @@ fun TaskEditorScreen(
                     }
                     if (editor.deleteFailed) FailureBanner(PlannerText.DELETE_FAILED, onRetry = actions.onRetryDelete)
 
+                    if (forGoal != null) EditorGoalHeading(forGoal)
                     val titleError = editor.errorFor(TaskInputField.TITLE)?.let { PlannerText.inputErrorMessage(it, ranges, dates) }
                     LabeledField(
                         label = PlannerText.TITLE,
@@ -1011,11 +1014,11 @@ private fun CategoryDropdown(
                 singleLine = true,
                 // The chosen category's icon in its colour (AC3.4); before one is chosen, the default icon in Plum.
                 leadingIcon = {
-                    val color = selected?.let { categories.categoryColor(it) } ?: CategoryColor.DEFAULT
+                    val paint = selected?.let { categories.categoryPaint(it) } ?: CategoryPaint.DEFAULT
                     CategoryGlyph(
                         icon = selected?.let { categories.categoryIcon(it) } ?: CategoryIcon.DEFAULT,
-                        color = color,
-                        modifier = Modifier.semantics { categoryColorKey = color.key },
+                        paint = paint,
+                        modifier = Modifier.semantics { categoryColorKey = paint.key },
                     )
                 },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuShown) },
@@ -1046,8 +1049,8 @@ private fun CategoryDropdown(
                         leadingIcon = {
                             CategoryGlyph(
                                 icon = category.icon,
-                                color = category.color,
-                                modifier = Modifier.semantics { categoryColorKey = category.color.key },
+                                paint = category.paint,
+                                modifier = Modifier.semantics { categoryColorKey = category.paint.key },
                             )
                         },
                         onClick = {

@@ -19,6 +19,7 @@ import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputRejected
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.TaskUpdated
+import app.dayflow.task.paint
 import app.dayflow.testing.today
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -430,7 +431,7 @@ class CategoryDeleteReassignTest {
         listOf("not json", "[1]", """{"category_id":{"id":"fitness"}}""", """{"category_id":null}""", "{}").forEach { fields ->
             storeBaseline(fields)
             val name = CategoryId("c")
-            categories.createCategory(name, "C", app.dayflow.task.CategoryIcon.LABEL, app.dayflow.task.CategoryColor.TEAL)
+            categories.createCategory(name, "C", app.dayflow.task.CategoryIcon.LABEL, app.dayflow.task.CategoryColor.TEAL.paint)
             assertIs<DeleteCategoryResult.CategoryDeleted>(categories.deleteCategoryAsShown(name, random))
             assertEquals(fields, baseline()[0])
         }

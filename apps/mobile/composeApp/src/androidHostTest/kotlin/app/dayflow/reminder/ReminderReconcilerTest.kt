@@ -72,13 +72,20 @@ internal class ReminderHarness(start: Instant, var zone: TimeZone = TimeZone.UTC
     val notice = InMemoryPostRestoreNotice()
     val store = ScheduledReminderStore(context)
     val posts = AtomicInteger(0)
-    val notifications = ReminderNotifications(context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders") { id ->
-        posts.incrementAndGet()
-        Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(id)))
-    }
+    /** Whether reminders show, as the account says. */
+    var mode: suspend () -> ReminderMode = { ReminderMode.RUN }
+    val notifications = ReminderNotifications(
+        context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders",
+        openTaskIntent = { id ->
+            posts.incrementAndGet()
+            Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(id)))
+        },
+        signInTitle = "Sign in to get reminders",
+        openAppIntent = { Intent(Intent.ACTION_MAIN) },
+    )
     val reconciler = ReminderReconciler(
         repository, { categories.getCategory(it)?.name }, store, ReminderAlarms(context), notifications, clock, { zone },
-        pending = backupStore, journal = journal, notice = notice,
+        pending = backupStore, journal = journal, notice = notice, mode = { mode() },
     )
     private val alarmManager: AlarmManager = context.getSystemService(AlarmManager::class.java)
     private val alarmShadow = shadowOf(alarmManager)

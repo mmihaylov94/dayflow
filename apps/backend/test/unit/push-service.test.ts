@@ -37,7 +37,7 @@ function service(failure: unknown) {
   const prisma = { $transaction: () => Promise.reject(failure) } as unknown as PrismaClient;
   const logger = { warn: (...args: unknown[]) => warnings.push(args), info: () => undefined, error: () => undefined } as unknown as Logger;
   const pushService = new PushService(prisma, testConfig(), logger, {} as Planner, {} as Sessions, { now: () => new Date() } as Clock);
-  const request = { authorization: undefined, dataGeneration: 1, requestId: 'req-1', body: { deviceId: 'd', batchId: 'b', cursor: 0, changes: [] } };
+  const request = { authorization: undefined, protocol: 1, dataGeneration: 1, requestId: 'req-1', body: { deviceId: 'd', batchId: 'b', cursor: 0, changes: [] } };
   return { run: () => pushService.push(request), warnings };
 }
 
@@ -91,11 +91,11 @@ function timedOut(script: Script, record?: { response: Buffer; dataGeneration: n
   const warnings: Record<string, unknown>[] = [];
   const logger = { warn: (entry: Record<string, unknown>) => warnings.push(entry), info: () => undefined, error: () => undefined } as unknown as Logger;
   const sessions = {
-    authenticateForSync: async () => ({ accountId: 'a1', installationId: 'd', account: { purgeAt: null, dataGeneration: 1, prunedThrough: 0n, lastRevision: 5n } }),
+    authenticateForSync: async () => ({ accountId: 'a1', installationId: 'd', account: { purgeAt: null, dataGeneration: 1, prunedThrough: 0n, lastRevision: 5n, minProtocol: 1 } }),
   } as unknown as Sessions;
   const now = now0();
   const pushService = new PushService(prisma, testConfig(), logger, {} as Planner, sessions, { now: () => now } as Clock);
-  return { run: () => pushService.push({ authorization: undefined, dataGeneration: 1, requestId: 'req-2', body }), calls, warnings };
+  return { run: () => pushService.push({ authorization: undefined, protocol: 1, dataGeneration: 1, requestId: 'req-2', body }), calls, warnings };
 }
 
 const reasonOf = (error: unknown) => (error instanceof ProblemException ? error.extensions?.reason : undefined);

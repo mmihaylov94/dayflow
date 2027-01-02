@@ -179,6 +179,7 @@ class MainActivity : ComponentActivity() {
                 accounts = accounts,
                 conflicts = (application as DayflowApplication).conflicts,
                 sync = (application as DayflowApplication).sync,
+                goalForms = (application as DayflowApplication).goalForms,
             )
         }
     }

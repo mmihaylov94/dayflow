@@ -3,6 +3,7 @@ package app.dayflow.backup
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
@@ -19,7 +20,8 @@ import kotlinx.coroutines.withContext
  *
  * - [write] opens the document in `wt` mode, so an existing longer file is truncated. A provider that rejects `wt`
  *   is written with `w`; the controller reads the file back afterwards, so leftover old bytes are reported as a
- *   failed write rather than kept silently. Nothing is deleted on failure: the document is the user's.
+ *   failed write rather than kept silently. Nothing is deleted on failure: the document is the user's. Only [deleteIfEmpty] deletes
+ *   one, in which there is nothing.
  * - [read] reads at most `maxBytes + 1` bytes, so an oversized file is refused without reading it all.
  * - Not found, permission, I/O and any other provider runtime errors become [BackupIoException] with
  *   [BackupIoFailure.Failed]; cancellation is rethrown.
@@ -70,6 +72,23 @@ class AndroidBackupFileIo(
             throw e
         } catch (_: RuntimeException) {
             null
+        }
+    }
+
+    override suspend fun deleteIfEmpty(handle: BackupFileHandle): DiscardedFile {
+        try {
+            // Read, because the size that a provider states can be wrong.
+            read(handle, maxBytes = 0)
+        } catch (e: BackupIoException) {
+            return if (e.failure == BackupIoFailure.TooLarge) DiscardedFile.KEPT else DiscardedFile.EMPTY
+        }
+        return withContext(ioContext) {
+            val isDeleted = try {
+                failures("delete") { DocumentsContract.deleteDocument(resolver, Uri.parse(handle.value)) }
+            } catch (_: BackupIoException) {
+                false
+            }
+            if (isDeleted) DiscardedFile.DELETED else DiscardedFile.EMPTY
         }
     }
 

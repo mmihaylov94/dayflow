@@ -5,6 +5,17 @@ import androidx.room.Dao
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+// As the other keys of synchronization, neither is in [BACKED_UP_PREFERENCE_KEYS].
+
+/** The `app_preferences` key of the account that the data of an unbound device belongs to. */
+internal const val PREFERENCE_DATA_OWNER = "account.data_owner"
+
+/** The `app_preferences` key of what is known about bringing this device's data into an account. */
+internal const val PREFERENCE_ACCOUNT_SETUP = "account.setup"
+
+/** What a local restore keeps of `app_preferences`, because it changes the data and not whose it is. */
+internal val KEPT_ACCOUNT_KEYS: List<String> = listOf(PREFERENCE_DATA_OWNER, PREFERENCE_ACCOUNT_SETUP)
+
 /** Statements that bind the database to an account and release it. [beginBinding] is the only one that turns capture on. */
 @Dao
 interface BindingDao {
@@ -72,20 +83,26 @@ interface BindingDao {
     @Query("DELETE FROM app_preferences WHERE `key` = '$PREFERENCE_SYNC_RUNTIME'")
     suspend fun deleteRuntime(): Int
 
-    /** The binding, the rows downloaded so far and the engine's runtime value, read together. */
+    /** The binding, the rows downloaded so far, the engine's runtime value and what says whose the data is, read together. */
     @Query(
         """
         SELECT binding_state, (SELECT COUNT(*) FROM sync_stage_rows) AS staged,
-            (SELECT value FROM app_preferences WHERE `key` = '$PREFERENCE_SYNC_RUNTIME') AS runtime
+            (SELECT value FROM app_preferences WHERE `key` = '$PREFERENCE_SYNC_RUNTIME') AS runtime,
+            (SELECT value FROM app_preferences WHERE `key` = '$PREFERENCE_DATA_OWNER') AS owner,
+            (SELECT value FROM app_preferences WHERE `key` = '$PREFERENCE_ACCOUNT_SETUP') AS setup,
+            (SELECT value FROM app_preferences WHERE `key` = '$PREFERENCE_SYNC_MIGRATION') AS migration
         FROM sync_state WHERE id = 1
         """,
     )
     fun observeProgress(): Flow<SyncProgressRow?>
 }
 
-/** [staged] counts the rows of a bootstrap or pull in progress; [runtime] is the stored text of the runtime value. */
+/** [staged] counts the rows of a bootstrap or pull in progress; the texts are the stored values. */
 data class SyncProgressRow(
     @ColumnInfo(name = "binding_state") val bindingState: String,
     val staged: Int,
     val runtime: String?,
+    val owner: String?,
+    val setup: String?,
+    val migration: String?,
 )

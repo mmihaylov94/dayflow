@@ -1,5 +1,7 @@
 package app.dayflow.sync.migration
 
+import app.dayflow.account.PlannerAccess
+import app.dayflow.account.SetupFailure
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
 import app.dayflow.backup.BackupFileHandle
@@ -18,13 +20,16 @@ import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.ServerRow
 import app.dayflow.sync.SyncBlock
 import app.dayflow.sync.SyncEntity
+import app.dayflow.sync.SyncSession
 import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.bootstrap.PlannerGate
+import app.dayflow.sync.bootstrap.isPlannerReady
 import app.dayflow.sync.conflict.ConflictKind
 import app.dayflow.sync.engine.problem
 import app.dayflow.sync.pull.ACCOUNT
 import app.dayflow.sync.pull.OTHER_ACCOUNT
 import app.dayflow.sync.wire.SyncReply
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -32,7 +37,6 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
@@ -49,7 +53,7 @@ import org.robolectric.RobolectricTestRunner
 private val PLANNED = task("a-planned")
 private val BACKLOG = task("a-backlog")
 
-/** A migration from its confirmation to the bound device, with every interruption (AC-MG3, MG4, MG6, MG13; M2, M4 to M6). */
+/** A migration from its first step to the bound device, with every interruption (AC-MG3, MG4, MG6, MG13; M2, M4 to M6). */
 @RunWith(RobolectricTestRunner::class)
 class MigrationRunnerTest {
     private val databases = TestDatabases()
@@ -76,32 +80,22 @@ class MigrationRunnerTest {
     // The way through.
 
     @Test
-    fun anEmptyAccountGetsEverythingAfterTheExport() = databases.migration {
+    fun anEmptyAccountGetsEverything() = databases.migration {
         val before = rows()
-        val look = assertIs<MigrationLook.Ready>(process.migrations.look())
-        assertEquals(EMAIL, look.email)
-        assertEquals(false, look.hasAccountData)
-        assertEquals("none", binding().first())
-        assertEquals(ConfirmOutcome.Started, process.migrations.confirm(MigrationChoice.UPLOAD))
-        assertEquals(RunOutcome.NOT_BOUND, process.run())
-        assertEquals(emptyList(), uploads.calls.toList(), "nothing is sent before the export (AC-MG6)")
-        assertEquals(MigrationState(MigrationPhase.EXPORT, MigrationChoice.UPLOAD, counts = look.counts, hasSavedCopy = true), awaitState { it.phase == MigrationPhase.EXPORT })
-
-        val exported = process.export()
-        assertContentEquals(file("backup").readBytes(), documents.files.getValue("exported"))
-        assertEquals(look.counts, exported.summary.counts)
-        assertEquals(marks, backupIn("exported").reminderDelivery)
+        process.prepare()
+        val backup = file("backup").readBytes()
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertEquals(before, live(), "IDs, relations and values are the device's")
         assertEquals(before, rows())
         assertConverged()
         assertEquals(1, uploads.calls.count { it == "commit" })
         assertEquals(0L, process.epoch.value.value, "no row was replaced, so no screen starts again")
-        assertEquals(listOf(SyncNotice.Kind.DONE), notices())
+        assertEquals(emptyList(), notices(), "nobody is told of what went as it should")
         assertNull(root.walk().firstOrNull { it.name == "upload.json" }, "the upload is not kept")
-        assertEquals(MigrationState(hasSavedCopy = true), awaitState { it.phase == MigrationPhase.NONE })
+        awaitMatching(process.migrations.hasSavedCopy) { it }
         assertIs<ExportOutcome.Exported>(process.migrations.exportSavedCopy(BackupFileHandle("later")))
-        assertContentEquals(documents.files.getValue("exported"), documents.files.getValue("later"))
+        assertContentEquals(backup, documents.files.getValue("later"))
+        assertEquals(marks, backupIn("later").reminderDelivery)
         process.migrations.sweep()
         assertTrue(file("backup").exists(), "until the user logs out")
     }
@@ -118,8 +112,7 @@ class MigrationRunnerTest {
                 if (isDuringTheUpload && call == "chunk" && isFirst.getAndSet(false)) checkOff()
                 null
             }
-            process.confirm()
-            process.migrations.skipExport()
+            process.prepare()
             assertEquals(RunOutcome.COMPLETED, process.run())
             if (!isDuringTheUpload) {
                 assertConverged()
@@ -136,8 +129,7 @@ class MigrationRunnerTest {
     @Test
     fun aServerThatTakesOnlySmallChunksGetsSmallOnes() {
         for (isResumed in listOf(false, true)) databases.migration {
-            process.confirm()
-            process.migrations.skipExport()
+            process.prepare()
             if (isResumed) {
                 uploads.before = { if (it == "chunk") SyncReply.NoAnswer else null }
                 assertEquals(RunOutcome.OFFLINE, process.run())
@@ -155,13 +147,11 @@ class MigrationRunnerTest {
         }
     }
 
-    private suspend fun MigrationScene.awaitState(matching: (MigrationState) -> Boolean) = awaitMatching(process.migrations.state, matching)
-
     /** AC-MG13: the editor is never closed, and each change arrives once. */
     @Test
     fun changesDuringTheUploadAreSentAfterIt() = databases.migration {
-        process.confirm()
-        process.edit("UPDATE tasks SET title = 'Before the export' WHERE id = 'a-planned'")
+        process.prepare()
+        process.edit("UPDATE tasks SET title = 'Before the upload' WHERE id = 'a-planned'")
         val isFirst = AtomicBoolean(true)
         uploads.before = { call ->
             if (call == "chunk" && isFirst.getAndSet(false)) {
@@ -172,16 +162,15 @@ class MigrationRunnerTest {
         }
         uploads.after = { call ->
             if (call == "commit") {
-                process.edit("INSERT INTO goals SELECT 'a-new', 'New', kind, target_hundredths, current_hundredths, unit, created_at, updated_at FROM goals WHERE id = 'a-run'")
+                process.edit("INSERT INTO goals (id, name, kind, target_hundredths, current_hundredths, unit, created_at, updated_at) SELECT 'a-new', 'New', kind, target_hundredths, current_hundredths, unit, created_at, updated_at FROM goals WHERE id = 'a-run'")
             }
             null
         }
-        process.export()
         assertEquals(RunOutcome.COMPLETED, process.run())
         val uploaded = uploads.documents.single().getValue("sections").jsonObject.getValue("task").jsonArray.map { it.jsonObject }
-        assertTrue(uploaded.none { JsonPrimitive("Before the export") in it.getValue("values").jsonObject.values }, "the file is from the moment capture began")
+        assertTrue(uploaded.none { JsonPrimitive("Before the upload") in it.getValue("values").jsonObject.values }, "the file is from the moment capture began")
         assertConverged()
-        assertEquals(JsonPrimitive("Before the export"), live().getValue(PLANNED)["title"])
+        assertEquals(JsonPrimitive("Before the upload"), live().getValue(PLANNED)["title"])
         assertEquals(JsonPrimitive("During"), live().getValue(RowKey(SyncEntity.GOAL, "a-run"))["name"])
         assertTrue(RowKey(SyncEntity.GOAL, "a-new") in live() && BACKLOG !in live())
         assertIs<ServerRow.Gone>(account.rows[BACKLOG], "the delete was sent with the row's revision and is no question")
@@ -194,11 +183,10 @@ class MigrationRunnerTest {
     fun anUploadGoesOnAfterAnyInterruption() {
         val cuts = listOf("open" to false, "open" to true, "chunk" to false, "chunk" to true, "commit" to false, "commit" to true)
         for ((call, hasArrived) in cuts) databases.migration {
-            process.confirm()
+            process.prepare()
             val expected = rows()
             val lost = once(call, SyncReply.NoAnswer)
             if (hasArrived) uploads.after = lost else uploads.before = lost
-            process.migrations.skipExport()
             assertEquals(RunOutcome.OFFLINE, process.run(), "$call $hasArrived")
             assertEquals("migrating", binding().first())
             restart()
@@ -210,26 +198,26 @@ class MigrationRunnerTest {
         }
     }
 
-    /** Leaves a merge at [step]; from [MigrationStep.EXPORT] to [MigrationStep.DOWNLOAD]. */
+    /** Leaves a merge at [step], or the account's data that is not there at the question. */
     private suspend fun MigrationScene.stopAt(step: MigrationStep) {
-        fill(different())
-        process.confirm(if (step == MigrationStep.CHOICE) MigrationChoice.UPLOAD else MigrationChoice.MERGE)
+        if (step != MigrationStep.CHOICE) fill(different())
+        process.prepare(if (step == MigrationStep.CHOICE) MigrationMode.ACCOUNT else MigrationMode.MERGE)
         when (step) {
             MigrationStep.UPLOAD -> uploads.before = { if (it == "chunk") SyncReply.NoAnswer else null }
             MigrationStep.COMMIT -> uploads.after = { if (it == "commit") SyncReply.NoAnswer else null }
             MigrationStep.DOWNLOAD -> server.onSnapshot = { SyncReply.NoAnswer }
             else -> Unit
         }
-        if (step != MigrationStep.EXPORT) process.migrations.skipExport()
         process.run()
         assertEquals(step, process.step())
     }
 
-    private val steps = MigrationStep.entries - MigrationStep.DONE
+    /** Where a run can leave a migration. [InitializationTest] has the steps that only version 3.0.0 stopped at. */
+    private val steps = MigrationStep.entries - MigrationStep.EXPORT - MigrationStep.DONE
 
-    /** A21: with no connection the planner opens and takes changes, whatever the migration has reached. */
+    /** A21: with no connection the planner opens and takes changes, whatever the migration has reached. Only the question comes first. */
     @Test
-    fun aRestartWithoutAConnectionLeavesThePlannerUsableInEveryStep() {
+    fun aRestartWithoutAConnectionClosesThePlannerOnlyForTheQuestion() {
         for (step in steps) databases.migration {
             stopAt(step)
             restart()
@@ -240,19 +228,12 @@ class MigrationRunnerTest {
             process.run()
             assertEquals(step, process.step())
             assertTrue(process.coordinator.isPlannerReady(), "$step")
-            process.await("open at $step") { gate == PlannerGate.OPEN }
+            process.await("$step") { gate == if (step == MigrationStep.CHOICE) PlannerGate.QUESTION else PlannerGate.OPEN }
             process.edit("UPDATE goals SET name = 'Offline' WHERE id = 'a-run'")
             assertEquals(listOf<String?>("Offline"), database.rawRows("SELECT name FROM goals WHERE id = 'a-run'").single())
 
             reconnect()
-            when (step) {
-                MigrationStep.EXPORT -> process.migrations.skipExport()
-                MigrationStep.CHOICE -> {
-                    assertIs<MigrationLook.Ready>(process.migrations.look())
-                    assertEquals(ConfirmOutcome.Started, process.migrations.confirm(MigrationChoice.MERGE))
-                }
-                else -> Unit
-            }
+            if (step == MigrationStep.CHOICE) assertEquals(AnswerOutcome.STORED, process.migrations.answer(OwnerAnswer.ADD))
             assertEquals(RunOutcome.COMPLETED, process.run(), "$step")
             assertConverged()
             assertEquals(JsonPrimitive("Offline"), live().getValue(RowKey(SyncEntity.GOAL, "a-run"))["name"], "$step")
@@ -276,11 +257,7 @@ class MigrationRunnerTest {
 
             credentials.credential = own
             restart()
-            if (step == MigrationStep.EXPORT) process.migrations.skipExport()
-            if (step == MigrationStep.CHOICE) {
-                assertIs<MigrationLook.Ready>(process.migrations.look())
-                assertEquals(ConfirmOutcome.Started, process.migrations.confirm(MigrationChoice.MERGE))
-            }
+            if (step == MigrationStep.CHOICE) assertEquals(AnswerOutcome.STORED, process.migrations.answer(OwnerAnswer.ADD))
             assertEquals(RunOutcome.COMPLETED, process.run(), "$step")
             assertConverged()
         }
@@ -290,10 +267,9 @@ class MigrationRunnerTest {
     @Test
     fun anExpiredSessionIsOpenedAgain() {
         for (call in listOf("chunk", "commit")) databases.migration {
-            process.confirm()
+            process.prepare()
             val isFirst = AtomicBoolean(true)
             uploads.before = { if (it == call && isFirst.getAndSet(false)) uploads.expireAll(); null }
-            process.migrations.skipExport()
             assertEquals(RunOutcome.COMPLETED, process.run())
             assertEquals(2, uploads.calls.count { it == "open" })
             assertConverged()
@@ -305,9 +281,8 @@ class MigrationRunnerTest {
     fun onlyDayflowsOwnCodesDecide() {
         val answers = listOf(problem(409, null), problem(404, null), problem(400, null), problem(413, null), problem(502, null), problem(409, "strange"), SyncReply.Unreadable)
         for (answer in answers) for (call in listOf("chunk", "commit")) databases.migration {
-            process.confirm()
+            process.prepare()
             uploads.before = once(call, answer)
-            process.migrations.skipExport()
             assertEquals(RunOutcome.OFFLINE, process.run(), "$call $answer")
             assertEquals(if (call == "commit") MigrationStep.COMMIT else MigrationStep.UPLOAD, process.step())
             assertNull(SyncBlock.of(runtime().blocked))
@@ -322,44 +297,49 @@ class MigrationRunnerTest {
     @Test
     fun aRefusedUploadChangesNothingHere() = databases.migration {
         val before = rows()
-        process.confirm()
+        process.prepare()
         process.edit("UPDATE tasks SET title = 'Mine' WHERE id = 'a-planned'")
         uploads.before = once("commit", problem(400, "invalid"))
-        process.migrations.skipExport()
         assertEquals(RunOutcome.NOT_BOUND, process.run())
         assertReleased()
-        assertEquals(listOf(SyncNotice.Kind.REFUSED), notices())
+        assertEquals(emptyList(), notices(), "the failure is shown as long as it lasts")
+        assertEquals(SetupFailure.REFUSED, process.sync.state.first { it.setupFailure != null }.setupFailure)
         assertEquals(before.with(PLANNED, "title" to JsonPrimitive("Mine")), rows())
         assertEquals(emptyMap(), live())
-        assertIs<MigrationLook.Ready>(process.migrations.look(), "it can be tried again")
+        uploads.calls.clear()
+        clock.advanceBy(48.hours)
+        assertEquals(RunOutcome.BLOCKED, process.run(), "nothing is sent again by itself")
+        assertEquals(emptyList(), uploads.calls.toList())
+        process.migrations.tryAgain()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertConverged()
+        assertEquals(JsonPrimitive("Mine"), live().getValue(PLANNED)["title"])
     }
 
     /** What an earlier set-up came to is over. What the user still has to know is not. */
     @Test
     fun aNewSetupEndsTheResultsOfTheLastOne() {
         val kinds = SyncNotice.Kind.entries
-        val over = setOf(
-            SyncNotice.Kind.DONE, SyncNotice.Kind.ACCOUNT_DATA, SyncNotice.Kind.CANCELLED, SyncNotice.Kind.TOO_LATE, SyncNotice.Kind.REFUSED,
-            SyncNotice.Kind.DAMAGED,
-        )
+        val over = setOf(SyncNotice.Kind.TOO_LATE)
         databases.migration {
             noteAll()
             // One that does not begin changes nothing.
-            assertEquals(ConfirmOutcome.Changed, process.migrations.confirm(MigrationChoice.UPLOAD))
+            onWrite = { throw IOException("full") }
+            val session = SyncSession("token", ACCOUNT, credentials.installationId())
+            assertEquals(Initialization.LocalFailure, process.engine.exclusively { process.initializer.begin(session, EMAIL) })
             assertEquals(kinds, notices())
-            process.confirm()
+            onWrite = {}
+            process.prepare()
             assertEquals(kinds - over, notices())
-            process.migrations.skipExport()
             assertEquals(RunOutcome.COMPLETED, process.run())
-            assertEquals(kinds - over + SyncNotice.Kind.DONE, notices())
+            assertEquals(kinds - over, notices())
         }
     }
 
     @Test
     fun anEndedSessionStopsUntilTheNextSignIn() = databases.migration {
-        process.confirm()
+        process.prepare()
         uploads.before = { problem(401, "session_revoked") }
-        process.migrations.skipExport()
         assertEquals(RunOutcome.BLOCKED, process.run())
         assertEquals(SyncBlock.AUTH, SyncBlock.of(runtime().blocked))
         assertEquals("migrating", binding().first())
@@ -371,22 +351,14 @@ class MigrationRunnerTest {
     // The account is not what it was.
 
     @Test
-    fun anAccountThatIsNotEmptyAnyMoreAsksAgain() = databases.migration {
-        process.confirm()
+    fun anAccountThatIsNotEmptyAnyMoreIsMergedWith() = databases.migration {
+        process.prepare()
         val other = RowKey(SyncEntity.GOAL, "other")
         fill(mapOf(other to rows().getValue(RowKey(SyncEntity.GOAL, "a-run"))))
-        process.migrations.skipExport()
-        assertEquals(RunOutcome.NOT_BOUND, process.run())
-        val state = awaitState { it.phase == MigrationPhase.CHOICE }
-        assertEquals(ChoiceReason.ACCOUNT_NOT_EMPTY, state.reason)
-        assertEquals("abort", uploads.calls.last(), "the session of the refused upload is ended")
-        assertEquals(setOf(other), live().keys, "nothing was added")
         process.edit("UPDATE goals SET name = 'Later' WHERE id = 'a-run'")
-
-        restart()
-        assertEquals(true, assertIs<MigrationLook.Ready>(process.migrations.look()).hasAccountData)
-        assertEquals(ConfirmOutcome.Started, process.migrations.confirm(MigrationChoice.MERGE))
         assertEquals(RunOutcome.COMPLETED, process.run())
+        assertEquals(1, uploads.calls.count { it == "abort" }, "the session of the refused upload is ended")
+        assertEquals("open", uploads.calls[uploads.calls.indexOf("abort") + 1], "and the same run goes on")
         assertConverged()
         assertTrue(other in rows() && PLANNED in live())
         assertEquals(JsonPrimitive("Later"), live().getValue(RowKey(SyncEntity.GOAL, "a-run"))["name"])
@@ -396,15 +368,15 @@ class MigrationRunnerTest {
     fun accountDataReplacesThisDevicesData() = databases.migration {
         val account = rows().filterKeys { it.entity == SyncEntity.CATEGORY || it == BACKLOG || it.entity == SyncEntity.GOAL }.with(BACKLOG, "title" to JsonPrimitive("Theirs"))
         fill(account)
-        process.confirm(MigrationChoice.ACCOUNT)
-        process.export()
+        process.prepare(MigrationMode.ACCOUNT)
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertEquals(account, rows())
         assertConverged()
         assertEquals(emptyList(), uploads.calls.toList(), "nothing of this device is sent")
         assertTrue(!process.epoch.value.keepsDataSince(0), "every screen starts again")
-        assertEquals(listOf(SyncNotice.Kind.ACCOUNT_DATA), notices())
-        assertTrue(backupIn("exported").tasks.size > 3, "the backup has what was replaced")
+        assertEquals(emptyList(), notices(), "it is what the user chose")
+        assertIs<ExportOutcome.Exported>(process.migrations.exportSavedCopy(BackupFileHandle("later")))
+        assertTrue(backupIn("later").tasks.size > 3, "the backup has what was replaced")
         assertTrue(process.reconciled > 0)
         assertEquals(emptyList(), entries())
     }
@@ -413,14 +385,13 @@ class MigrationRunnerTest {
     @Test
     fun aWriteThatAccountDataRefusesIsReported() = databases.migration {
         fill(rows())
-        process.confirm(MigrationChoice.ACCOUNT)
+        process.prepare(MigrationMode.ACCOUNT)
         val before = process.epoch.value.value
-        process.migrations.skipExport()
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertFailsWith<DataSupersededException> {
             withContext(DataEpoch(before)) { process.edit("UPDATE tasks SET title = 'Refused' WHERE id = 'a-planned'") }
         }
-        process.notices.open.first { open -> open.map { it.kind }.toSet() == setOf(SyncNotice.Kind.ACCOUNT_DATA, SyncNotice.Kind.CHANGE_NOT_SAVED) }
+        process.notices.open.first { open -> open.map { it.kind } == listOf(SyncNotice.Kind.CHANGE_NOT_SAVED) }
         assertConverged()
     }
 
@@ -428,14 +399,13 @@ class MigrationRunnerTest {
     fun anAccountThatIsEmptyAfterAllDoesNotReplaceAnything() = databases.migration {
         val before = rows()
         fill(before)
-        process.confirm(MigrationChoice.ACCOUNT)
+        process.prepare(MigrationMode.ACCOUNT)
         account.rows.clear()
-        process.migrations.skipExport()
         assertEquals(RunOutcome.NOT_BOUND, process.run())
-        assertEquals(ChoiceReason.ACCOUNT_EMPTY, awaitState { it.phase == MigrationPhase.CHOICE }.reason)
+        assertEquals(MigrationStep.CHOICE to ChoiceReason.ACCOUNT_EMPTY, process.store.find()?.record?.let { it.step to it.reason })
+        assertEquals(PlannerAccess.QUESTION, process.sync.state.first().access)
         assertEquals(before, rows())
-        assertIs<MigrationLook.Ready>(process.migrations.look())
-        assertEquals(ConfirmOutcome.Started, process.migrations.confirm(MigrationChoice.UPLOAD))
+        assertEquals(AnswerOutcome.STORED, process.migrations.answer(OwnerAnswer.ADD))
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertEquals(before, live())
     }
@@ -448,9 +418,8 @@ class MigrationRunnerTest {
     @Test
     fun aMergeInterruptedDuringTheDownloadAsksOnce() = databases.migration {
         fill(different(), BACKLOG)
-        process.confirm(MigrationChoice.MERGE)
+        process.prepare(MigrationMode.MERGE)
         server.onSnapshot = { SyncReply.NoAnswer }
-        process.migrations.skipExport()
         assertEquals(RunOutcome.OFFLINE, process.run())
         assertEquals(MigrationStep.DOWNLOAD, process.step())
         assertEquals(emptyList(), entries(), "nothing is asked before the account's rows are here")
@@ -464,7 +433,7 @@ class MigrationRunnerTest {
         assertEquals(2, entries().size)
         assertConverged()
         assertTrue(process.epoch.value.keepsDataSince(0), "the user goes on")
-        assertEquals(listOf(SyncNotice.Kind.DONE), notices())
+        assertEquals(emptyList(), notices())
     }
 
     /** The server no longer has the answer of the merge. What differed is then unknown, which is said, and nothing is made up. */
@@ -485,9 +454,8 @@ class MigrationRunnerTest {
     }
 
     private suspend fun MigrationScene.stopDuringTheDownload() {
-        process.confirm(MigrationChoice.MERGE)
+        process.prepare(MigrationMode.MERGE)
         server.onSnapshot = { SyncReply.NoAnswer }
-        process.migrations.skipExport()
         assertEquals(RunOutcome.OFFLINE, process.run())
         assertEquals(MigrationStep.DOWNLOAD, process.step())
     }
@@ -496,12 +464,11 @@ class MigrationRunnerTest {
 
     @Test
     fun aCommitAnsweredForAnotherAccountIsNotTaken() {
-        for (choice in listOf(MigrationChoice.UPLOAD, MigrationChoice.MERGE)) databases.migration {
-            if (choice == MigrationChoice.MERGE) fill(different(), BACKLOG)
+        for (choice in listOf(MigrationMode.INITIAL, MigrationMode.MERGE)) databases.migration {
+            if (choice == MigrationMode.MERGE) fill(different(), BACKLOG)
             val before = rows()
             uploads.answersFor = OTHER_ACCOUNT
-            process.confirm(choice)
-            process.migrations.skipExport()
+            process.prepare(choice)
             assertBlockedByAnotherAccount()
             assertNothingTaken(before, MigrationStep.COMMIT)
         }
@@ -534,10 +501,9 @@ class MigrationRunnerTest {
     @Test
     fun aResetDuringTheDownloadKeepsTheReason() = databases.migration {
         fill(different())
-        process.confirm(MigrationChoice.MERGE)
+        process.prepare(MigrationMode.MERGE)
         val isFirst = AtomicBoolean(true)
         server.onSnapshot = { if (it.after != null && isFirst.getAndSet(false)) account.generation++; null }
-        process.migrations.skipExport()
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertEquals(false, isFirst.get(), "the snapshot has several pages")
         assertEquals("bound", binding().first())
@@ -552,128 +518,133 @@ class MigrationRunnerTest {
     @Test
     fun aDamagedUploadIsNeverSent() = databases.migration {
         val before = rows()
-        process.confirm()
+        process.prepare()
         file("upload").appendText(" ")
-        process.migrations.skipExport()
-        assertEquals(RunOutcome.NOT_BOUND, process.run())
+        assertEquals(RunOutcome.OFFLINE, process.run())
         assertEquals(emptyList(), uploads.calls.toList())
         assertReleased()
         assertEquals(before, rows())
-        assertEquals(listOf(SyncNotice.Kind.DAMAGED), notices())
+        assertEquals(emptyList(), notices())
+        assertEquals(1, process.scheduler.retries.size)
+        assertEquals(RunOutcome.COMPLETED, process.run(), "a new one is prepared")
+        assertEquals(before, live())
+        assertConverged()
     }
 
     @Test
     fun aDamagedUploadWithAnOpenCommitSendsOnlyTheAbort() {
         for (hasArrived in listOf(false, true)) databases.migration {
             val before = rows()
-            process.confirm()
+            process.prepare()
             val lost = once("commit", SyncReply.NoAnswer)
             if (hasArrived) uploads.after = lost else uploads.before = lost
-            process.migrations.skipExport()
             assertEquals(RunOutcome.OFFLINE, process.run())
             file("upload").writeText("damaged")
             uploads.calls.clear()
             restart()
             reconnect()
-            assertEquals(if (hasArrived) RunOutcome.COMPLETED else RunOutcome.NOT_BOUND, process.run())
+            assertEquals(if (hasArrived) RunOutcome.COMPLETED else RunOutcome.OFFLINE, process.run())
             assertEquals(listOf("abort"), uploads.calls.toList())
             assertEquals(before, rows())
             if (hasArrived) assertConverged() else assertReleased()
-            assertEquals(listOf(if (hasArrived) SyncNotice.Kind.DONE else SyncNotice.Kind.DAMAGED), notices())
+            assertEquals(emptyList(), notices())
         }
     }
 
     /** Nothing is replaced while its only copy is damaged. */
     @Test
-    fun aDamagedBackupAsksForANewExport() {
-        for (choice in listOf(MigrationChoice.ACCOUNT, MigrationChoice.MERGE)) databases.migration {
-            val before = rows()
+    fun aDamagedBackupIsMadeAgainBeforeAnythingIsReplaced() {
+        for (choice in listOf(MigrationMode.ACCOUNT, MigrationMode.MERGE)) databases.migration {
             fill(different())
-            process.confirm(choice)
+            process.prepare(choice)
             process.edit("UPDATE goals SET name = 'Later' WHERE id = 'a-run'")
-            server.onSnapshot = { file("backup").writeText("damaged"); null }
-            process.migrations.skipExport()
-            assertEquals(RunOutcome.NOT_BOUND, process.run())
-            server.onSnapshot = { null }
-            val state = awaitState { it.phase == MigrationPhase.EXPORT }
-            assertTrue(state.isBackupRenewed && !state.isExported)
-            val current = before.with(RowKey(SyncEntity.GOAL, "a-run"), "name" to JsonPrimitive("Later"))
-            assertEquals(current, rows(), "$choice")
-
-            restart()
-            process.export()
-            assertEquals("Later", backupIn("exported").goals.single { it.id == "a-run" }.name)
+            val isFirst = AtomicBoolean(true)
+            server.onSnapshot = { if (isFirst.getAndSet(false)) file("backup").writeText("damaged"); null }
             assertEquals(RunOutcome.COMPLETED, process.run())
             assertEquals("Theirs", database.rawRows("SELECT title FROM tasks WHERE id = 'a-planned'").single().single())
             assertConverged()
+            assertIs<ExportOutcome.Exported>(process.migrations.exportSavedCopy(BackupFileHandle("later")))
+            val copy = backupIn("later")
+            assertEquals("Later", copy.goals.single { it.id == "a-run" }.name, "$choice")
+            assertTrue(copy.tasks.none { it.title == "Theirs" }, "it has what was replaced")
         }
     }
 
+    /** The storage damages whatever is written. Three new backups in a run are enough, and the planner stays. */
     @Test
-    fun aBackupDamagedBeforeItsExportIsMadeAgain() = databases.migration {
-        process.confirm()
-        file("backup").writeText("damaged")
+    fun aBackupThatNeverStaysIntactReplacesNothing() {
+        for (choice in listOf(MigrationMode.ACCOUNT, MigrationMode.MERGE)) databases.migration {
+            fill(different())
+            process.prepare(choice)
+            val before = rows()
+            var looks = 0
+            onSeal = { path ->
+                if ("backup" in path) {
+                    looks++
+                    file("backup").writeText("damaged")
+                }
+            }
+            assertEquals(RunOutcome.OFFLINE, process.run())
+            assertEquals(4, looks)
+            assertEquals(before, rows(), "$choice")
+            assertEquals(MigrationStep.DOWNLOAD, process.step())
+            assertEquals(listOf("IllegalStateException"), process.failures)
+            process.failures.clear()
+            onSeal = {}
+            assertEquals(RunOutcome.COMPLETED, process.run())
+            assertConverged()
+            assertEquals(if (choice == MigrationMode.MERGE) 1 else 0, uploads.documents.size, "the merge is not sent again")
+        }
+    }
+
+    // The export of the automatic backup.
+
+    @Test
+    fun aDamagedSavedCopyIsNotExported() = databases.migration {
+        process.prepare()
         val exported = process.export()
         assertEquals(backupIn("exported").counts(), exported.summary.counts)
+        file("backup").writeText("damaged")
+        assertEquals(ExportOutcome.Failed(ExportFailure.ReadFailed), process.migrations.exportSavedCopy(BackupFileHandle("damaged")))
+        assertNull(documents.files["damaged"], "nothing is written that is no backup")
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertConverged()
     }
 
     @Test
-    fun aFailedExportWaits() = databases.migration {
+    fun aFailedExportChangesNothing() = databases.migration {
         val refusing = object : BackupFileIo by documents {
             override suspend fun write(handle: BackupFileHandle, bytes: ByteArray) = documents.write(handle, bytes.copyOf(bytes.size - 1))
         }
-        process.confirm()
+        process.prepare()
         exports = refusing
-        assertEquals(ExportOutcome.Failed(ExportFailure.WriteFailed), process.migrations.export(BackupFileHandle("short")))
-        assertEquals(MigrationStep.EXPORT, process.step())
-        assertEquals(RunOutcome.NOT_BOUND, process.run())
+        assertEquals(ExportOutcome.Failed(ExportFailure.WriteFailed), process.migrations.exportSavedCopy(BackupFileHandle("short")))
+        assertEquals(MigrationStep.UPLOAD, process.step())
         assertEquals(emptyList(), uploads.calls.toList())
     }
 
-    // Cancelling.
-
-    @Test
-    fun cancellingBeforeTheCommitIsImmediate() {
-        for (isUploading in listOf(false, true)) databases.migration {
-            val before = rows()
-            process.confirm()
-            process.edit("UPDATE tasks SET title = 'Mine' WHERE id = 'a-planned'")
-            if (isUploading) {
-                uploads.before = { if (it == "chunk") SyncReply.NoAnswer else null }
-                process.migrations.skipExport()
-                assertEquals(RunOutcome.OFFLINE, process.run())
-            }
-            assertEquals(CancelOutcome.CANCELLED, process.migrations.cancel())
-            assertReleased()
-            assertEquals(before.with(PLANNED, "title" to JsonPrimitive("Mine")), rows())
-            assertEquals(emptyMap(), live())
-            assertEquals(CancelOutcome.NOTHING, process.migrations.cancel())
-            assertEquals(RunOutcome.NOT_BOUND, process.run())
-        }
-    }
+    // What the user of version 3.0.0 had cancelled.
 
     /** Offline, the request outlives the process, and from then on nothing but the abort is sent. */
     @Test
-    fun cancellingAnOpenCommitAsksTheServer() {
+    fun aCancelledOpenCommitAsksTheServer() {
         for (hasArrived in listOf(false, true)) databases.migration {
-            process.confirm()
+            process.prepare()
             uploads.before = { if (hasArrived && it == "commit" || it == "open" || it == "chunk") null else SyncReply.NoAnswer }
             if (hasArrived) uploads.after = { if (it == "commit") SyncReply.NoAnswer else null }
-            process.migrations.skipExport()
             assertEquals(RunOutcome.OFFLINE, process.run())
             uploads.before = { SyncReply.NoAnswer }
             uploads.calls.clear()
-            assertEquals(CancelOutcome.REQUESTED, process.migrations.cancel())
+            process.cancelAs300()
             process.run()
-            assertEquals(MigrationPhase.CANCELLING, awaitState { it.phase == MigrationPhase.CANCELLING }.phase)
+            assertEquals(CancelCause.USER, process.store.find()?.record?.cancel)
             restart()
             reconnect()
             assertEquals(if (hasArrived) RunOutcome.COMPLETED else RunOutcome.NOT_BOUND, process.run())
             assertEquals(setOf("abort"), uploads.calls.toSet())
             if (hasArrived) assertConverged() else assertReleased()
-            assertEquals(listOf(if (hasArrived) SyncNotice.Kind.TOO_LATE else SyncNotice.Kind.CANCELLED), notices())
+            assertEquals(listOfNotNull(SyncNotice.Kind.TOO_LATE.takeIf { hasArrived }), notices())
+            if (!hasArrived) assertEquals(PlannerAccess.QUESTION, process.sync.state.first().access, "it does not begin again by itself")
         }
     }
 
@@ -682,10 +653,9 @@ class MigrationRunnerTest {
     fun anUnreadableStateIsWorkedOffWithTheAbortAlone() {
         for (hasArrived in listOf(false, true)) databases.migration {
             val before = rows()
-            process.confirm()
+            process.prepare()
             val lost = once("commit", SyncReply.NoAnswer)
             if (hasArrived) uploads.after = lost else uploads.before = lost
-            process.migrations.skipExport()
             assertEquals(RunOutcome.OFFLINE, process.run())
             process.edit("UPDATE app_preferences SET value = '{\"id\":1' WHERE `key` = 'sync_migration'")
             uploads.calls.clear()
@@ -696,7 +666,8 @@ class MigrationRunnerTest {
             assertEquals(listOf("abort"), uploads.calls.toList())
             assertEquals(before, rows())
             if (hasArrived) assertConverged() else assertReleased()
-            assertNotEquals(emptyList(), notices())
+            assertEquals(emptyList(), notices())
+            if (!hasArrived) assertEquals(PlannerAccess.QUESTION, process.sync.state.first().access)
         }
     }
 }

@@ -1,10 +1,13 @@
 package app.dayflow.sync.migration
 
+import app.dayflow.account.SetupFailure
+import app.dayflow.account.attempt
 import app.dayflow.backup.DeliveredMark
 import app.dayflow.backup.PrivateDirectory
 import app.dayflow.backup.UnsavedWork
 import app.dayflow.backup.UnsavedWorkException
 import app.dayflow.data.DataEpochCounter
+import app.dayflow.data.DataSupersededException
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.PlannerWriter
 import app.dayflow.data.WriteOrigin
@@ -19,15 +22,18 @@ import app.dayflow.sync.wire.MigrationApi
 import app.dayflow.sync.wire.SyncReply
 import app.dayflow.sync.wire.UploadMode
 import app.dayflow.sync.wire.UploadResult
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
 
 internal sealed interface MigrationOutcome {
     /** The device belongs to the account now, and what waits can be sent. */
     class Bound(val remindersChanged: Boolean) : MigrationOutcome
 
-    /** Only the user can go on, or the migration was given up. */
+    /** Only the user can go on, or another version of the app ([SetupRecord.isBlocked]). */
     data object Waiting : MigrationOutcome
+
+    /** The prepared document was damaged before the account had it. The device is released, and another run prepares a new one. */
+    data object GivenUp : MigrationOutcome
 
     /** Nothing was replaced, because what the user did last on this device is not stored. Another run tries it again. */
     data object Unsaved : MigrationOutcome
@@ -40,14 +46,16 @@ internal sealed interface MigrationOutcome {
 }
 
 /**
- * Takes a confirmed migration from its stored step to the end. The engine calls [run] under its lock and with the current
- * data epoch. Each step is stored before the request it is about, and [release] gives the migration up: it clears everything
- * but the planner's data, in one transaction that also stores the notice.
+ * Takes a migration from its stored step to the end, also one that version 3.0.0 has stored and that waited there for the user.
+ * The engine calls [run] under its lock and with the current data epoch. Each step is stored before the request it is about,
+ * and [release] gives the migration up: it clears everything but the planner's data and its owner, in one transaction that
+ * also changes what is known about the account.
  */
 internal class MigrationRunner(
     private val database: DayflowDatabase,
     private val epoch: DataEpochCounter,
     private val store: MigrationStore,
+    private val setups: SetupStore,
     private val files: MigrationFiles,
     directory: PrivateDirectory,
     api: MigrationApi,
@@ -55,30 +63,37 @@ internal class MigrationRunner(
     private val entries: MergeEntries,
     private val notices: RoomSyncNotices,
     private val deliveredMarks: suspend () -> List<DeliveredMark>,
-    private val release: suspend (SyncNotice.Kind?) -> Unit,
+    private val release: suspend ((SetupRecord) -> SetupRecord) -> Unit,
     private val unsaved: UnsavedWork,
+    /** As the engine's: another value than the stored one is an update. */
+    private val appVersion: Long,
     chunkBytes: Int = UPLOAD_CHUNK_BYTES,
 ) {
     private val writer = PlannerWriter(database, epoch)
     private val uploads = UploadSession(api, directory, chunkBytes)
     private val revisions = KnownRevisions(database)
 
-    /** How much of the upload has arrived in this process; null while none is under way. */
-    val percent = MutableStateFlow<Int?>(null)
-
-    /** The account's data waits, because something on this device could not be stored. */
-    val isUnsaved = MutableStateFlow(false)
-
+    /** Counts the failures of this device in a row, and stores what only the user or another version can change. */
     suspend fun run(session: SyncSession): MigrationOutcome {
-        var outcome: MigrationOutcome? = null
-        // Only a run that has ended knows.
-        isUnsaved.value = false
-        try {
-            return Run(session).toEnd().also { outcome = it }
-        } finally {
-            percent.value = null
-            isUnsaved.value = outcome == MigrationOutcome.Unsaved
+        val account = session.accountId
+        if (setups.isBlocked(account, appVersion)) return MigrationOutcome.Waiting
+        val outcome = try {
+            Run(session).toEnd()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: DataSupersededException) {
+            // Nothing failed: the engine repeats it on the new data.
+            throw e
+        } catch (e: PreparationException) {
+            val failure = e.outcome.failure ?: throw e
+            setups.update(account) { it.blocked(failure, appVersion) }
+            return MigrationOutcome.Waiting
+        } catch (e: Exception) {
+            attempt { setups.update(account, SetupRecord::afterLocalFailure) }
+            throw e
         }
+        setups.update(account, SetupRecord::afterLocalSuccess)
+        return outcome
     }
 
     /**
@@ -108,6 +123,7 @@ internal class MigrationRunner(
         private var merged: UploadResult? = null
         private var isAnswerLost = false
         private var sessions = 0
+        private var renewals = 0
 
         suspend fun toEnd(): MigrationOutcome {
             while (true) {
@@ -117,6 +133,9 @@ internal class MigrationRunner(
                 val record = current.record
                 val end = when {
                     record == null || record.cancel != null -> cancel(current)
+                    record.step == MigrationStep.EXPORT -> goOn(record, current.uploadId)
+                    // Everything else that is at this step waits.
+                    record.step == MigrationStep.CHOICE -> merge(record)
                     record.step == MigrationStep.DOWNLOAD -> download(record, current.uploadId)
                     else -> upload(record, current.uploadId)
                 }
@@ -124,12 +143,27 @@ internal class MigrationRunner(
             }
         }
 
+        /** Version 3.0.0 waited here for an export. The automatic backup stays and can be exported later. */
+        private suspend fun goOn(record: MigrationRecord, uploadId: String?): MigrationOutcome? {
+            store.save(record.copy(step = record.next ?: record.mode?.firstStep ?: MigrationStep.CHOICE, next = null), uploadId)
+            return null
+        }
+
+        /** The account holds something, or has held it. The same document joins it, and nothing is ever sent as for an empty one again. */
+        private suspend fun merge(record: MigrationRecord): MigrationOutcome? {
+            writer.write(WriteOrigin.REMOTE) {
+                setups.put(setups.find(session.accountId).copy(ask = false, notEmpty = true))
+                store.put(record.copy(step = MigrationStep.UPLOAD, mode = MigrationMode.MERGE, reason = null), uploadId = null)
+            }
+            return null
+        }
+
         private suspend fun upload(record: MigrationRecord, uploadId: String?): MigrationOutcome? {
             val file = record.upload
             val mode = record.mode?.upload
             val isCommitted = record.committed && uploadId != null
             if (file == null || mode == null || !isCommitted && !files.isIntact(file)) {
-                if (record.step != MigrationStep.COMMIT || uploadId == null) return giveUp(SyncNotice.Kind.DAMAGED)
+                if (record.step != MigrationStep.COMMIT || uploadId == null) return giveUpDamaged()
                 // It may be in the account already. Nothing of a damaged file may be sent again, so only the abort is left.
                 store.save(record.copy(cancel = CancelCause.DAMAGED), uploadId)
                 return null
@@ -145,7 +179,6 @@ internal class MigrationRunner(
                         store.save(record.copy(step = MigrationStep.UPLOAD), it)
                     },
                     beforeCommit = { store.save(record.copy(step = MigrationStep.COMMIT), opened) },
-                    onSent = { percent.value = it },
                 )
             }
             return when (outcome) {
@@ -155,14 +188,18 @@ internal class MigrationRunner(
                     store.save(record.copy(step = MigrationStep.UPLOAD), uploadId = null)
                     null
                 }
-                UploadOutcome.AccountNotEmpty -> {
-                    // The refused session is of no use to the choice. If this fails, it ends by itself.
-                    store.active()?.uploadId?.let { uploads.abort(session.token, it, mode) }
-                    ask(record, ChoiceReason.ACCOUNT_NOT_EMPTY)
+                // Only an upload for an empty account can be told that.
+                UploadOutcome.AccountNotEmpty -> if (mode == UploadMode.MERGE) MigrationOutcome.Failed(SyncReply.Unreadable) else {
+                    val refused = store.active()?.uploadId
+                    merge(record)
+                    // It is of no use any more. If this fails, it ends by itself.
+                    refused?.let { uploads.abort(session.token, it, mode) }
+                    null
                 }
                 is UploadOutcome.Refused -> {
                     store.active()?.uploadId?.let { uploads.abort(session.token, it, mode) }
-                    giveUp(SyncNotice.Kind.REFUSED)
+                    giveUp { it.blocked(SetupFailure.REFUSED, appVersion) }
+                    MigrationOutcome.Waiting
                 }
                 is UploadOutcome.Failed -> MigrationOutcome.Failed(outcome.reply)
             }
@@ -171,27 +208,32 @@ internal class MigrationRunner(
         /** Only the abort is sent from here, never the commit. */
         private suspend fun cancel(current: StoredMigration): MigrationOutcome? {
             val record = current.record
-            val kind = if (record?.cancel == CancelCause.USER) SyncNotice.Kind.CANCELLED else SyncNotice.Kind.DAMAGED
             val uploadId = current.uploadId
             val mode = current.mode?.upload
-            if (uploadId == null || mode == null) return giveUp(kind)
+            if (uploadId == null || mode == null) return end(record)
             return when (val outcome = uploads.abort(session.token, uploadId, mode)) {
-                UploadOutcome.Superseded -> giveUp(kind)
+                UploadOutcome.Superseded -> end(record)
                 is UploadOutcome.Committed -> complete(outcome.result, record)
                 is UploadOutcome.Failed -> MigrationOutcome.Failed(outcome.reply)
                 UploadOutcome.AccountNotEmpty, is UploadOutcome.Refused -> MigrationOutcome.Failed(SyncReply.Unreadable)
             }
         }
 
-        private suspend fun giveUp(kind: SyncNotice.Kind): MigrationOutcome {
-            release(kind)
-            files.sweep(keep = null)
+        /** The upload never counts. What the user has stopped, or nobody can tell any more, is asked about before it begins again. */
+        private suspend fun end(record: MigrationRecord?): MigrationOutcome {
+            if (record?.cancel == CancelCause.DAMAGED) return giveUpDamaged()
+            giveUp { it.copy(ask = true, choice = null) }
             return MigrationOutcome.Waiting
         }
 
-        private suspend fun ask(record: MigrationRecord, reason: ChoiceReason): MigrationOutcome {
-            store.save(record.copy(step = MigrationStep.CHOICE, mode = null, reason = reason), uploadId = null)
-            return MigrationOutcome.Waiting
+        private suspend fun giveUpDamaged(): MigrationOutcome {
+            giveUp { it.afterDamage(appVersion) }
+            return if (setups.find(session.accountId).isBlocked) MigrationOutcome.Waiting else MigrationOutcome.GivenUp
+        }
+
+        private suspend fun giveUp(change: (SetupRecord) -> SetupRecord) {
+            release(change)
+            files.sweep(keep = null)
         }
 
         /** The upload is in the account. [record] is null when what was stored about it cannot be read. */
@@ -200,7 +242,7 @@ internal class MigrationRunner(
             if (result.mode == UploadMode.INITIAL) return adopt(result, record)
             merged = result
             val isLate = record?.cancel == CancelCause.USER
-            val next = record?.copy(step = MigrationStep.DOWNLOAD, committed = true, cancel = null) ?: withNewBackup(null, MigrationMode.MERGE)
+            val next = record?.copy(step = MigrationStep.DOWNLOAD, committed = true, cancel = null) ?: withNewBackup(null)
             writer.write(WriteOrigin.REMOTE) {
                 store.put(next, result.uploadId)
                 if (isLate) notices.add(SyncNotice.Kind.TOO_LATE)
@@ -221,15 +263,16 @@ internal class MigrationRunner(
                 database.migrationDao().clearSeenLinksToNothing()
                 database.bootstrapDao().setPosition(result.revision, result.dataGeneration)
                 finish(record)
-                notices.add(if (record?.cancel == CancelCause.USER) SyncNotice.Kind.TOO_LATE else SyncNotice.Kind.DONE)
+                if (record?.cancel == CancelCause.USER) notices.add(SyncNotice.Kind.TOO_LATE)
                 check(database.bootstrapDao().markBound() == 1) { "No migration is in progress" }
             }
             record?.upload?.let { files.delete(it) }
             return MigrationOutcome.Bound(remindersChanged = false)
         }
 
-        /** Without a readable record there is no backup to keep, and the sweep takes the files. */
+        /** Nothing about the set-up matters any more. Without a readable record there is no backup to keep, and the sweep takes the files. */
         private suspend fun finish(record: MigrationRecord?) {
+            setups.delete()
             if (record != null) {
                 store.put(record.copy(step = MigrationStep.DONE, upload = null, next = null, cancel = null, committed = true), uploadId = null)
             } else {
@@ -240,7 +283,7 @@ internal class MigrationRunner(
 
         private suspend fun download(record: MigrationRecord, uploadId: String?): MigrationOutcome? {
             // What the download replaces is only in the automatic backup afterwards.
-            if (!files.isIntact(record.backup)) return askForExport(record, uploadId)
+            if (!files.isIntact(record.backup)) return renew(record, uploadId)
             val isMerge = record.mode == MigrationMode.MERGE
             if (isMerge && merged == null && !isAnswerLost) {
                 when (val outcome = uploads.commit(session.token, checkNotNull(uploadId) { "A merge without a session" }, UploadMode.MERGE)) {
@@ -262,6 +305,7 @@ internal class MigrationRunner(
                 if (!database.migrationDao().hasStagedRows()) {
                     writer.write(WriteOrigin.REMOTE) {
                         database.stageDao().deleteStageMeta()
+                        setups.put(setups.find(session.accountId).copy(choice = null))
                         store.put(record.copy(step = MigrationStep.CHOICE, mode = null, reason = ChoiceReason.ACCOUNT_EMPTY), uploadId = null)
                     }
                     return MigrationOutcome.Waiting
@@ -271,7 +315,7 @@ internal class MigrationRunner(
                 if (!unsaved.settle().isStored) return MigrationOutcome.Unsaved
             }
             // Again: the download can have taken long.
-            if (!files.isIntact(record.backup)) return askForExport(record, uploadId)
+            if (!files.isIntact(record.backup)) return renew(record, uploadId)
             val report = try {
                 if (isMerge) replaceRows(record, staged.moreWaiting) else epoch.reportingRefused { replaceRows(record, staged.moreWaiting) }
             } catch (_: UnsavedWorkException) {
@@ -292,34 +336,30 @@ internal class MigrationRunner(
                 val answer = merged
                 val added = if (answer != null) entries.around(this, answer, replace) else replace().let { 0 }
                 finish(record)
-                when {
-                    isAnswerLost -> notices.add(SyncNotice.Kind.ANSWER_LOST)
-                    isMerge -> notices.add(SyncNotice.Kind.DONE, database.syncStateDao().findOpenConflictIds().size)
-                    else -> notices.add(SyncNotice.Kind.ACCOUNT_DATA)
-                }
+                if (isAnswerLost) notices.add(SyncNotice.Kind.ANSWER_LOST)
                 added
             }
         }
 
-        private suspend fun askForExport(record: MigrationRecord, uploadId: String?): MigrationOutcome {
-            store.save(withNewBackup(record, record.mode), uploadId)
+        /** The automatic backup is damaged, so a new one of the data as it is now takes its place before the download goes on. */
+        private suspend fun renew(record: MigrationRecord, uploadId: String?): MigrationOutcome? {
+            check(++renewals <= MAX_REPEATS) { "The automatic backup does not stay intact" }
+            store.save(withNewBackup(record), uploadId)
             files.delete(record.backup)
-            return MigrationOutcome.Waiting
+            return null
         }
 
-        /** Asks for an export of a backup made now, before the download. */
-        private suspend fun withNewBackup(record: MigrationRecord?, mode: MigrationMode?): MigrationRecord {
+        /** [record] at the download, with a backup made now. Null stands for a merge that the account has and no record tells of. */
+        private suspend fun withNewBackup(record: MigrationRecord?): MigrationRecord {
             val id = record?.id ?: Uuid.random().toString()
-            val (backup, summary) = files.renewBackup(id, Uuid.random().toString(), deliveredMarks())
-            val base = record ?: MigrationRecord(id, MigrationStep.EXPORT, mode, backup, committed = true)
-            return base.copy(
-                step = MigrationStep.EXPORT, next = MigrationStep.DOWNLOAD, backup = backup, counts = summary.counts, exported = false, renewed = true,
-            )
+            val backup = files.renewBackup(id, Uuid.random().toString(), deliveredMarks())
+            val base = record ?: MigrationRecord(id, MigrationStep.DOWNLOAD, MigrationMode.MERGE, backup, committed = true)
+            return base.copy(backup = backup)
         }
     }
 
     private companion object {
-        /** New sessions in one run. */
+        /** New sessions in one run, and new backups. */
         const val MAX_REPEATS = 3
     }
 }

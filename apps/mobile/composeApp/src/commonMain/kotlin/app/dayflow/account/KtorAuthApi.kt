@@ -60,8 +60,8 @@ class KtorAuthApi(engine: HttpClientEngine, baseUrl: String) : AuthApi {
         }
     }
 
-    override suspend fun register(email: String, password: String) =
-        post("/v1/auth/register", json.encodeToString(RegisterDto(email, password)), ::accepted)
+    override suspend fun register(email: String, password: String, name: String) =
+        post("/v1/auth/register", json.encodeToString(RegisterDto(email, password, name)), ::accepted)
 
     override suspend fun verifyEmail(email: String, password: String, code: String, installationId: String) =
         post("/v1/auth/verify-email", json.encodeToString(VerifyEmailDto(email, password, code, installationId)), ::session)
@@ -85,11 +85,10 @@ class KtorAuthApi(engine: HttpClientEngine, baseUrl: String) : AuthApi {
         call(HttpMethod.Post, "/v1/auth/sign-out", body = null, bearer = token, ::noContent)
 
     override suspend fun account(token: String) =
-        call(HttpMethod.Get, "/v1/auth/account", body = null, bearer = token) { status, body ->
-            if (status != 200) return@call null
-            json.decodeFromString<AccountDto>(body).takeIf { UUID.matches(it.accountId) && it.email.isNotEmpty() }
-                ?.let { Account(it.accountId.lowercase(), it.email) }
-        }
+        call(HttpMethod.Get, "/v1/auth/account", body = null, bearer = token, ::account)
+
+    override suspend fun updateAccount(token: String, name: String) =
+        call(HttpMethod.Patch, "/v1/account", json.encodeToString(UpdateAccountDto(name)), bearer = token, ::account)
 
     override suspend fun googleNonce() =
         post("/v1/auth/google/nonce", json.encodeToString(NonceRequestDto("sign_in")), ::nonce)
@@ -142,6 +141,11 @@ class KtorAuthApi(engine: HttpClientEngine, baseUrl: String) : AuthApi {
     private fun accepted(status: Int, body: String): Unit? = if (status == 202) Unit else null
 
     private fun noContent(status: Int, body: String): Unit? = if (status == 204) Unit else null
+
+    private fun account(status: Int, body: String): Account? =
+        if (status != 200) null
+        else json.decodeFromString<AccountDto>(body).takeIf { UUID.matches(it.accountId) && it.email.isNotEmpty() }
+            ?.let { Account(it.accountId.lowercase(), it.email, it.displayName?.ifEmpty { null }) }
 
     private fun nonce(status: Int, body: String): String? =
         if (status != 200) null else json.decodeFromString<GoogleNonceDto>(body).nonce.takeIf(CREDENTIAL::matches)

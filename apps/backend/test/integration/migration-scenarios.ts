@@ -30,7 +30,7 @@ const id = (n: number) => `30000000-0000-4000-8000-${String(n).padStart(12, '0')
 const baseline = readConformance<Record<string, Json[]>>('baseline');
 
 /** The baseline as an upload document (every synced section, wire columns only). */
-function baseDoc(): Doc {
+export function baseDoc(): Doc {
   const doc = {} as Doc;
   for (const wire of ENTITY_ORDER) {
     const entity = WIRE_ENTITIES[wire];
@@ -45,7 +45,7 @@ const taskRow = (rowId: string, patch: Json = {}, extra: Partial<Row> = {}): Row
 const itemRow = (rowId: string, taskId: string): Row => ({ ...structuredClone(baseDoc().task_checklist_item[0] as Row), id: rowId, values: { ...(baseDoc().task_checklist_item[0] as Row).values, task_id: taskId } });
 const storedTask = (rowId: string, patch: Json) => ({ ...(baseline['tasks']?.[0] ?? {}), ...patch, id: rowId });
 
-function encode(doc: Json): Buffer {
+export function encode(doc: Json): Buffer {
   return Buffer.from(JSON.stringify({ format: 'app.dayflow.upload', version: 1, sections: doc }), 'utf8');
 }
 
@@ -388,6 +388,137 @@ export async function runMigrationScenarios(url: string, schema: string, context
       const reply = await commit(h, b.device, merged.upload);
       assert.equal(reply.status, 200, reply.text);
       assert.equal(reply.json['mode'], 'merge');
+    });
+
+    // An account that holds only tombstones: the app opens `initial` (or `merge` at once) and falls
+    // back to `merge` on `account_not_empty`. The state is inserted: a push always leaves one category.
+    type Gone = { entity: Entity; id: string; reason?: 'deleted' | 'replaced'; replaced_by?: string };
+    const GONE_REVISION = 7;
+    async function goneAccount(gone: Gone[]): Promise<{ accountId: string; device: Device; second: Device }> {
+      const { accountId, device } = await emptyAccount(h);
+      await h.prisma.accountSync.create({ data: { account_id: accountId, last_revision: BigInt(GONE_REVISION) } });
+      await h.prisma.tombstone.createMany({ data: gone.map(t => ({
+        account_id: accountId, entity: t.entity, id: t.id, reason: t.reason ?? 'deleted', replaced_by: t.replaced_by ?? null,
+        revision: BigInt(GONE_REVISION), deleted_at: new Date(h.clock.time),
+      })) });
+      return { accountId, device, second: await h.addDevice(accountId, 'N') };
+    }
+    const minimumOf = async (accountId: string) => (await h.prisma.accountSync.findUnique({ where: { account_id: accountId } }))?.min_protocol;
+    const keysOf = (doc: Doc) => ENTITY_ORDER.flatMap(wire => doc[wire].map(row => `${wire}/${row.id}`)).sort();
+    const V2 = { 'dayflow-sync-protocol': '2' };
+    /** `initial` is refused and stores nothing; the same bytes commit as `merge`; the repeat is identical. */
+    async function refusedThenMerged(account: { accountId: string; device: Device }, doc: Doc, headers: Record<string, string> = {}): Promise<Reply> {
+      const { accountId, device } = account;
+      const bytes = encode(doc);
+      const end = (upload: string) => call(h, device, 'POST', `${UPLOADS}/{uploadId}/commit`, `${UPLOADS}/${upload}/commit`, undefined, headers);
+      const before = await accountKeys(h, accountId);
+      assert.deepEqual(before.rows, []);
+      const initial = await stage(h, device, 'initial', bytes);
+      const refused = await end(initial.upload);
+      assert.equal(refused.status, 409, refused.text);
+      assert.equal(refused.json['code'], 'account_not_empty');
+      assert.equal(await stateOf(h, initial.upload), 'open');
+      assert.deepEqual(await accountKeys(h, accountId), before, 'the refused initial stored something');
+      assert.equal((await h.state(accountId))?.lastRevision, GONE_REVISION);
+      assert.equal(await minimumOf(accountId), 1, 'the refused initial raised the protocol');
+      const { upload } = await stage(h, device, 'merge', bytes);
+      const merged = await end(upload);
+      assert.equal(merged.status, 200, merged.text.slice(0, 500));
+      matches(merged.json, { mode: 'merge', accountId, dataGeneration: 1 }, 'merge');
+      const stored = await accountKeys(h, accountId);
+      const again = await end(upload);
+      assert.equal(again.status, 200);
+      assert.ok(again.bytes.equals(merged.bytes), 'a repeated commit returns the stored bytes');
+      assert.deepEqual(await accountKeys(h, accountId), stored, 'the repeat wrote something');
+      assert.equal((await h.state(accountId))?.lastRevision, merged.json['revision']);
+      // Nothing is dropped silently: every uploaded row is live or in an entry.
+      const reported = (merged.json['conflicts'] as Json[]).flatMap(e => (e['uploaded'] as Json[]).map(row => `${String(row['entity'])}/${String(row['id'])}`));
+      const known = new Set([...stored.rows, ...reported]);
+      assert.deepEqual(keysOf(doc).filter(key => !known.has(key)), [], 'rows neither stored nor reported');
+      return merged;
+    }
+    /** The row keys a device sees in its snapshot, with any repeated row kept. */
+    async function snapshotKeys(device: Device, headers: Record<string, string> = {}): Promise<string[]> {
+      const reply = await pullSnapshot(h, device, { limit: 1000 }, { generation: null, headers });
+      assert.equal(reply.status, 200, reply.text);
+      assert.equal(reply.json['hasMore'], false);
+      return (reply.json['rows'] as Json[]).map(row => `${String(row['entity'])}/${String(row['id'])}`).sort();
+    }
+    const entriesOf = (reply: Reply) => new Map((reply.json['conflicts'] as Json[]).map(e => [String((e['result'] as Json)['opId']), e]));
+
+    await scenario('only tombstones: initial is refused and stores nothing; merge stores every new ID, reports the deleted ones, replays and reaches a second device once', async () => {
+      const TD = id(90); const ID = id(91); const GD = id(92); const TG = id(93); const TR = id(94); const OTHER = id(95);
+      const account = await goneAccount([
+        { entity: 'tasks', id: TD }, { entity: 'goals', id: GD }, { entity: 'tasks', id: TR, reason: 'replaced' }, { entity: 'tasks', id: OTHER },
+      ]);
+      const doc = baseDoc();
+      doc.goal = [...doc.goal, { ...(doc.goal[0] as Row), id: GD }];
+      doc.task = [...doc.task, taskRow(TD, { content_mode: 'checklist', title: 'Deleted before' }), taskRow(TG, { goal_id: GD }), taskRow(TR)];
+      doc.task_checklist_item = [...doc.task_checklist_item, itemRow(ID, TD)];
+      const reply = await refusedThenMerged(account, doc);
+      assert.equal(reply.json['revision'], GONE_REVISION + 1);
+      const refused = new Set([`task/${TD}`, `task_checklist_item/${ID}`, `goal/${GD}`]);
+      const live = keysOf(doc).filter(key => !refused.has(key));
+      const stored = await accountKeys(h, account.accountId);
+      assert.deepEqual(stored.rows, live, 'every row with a new or a replaced ID is stored');
+      assert.deepEqual(stored.tombstones, [`goal/${GD}`, `task/${OTHER}`, `task/${TD}`].sort(), 'only the replaced tombstone is cleared');
+      const entries = entriesOf(reply);
+      assert.deepEqual([...entries.keys()].sort(), [`goal:${GD}`, `task:${TD}`, `task:${TG}`].sort());
+      matches(entries.get(`task:${TD}`), { result: { status: 'rejected', code: 'deleted' }, uploaded: [{ id: TD, values: { title: 'Deleted before' } }, { id: ID }] }, 'deleted task');
+      matches(entries.get(`goal:${GD}`), { result: { status: 'rejected', code: 'deleted' }, uploaded: [{ id: GD }] }, 'deleted goal');
+      matches(entries.get(`task:${TG}`), { result: { status: 'adjusted', code: 'goal_deleted' } }, 'a task of the deleted goal is stored without it');
+      assert.deepEqual((reply.json['rowRevisions'] as Json[]).map(r => `${String(r['entity'])}/${String(r['id'])}`).sort(), live);
+      assert.ok((reply.json['rowRevisions'] as Json[]).every(r => r['revision'] === GONE_REVISION + 1));
+      assert.equal(await minimumOf(account.accountId), 1, 'a document without new data keeps protocol 1');
+      assert.deepEqual(await snapshotKeys(account.second), live);
+    });
+
+    await scenario('only tombstones: a deleted category is reported and its tasks move to a live one; with no live category left every row is still reported', async () => {
+      const CN = id(96);
+      const doc = baseDoc();
+      doc.category = [...doc.category, { id: CN, values: { ...(doc.category[0] as Row).values, name: 'Home' } }];
+      const account = await goneAccount([{ entity: 'categories', id: 'work_tasks' }]);
+      const reply = await refusedThenMerged(account, doc);
+      const live = keysOf(doc).filter(key => key !== 'category/work_tasks');
+      assert.deepEqual((await accountKeys(h, account.accountId)).rows, live);
+      const entries = entriesOf(reply);
+      matches(entries.get('category:work_tasks'), { result: { status: 'rejected', code: 'deleted' } }, 'deleted category');
+      for (const key of [`task:${T1}`, `task:${T2}`, `task_series:${S4}`]) matches(entries.get(key), { result: { status: 'adjusted', code: 'category_replaced' } }, key);
+      assert.ok((await h.rows(account.accountId))['tasks']?.every(row => row['category_id'] === CN));
+      assert.deepEqual(await snapshotKeys(account.second), live);
+      // C6: without a live category no planner row can be stored. refusedThenMerged checks that each one is reported.
+      const bare = await goneAccount([{ entity: 'categories', id: 'work_tasks' }]);
+      const none = await refusedThenMerged(bare, baseDoc());
+      assert.equal(none.json['revision'], GONE_REVISION, 'nothing is written');
+      assert.deepEqual(none.json['rowRevisions'], []);
+      assert.ok((none.json['conflicts'] as Json[]).every(e => (e['result'] as Json)['status'] === 'rejected'));
+      // That state is not reachable by sync: a push cannot delete the last category.
+      const last = await seeded(h);
+      const pushed = await h.push(last.device, { cursor: SEED_REVISION, changes: [
+        { opId: 'o1', entity: 'category', id: 'work_tasks', kind: 'delete', baseRevision: SEED_REVISION, values: { replaced_by: CN } },
+      ] });
+      assert.equal(pushed.status, 200, pushed.text);
+      matches((pushed.json['results'] as Json[])[0], { status: 'rejected', code: 'invariant_conflict' }, 'the last category');
+      assert.deepEqual((await h.rows(last.accountId))['categories']?.map(row => row['id']), ['work_tasks']);
+    });
+
+    await scenario('only tombstones: an outcome goal or a custom color raises the account to protocol 2 with the merge, not with the refused initial', async () => {
+      const GO = id(97);
+      const outcome = baseDoc();
+      outcome.goal = [...outcome.goal, { id: GO, values: {
+        ...(outcome.goal[0] as Row).values, name: 'Learn', kind: 'outcome', target_hundredths: 0, unit: null, current_hundredths: 0,
+        description: 'Why', plan: 'First', start_date: '2027-02-01', target_date: null, status: 'active',
+      } }];
+      const colored = baseDoc();
+      (colored.category[0] as Row).values['color'] = '#3A7BD5';
+      for (const [label, doc] of [['outcome goal', outcome], ['custom color', colored]] as const) {
+        const account = await goneAccount([{ entity: 'tasks', id: id(98) }]);
+        const reply = await refusedThenMerged(account, doc, V2);
+        assert.deepEqual(reply.json['conflicts'], [], label);
+        assert.equal(await minimumOf(account.accountId), 2, label);
+        assert.deepEqual(await snapshotKeys(account.second, V2), keysOf(doc), label);
+        assert.equal((await pullSnapshot(h, account.second, {}, { generation: null })).status, 426, label);
+      }
     });
 
     await scenario('chunks: interrupted, resumed, duplicated and replaced chunks; incomplete, size and digest problems keep the session open', async () => {

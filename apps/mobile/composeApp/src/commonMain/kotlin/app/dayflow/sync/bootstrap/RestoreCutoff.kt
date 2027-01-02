@@ -25,6 +25,7 @@ import app.dayflow.sync.rows.key
 import app.dayflow.sync.rows.storedOf
 import app.dayflow.sync.rows.wireOf
 import app.dayflow.sync.rules.MergeUnits
+import app.dayflow.sync.wire.completed
 import app.dayflow.task.isOccurrenceDate
 import kotlinx.datetime.LocalDate
 
@@ -223,9 +224,10 @@ internal class RestoreCutoff(private val database: DayflowDatabase, private val 
             val delete = entries.lastOrNull { it.kind == DELETE } ?: return@forEach
             val before = rowDao.findRowImage(delete.seq).associate { it.columnName to it.value } +
                 entries.filter { it.kind == UPDATE && it.seq < delete.seq }.distinctBy { it.columnName }.associate { it.columnName.orEmpty() to it.fromValue }
+            val known = completed(key.entity, before)
             val now = storedOf(key.entity, row.values)
             when {
-                now != null && (now.keys - NOT_CONTENT).all { now[it] == before[it] } -> resultDao.storeDeleteBase(delete.seq, row.revision, null)
+                now != null && (now.keys - NOT_CONTENT).all { now[it] == known[it] } -> resultDao.storeDeleteBase(delete.seq, row.revision, null)
                 // It was never known from the account, so it is compared by its content.
                 delete.baseRevision == null -> resultDao.storeDeleteBase(delete.seq, null, delete.fromValue ?: wireOf(key.entity, before).toString())
             }

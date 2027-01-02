@@ -57,10 +57,22 @@ class WriteHelperGateTest {
         assertTrue("fun <R> replace(keepsViews: Boolean = false," in writer, "other data is assumed unless the caller says otherwise")
         val keeping = mainCode().filterValues { Regex("\\breplace\\(keepsViews = |\\badvance\\(keepsViews = ").containsMatchIn(it) }
         assertEquals(setOf("Bootstrapper.kt"), keeping.keys, "only a reset, a repair and the end of a merge let the screens go on")
+        val bootstrapper = compact(keeping.getValue("Bootstrapper.kt"))
         assertTrue(
             "if (reason == BootstrapReason.RESTORE) return writer.replace { replaceData(session, reason, moreWaiting, cutoff, last, around) } " +
-                "return writer.replace(keepsViews = reason != BootstrapReason.FIRST) { replaceData(" in compact(keeping.getValue("Bootstrapper.kt")),
+                "return writer.replace(keepsViews = keepsViews) { replaceData(" in bootstrapper &&
+                "keepsViews: Boolean = reason != BootstrapReason.FIRST," in bootstrapper,
             "a restore and the account's data for the first time are other data",
+        )
+        val exceptions = mainCode().mapValues { (_, text) -> Regex("keepsViews = true").findAll(text).count() }.filterValues { it > 0 }
+        assertEquals(mapOf("Bootstrapper.kt" to 1), exceptions)
+        assertTrue(
+            "if (setups.owner() != session.accountId) return commit(session, BootstrapReason.FIRST, moreWaiting) " +
+                "if (unsaved.settle().isStored) try { return epoch.reportingRefused { commit(session, BootstrapReason.FIRST, moreWaiting, last = unsaved::requireSettled) } } " +
+                "catch (_: UnsavedWorkException) { } val last: suspend () -> Unit = { check(setups.owner() == session.accountId) " +
+                "{ \"The owner changed since the snapshot was staged\" } } " +
+                "return commit(session, BootstrapReason.FIRST, moreWaiting, keepsViews = true, last = last)" in bootstrapper,
+            "except where the recorded owner, and nobody else, has typed something in the open planner that cannot be stored first",
         )
         val replacing = mainCode().filterValues { Regex("\\bwriter\\.replace\\b").containsMatchIn(it) }
         assertEquals(setOf("AccountWipe.kt", "BindingCoordinator.kt", "Bootstrapper.kt"), replacing.keys, "nothing else replaces the data")
@@ -153,12 +165,12 @@ class WriteHelperGateTest {
         val callers = sources.mapValues { (_, text) -> Regex("\\.beginBinding\\(").findAll(text).count() }.filterValues { it > 0 }
         assertEquals(mapOf("BindingCoordinator.kt" to 1), callers)
         val begin = compact(sources.getValue("BindingCoordinator.kt")).substringAfter("private suspend fun begin(").substringBefore("private suspend fun ")
-        val steps = listOf("= writer.write(", "state != BindingState.NONE ->", "database.hasUserData() -> BindingStep.NOT_FRESH", "dao.beginBinding(")
+        val steps = listOf("= writer.write(", "facts.state != BindingState.NONE ||", "prepare == null && facts.hasData -> step", "dao.beginBinding(")
         assertEquals(steps, steps.sortedBy { begin.indexOf(it).also { at -> assertTrue(at >= 0, begin) } })
     }
 
     /**
-     * The one exception to the fresh check: a migration the user confirmed binds a device with data of its own. Its files and
+     * The one exception to the fresh check: a migration into the account that the data belongs to binds a device with data of its own. Its files and
      * its state are written before capture begins, because the transaction has no context for a write after that, and the
      * binding itself stays the last statement.
      */
@@ -166,13 +178,13 @@ class WriteHelperGateTest {
     fun onlyAPreparedMigrationBindsADeviceWithData() {
         val coordinator = compact(withoutComments(mainCode().getValue("BindingCoordinator.kt")))
         val begin = coordinator.substringAfter("private suspend fun begin(").substringBefore("private suspend fun ")
-        val steps = listOf("prepare == null && database.hasUserData() -> BindingStep.NOT_FRESH", "prepare?.invoke()", "dao.beginBinding(")
+        val steps = listOf("step == BindingStep.FOREIGN -> step", "prepare == null && facts.hasData -> step", "prepare()", "dao.beginBinding(")
         assertEquals(steps, steps.sortedBy { begin.indexOf(it).also { at -> assertTrue(at >= 0, begin) } })
-        assertTrue(Regex("dao\\.beginBinding\\([^)]*\\) == 1\\) \\{ [^}]* \\} if \\(prepare == null\\) BindingStep\\.BOOTSTRAP else BindingStep\\.WAITING").containsMatchIn(begin), begin)
+        assertTrue(Regex("dao\\.beginBinding\\([^)]*\\) == 1\\) \\{ [^}]* \\} if \\(prepare == null\\) BindingStep\\.BOOTSTRAP else BindingStep\\.MIGRATE").containsMatchIn(begin), begin)
 
         assertEquals(2, Regex("(?<!fun )\\bbegin\\(").findAll(coordinator).count(), "the fresh check and the migration")
         val callers = mainCode().mapValues { (_, text) -> Regex("\\.beginMigration\\(").findAll(text).count() }.filterValues { it > 0 }
-        assertEquals(mapOf("RoomMigrations.kt" to 1), callers)
+        assertEquals(mapOf("Initializer.kt" to 1), callers)
     }
 
     /** The scan itself: a write in a helper lambda or in a private function called only from one passes; others fail. */

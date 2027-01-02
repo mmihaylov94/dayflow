@@ -1,13 +1,19 @@
 package app.dayflow.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import app.dayflow.planner.CategoryText
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
+import app.dayflow.task.CategoryPaint
+import app.dayflow.task.paint
+import app.dayflow.task.rgbToHsv
+import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /**
  * The category tints (post-v2 smoke fixes, AC3.9): one light and one dark value per color, typed here from the
@@ -78,8 +84,11 @@ class CategoryPaletteTest {
     @Test
     fun theSwatchCheckReadsOnEverySwatch() {
         CategoryColor.entries.forEach { color ->
-            atLeast(3.0, swatchCheckColor(false), categoryTint(color, false), "check on $color light")
-            atLeast(3.0, swatchCheckColor(true), categoryTint(color, true), "check on $color dark")
+            listOf(false, true).forEach { dark ->
+                val swatch = categorySwatch(color.paint, dark)
+                assertEquals(categoryTint(color, dark), swatch)
+                atLeast(3.0, swatchCheckColor(swatch), swatch, "check on $color, dark $dark")
+            }
         }
     }
 
@@ -90,6 +99,49 @@ class CategoryPaletteTest {
             CategorySurfaces.light.forEach { atLeast(4.5, categoryTint(color, false), it, "$color light on $it") }
             CategorySurfaces.dark.forEach { atLeast(4.5, categoryTint(color, true), it, "$color dark on $it") }
         }
+    }
+
+    /**
+     * D-220, over the whole RGB space: the swatch is exact and its check mark the better of black and white, and the icon reads at
+     * 4.5:1 on every surface. It is the exact color where that reads, otherwise the same hue moved no further than needed.
+     */
+    @Test
+    fun everyCustomColorReadsInBothThemes() {
+        for (red in 0..255 step 5) for (green in 0..255 step 5) for (blue in 0..255 step 5) {
+            val rgb = (red shl 16) or (green shl 8) or blue
+            val paint = CategoryPaint.Custom(rgb)
+            val exact = luminanceOf(rgb)
+            val check = if (swatchCheckColor(Color(rgb or 0xFF000000.toInt())) == Color.White) 1.0 else 0.0
+            if (ratio(check, exact) < maxOf(ratio(1.0, exact), ratio(0.0, exact))) fail("${paint.key}: the check mark is the weaker one")
+            listOf(false, true).forEach { dark ->
+                val surfaces = if (dark) darkSurfaces else lightSurfaces
+                val tint = categoryTint(paint, dark).toArgb() and 0xFFFFFF
+                val reached = surfaces.minOf { ratio(luminanceOf(tint), it) }
+                if (reached < 4.5) fail("${paint.key}, dark $dark: $reached")
+                if (surfaces.all { ratio(exact, it) >= 4.5 }) {
+                    if (tint != rgb) fail("${paint.key}, dark $dark: changed without need")
+                } else {
+                    if (reached > 4.62) fail("${paint.key}, dark $dark: moved too far, to $reached")
+                    if (luminanceOf(tint) > exact != dark) fail("${paint.key}, dark $dark: moved the wrong way")
+                    sameHue(rgb, tint)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aCustomSwatchIsTheExactColor() {
+        listOf(0x000000, 0x3A7BD5, 0xFFD400, 0xFFFFFF).forEach { rgb ->
+            listOf(false, true).forEach { assertEquals(Color(rgb or 0xFF000000.toInt()), categorySwatch(CategoryPaint.Custom(rgb), it)) }
+        }
+        assertEquals(Color.Black, swatchCheckColor(Color(0xFFFFD400)))
+        assertEquals(Color.White, swatchCheckColor(Color(0xFF2F5EA8)))
+    }
+
+    @Test
+    fun aCustomColorIsNamedByItsCode() {
+        assertEquals("Custom #FFD400", CategoryText.colorName(CategoryPaint.Custom(0xFFD400)))
+        assertEquals("Teal", CategoryText.colorName(CategoryColor.TEAL.paint))
     }
 
     @Test
@@ -111,6 +163,27 @@ class CategoryPaletteTest {
         originalIcons.forEach { (icon, name) -> assertEquals(name, CategoryText.iconName(icon)) }
         val icons = CategoryIcon.entries.map(CategoryText::iconName)
         assertEquals(icons.size, icons.toSet().size)
+    }
+
+    private val lightSurfaces = CategorySurfaces.light.map(::relativeLuminance)
+    private val darkSurfaces = CategorySurfaces.dark.map(::relativeLuminance)
+
+    private val linear = DoubleArray(256) { relativeLuminance(Color(it, it, it)) }
+
+    private fun luminanceOf(rgb: Int): Double =
+        0.2126 * linear[rgb shr 16 and 0xFF] + 0.7152 * linear[rgb shr 8 and 0xFF] + 0.0722 * linear[rgb and 0xFF]
+
+    private fun ratio(a: Double, b: Double): Double = (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+
+    /** Within what rounding the three channels can turn it: the closer the channels are together, the more. */
+    private fun sameHue(rgb: Int, tint: Int) {
+        fun range(color: Int) = listOf(color shr 16 and 0xFF, color shr 8 and 0xFF, color and 0xFF).let { it.max() - it.min() }
+        if (range(rgb) == 0) {
+            if (range(tint) != 0) fail("gray $rgb became $tint")
+        } else if (range(tint) > 0) {
+            val turned = abs(rgbToHsv(rgb).hue - rgbToHsv(tint).hue).let { minOf(it, 360 - it) }
+            if (turned > 120.0 / range(tint)) fail("$rgb to $tint turned the hue by $turned")
+        }
     }
 
     private fun atLeast(minimum: Double, foreground: Color, background: Color, what: String) {

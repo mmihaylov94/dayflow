@@ -159,6 +159,10 @@ internal class Refusal(val status: Int, val code: String)
 internal class Network(private val url: String) {
     @Volatile
     var isOnline = true
+
+    /** The sync protocol that the requests name instead of the app's own, as those of another version do. */
+    @Volatile
+    var protocol: Int? = null
     val requests = CopyOnWriteArrayList<Sent>()
     val pushes: List<Sent> get() = requests.filter { it.isPush }
 
@@ -181,7 +185,10 @@ internal class Network(private val url: String) {
         val type = request.body.contentType
         val answer = LiveBackend.carrier.prepareRequest(url + sent.path) {
             method = request.method
-            request.headers.forEach { name, values -> values.forEach { headers.append(name, it) } }
+            request.headers.forEach { name, values ->
+                val other = protocol?.takeIf { name.equals("Dayflow-Sync-Protocol", ignoreCase = true) }
+                values.forEach { headers.append(name, other?.toString() ?: it) }
+            }
             if (sent.bytes.isNotEmpty()) setBody(ByteArrayContent(sent.bytes, type))
         }.execute { response ->
             if (response.status == HttpStatusCode.Unauthorized && sent.bytes.isNotEmpty()) return@execute null

@@ -459,7 +459,7 @@ export async function runSyncPullScenarios(url: string, schema: string, context:
       const reads = h.app.get(SyncReads, { strict: false });
       const writer = await pgClient(url, schema);
       try {
-        const seen = await reads.read({ authorization: `Bearer ${device.token}`, dataGeneration: undefined, requestId: 'req-isolation' }, async ({ tx, accountId: scoped }) => {
+        const seen = await reads.read({ authorization: `Bearer ${device.token}`, protocol: 1, dataGeneration: undefined, requestId: 'req-isolation' }, async ({ tx, accountId: scoped }) => {
           assert.equal(scoped, accountId);
           const [mode] = await tx.$queryRaw<{ iso: string; ro: string }[]>`SELECT current_setting('transaction_isolation') AS iso, current_setting('transaction_read_only') AS ro`;
           assert.deepEqual(mode, { iso: 'repeatable read', ro: 'on' });

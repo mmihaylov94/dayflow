@@ -1,14 +1,15 @@
 # Dayflow backup format
 
-> **Final, format version 3** of the manual backup in [V2_SPEC](V2_SPEC.md) section 5, covering v2 sections 3
-> (managed categories and preferences) and 4 (goals). Version 2 was the format when section 5 was delivered; version 3
-> adds one field, `categories[].color` (D-152, D-157). This build writes version 3 and reads versions 1, 2 and 3. The
-> committed fixtures are compatibility promises: `backup-v3-populated.json`, `backup-v2-populated.json` and the legacy
-> `provisional-v1-populated.json` (each SHA-256 pinned), which must keep restoring.
+> **Format version 4, since 3.1.0**, of the manual backup in [V2_SPEC](V2_SPEC.md) section 5. Version 2 was the format
+> when section 5 was delivered, version 3 added `categories[].color` (D-152, D-157), and version 4 adds the five outcome
+> goal fields and custom category colors (D-220, D-222). 3.1.0 writes version 4 and reads versions 1 to 4. The committed
+> fixtures are compatibility promises: `backup-v4-populated.json`, `backup-v3-populated.json`,
+> `backup-v2-populated.json` and the legacy `provisional-v1-populated.json` (each SHA-256 pinned), which must keep
+> restoring.
 
 The code is in `apps/mobile/composeApp/src/commonMain/kotlin/app/dayflow/backup/` (`BackupFormat`, `BackupSnapshot`,
-`BackupCodec`, `BackupUpgrade`, `BackupValidation`, the frozen version 1 classes in `v1/` and the frozen version 2
-classes in `v2/`) with the Room side in `data/RoomBackupStore.kt` and `data/BackupDao.kt`.
+`BackupCodec`, `BackupUpgrade`, `BackupValidation`, and the frozen classes of versions 1, 2 and 3 in `v1/`, `v2/` and
+`v3/`) with the Room side in `data/RoomBackupStore.kt` and `data/BackupDao.kt`.
 
 ## File
 
@@ -23,11 +24,11 @@ classes in `v2/`) with the Room side in `data/RoomBackupStore.kt` and `data/Back
 ```json
 {
   "format": "app.dayflow.backup",
-  "formatVersion": 3,
+  "formatVersion": 4,
   "provisional": false,
-  "createdAt": "2026-12-13T10:15:00Z",
-  "app": { "versionName": "1.0", "versionCode": 1 },
-  "roomSchemaVersion": 16,
+  "createdAt": "2027-01-01T10:15:00Z",
+  "app": { "versionName": "3.1.0", "versionCode": 3 },
+  "roomSchemaVersion": 17,
   "counts": { "tasks": 0, "taskSeries": 0, "taskChecklistItems": 0, "seriesChecklistItems": 0, "lists": 0,
     "listItems": 0, "legacyChecklistTrips": 0, "legacyChecklistTripItems": 0, "editorDraft": 0,
     "editorDraftItems": 0, "editorDraftRemovedItems": 0, "reminderDelivery": 0, "categories": 6,
@@ -59,14 +60,14 @@ classes in `v2/`) with the Room side in `data/RoomBackupStore.kt` and `data/Back
 | `legacyChecklistTrips`, `legacyChecklistTripItems` | The retained, unused trip rows (C-2), so the replacement is total |
 | `editorDraft` | `{"draft": <row or null>, "items": [...], "removedItems": [...]}`: the recoverable task-editor draft |
 | `reminderDelivery` | `[{"taskId", "reminderAt"}]`: reminder values already posted, so the same value never fires twice |
-| `categories` | The managed catalog (`categories`): id, name, icon key, `color` key (version 3), position, timestamps; at least one |
+| `categories` | The managed catalog (`categories`): id, name, icon key, `color` (since version 3; a key, or since version 4 a custom `#RRGGBB`), position, timestamps; at least one |
 | `collapsedCategories` | `[{"categoryId"}]`: the planner's collapsed categories |
 | `appPreferences` | `[{"key", "value"}]`: only the backed-up keys (`show_completed`, `true`/`false`); device state such as the pending-restore marker is never exported |
-| `goals` | Every goal: id, name, kind (`numeric` or `linked_tasks`), `targetHundredths`, `currentHundredths` (amounts as whole hundredths), unit, timestamps |
+| `goals` | Every goal: id, name, kind (`numeric`, `linked_tasks` or, since version 4, `outcome`), `targetHundredths`, `currentHundredths` (amounts as whole hundredths), unit, timestamps, and since version 4 `status` (`active`, `paused` or `achieved`), `description`, `plan`, `startDate` and `targetDate` (`yyyy-MM-dd`) |
 
 Task and draft rows also carry `goalId` (null when unlinked).
 
-Rows are column-faithful copies of the Room schema v15 rows, with camelCase names and the stored primitive values, except that the four ordered tables write `position`, the rank of each row within its parent, instead of `sort_key`:
+Rows are column-faithful copies of the Room rows, with camelCase names and the stored primitive values, except that the four ordered tables write `position`, the rank of each row within its parent, instead of `sort_key`:
 strings as stored (dates `yyyy-MM-dd`, reminders `yyyy-MM-ddTHH:mm`, times `HH:mm`, stable catalog ids), instants as
 epoch milliseconds, booleans as stored. Copying rows rather than domain objects keeps legacy values lossless.
 Derived columns (the search keys `titleKey`, `notesKey` and the category `nameKey`) are not written; a restore
@@ -81,6 +82,9 @@ rebuilds them with the app's own key function.
 - In-memory screen state (expansion choices, the collapsed overview, the selected week).
 - Derived state: checklist progress counts, display order, occurrences beyond `generatedThrough`, the reminder plan.
 - Preferences other than the backed-up keys, and the pending-restore marker and journal (device state).
+- Since 3.1.0, the keys that tie this device to a person (`account.data_owner` and `account.setup`) and the unsaved goal
+  form (`goal_form_draft`) ([DATA_MODEL](DATA_MODEL.md#schema-17-outcome-goals-and-the-310-keys)). A local restore
+  keeps the two account keys and deletes the goal form.
 - The account and synchronization state (v3). Schema 15 adds no table; the eleven device-local tables of
   schema 16 (`sync_state`, `sync_row_state`, `sync_outbox`, `sync_row_images`, `sync_tx_context`,
   `sync_tombstones`, `sync_conflicts`, `sync_stage_rows`, `sync_stage_meta`, `sync_replace_journal` and
@@ -96,35 +100,37 @@ rebuilds them with the app's own key function.
   never dropped silently.
 - **Per-version decoding.** A file is decoded strictly with the classes of its own `formatVersion`, and each older
   version has its own frozen classes that later format changes never touch: version 1 in `backup/v1`, version 2 in
-  `backup/v2` (the payload, snapshot, every record class and `BackupFileCountsV2`). Counts classes are not shared
-  (`BackupFileCountsV1`, `BackupFileCountsV2` and the current `BackupFileCounts`), and the payload digest and the
-  envelope counts are checked against the file's own sections before any upgrade. A version 1 file with a version 2
-  key (for example `goalId`) is rejected, a version 2 file with a `color` key is rejected, and a version 3 file
-  without `color` on every category is rejected (the version 2 fixture's payload fails the version 3 shape; only the
-  version dispatch accepts it). A version 1 file is upgraded (`upgradeV1`): the six default categories (seeded ids,
-  names, icons and order, timestamped with the file's `createdAt`, all Plum), no collapsed categories, no
-  preferences, no goals and no goal links. A version 2 file is upgraded (`upgradeV2`): every category gets Plum, the
-  color the 13 → 14 migration gives existing rows. The registry is `BackupSection` (`requiredSince`; version 3 added
-  no section). The search keys are rebuilt on restore for every file (see "Derived columns" above), so an upgraded
-  file needs no key. **A malformed version 2 or 3 file is never defaulted:** a missing section or key, a quoted number
-  or an unknown key rejects the file; only a genuine version 1 or 2 file is upgraded.
-- **Category colors (D-152, AC3.10; 32 keys by D-188).** `color` is one of 32 keys, listed in
-  [D-188](DECISIONS.md) (the original eight are `plum`, `blue`, `teal`, `green`, `amber`, `coral`, `violet`,
-  `slate`; exact, case-sensitive). A version 3 `color` that is missing, `null` or not a string is
-  rejected as invalid content in `categories`. A string that is not one of the known keys is accepted and stored
-  unchanged; the app shows that category in Plum, the Edit category editor shows no swatch selected, and saving the
-  editor without choosing a color keeps the stored key. `icon` is likewise an open string: the app has 96 icon
-  keys (D-189), and an unknown key is accepted, shown as Label and kept. The V2.1 vocabulary growth does not change
-  the format: version 3 stays current and the version 1 and 2 upgrades are unchanged.
-- **Validation rejects exactly what the app's read paths would fail on, and nothing more**, so any database the app
-  can read restores and nothing restores that it cannot read. It reuses the app's own mapping functions. Checked:
+  `backup/v2` and version 3 in `backup/v3`. Counts classes of the old versions are their own, and the payload digest
+  and the envelope counts are checked against the file's own sections before any upgrade. A key of a later version
+  rejects an older file (for example `goalId` in version 1, `color` in version 2 or `status` in version 3), and a
+  missing key of its own version rejects a file. A version 1 file is upgraded (`upgradeV1`): the six default
+  categories (seeded ids, names, icons and order, timestamped with the file's `createdAt`, all Plum), no collapsed
+  categories, no preferences, no goals and no goal links. A version 2 file is upgraded (`upgradeV2`): every category
+  gets Plum, the color the 13 → 14 migration gives existing rows. A version 3 file is upgraded (`upgradeV3`): every
+  goal is Active, without description, plan or dates. The registry is `BackupSection` (`requiredSince`; versions 3 and
+  4 added no section). The search keys are rebuilt on restore for every file (see "Derived columns" above), so an
+  upgraded file needs no key. **A malformed file is never defaulted:** a missing section or key, a quoted number or an
+  unknown key rejects it; only a genuine older file is upgraded.
+- **Outcome goals (version 4, D-218).** `status`, `description`, `plan`, `startDate` and `targetDate` are present on
+  every goal; all but `status` may be `null`. An outcome has a target of 0, no unit, a known status and a start that is
+  not after the target. The other kinds must have the defaults (`active` and four `null`s). Blank or over-long
+  description and plan texts are accepted.
+- **Category colors (D-152, D-188, D-220).** `color` is one of the 32 keys listed in [D-188](DECISIONS.md) (exact,
+  case-sensitive) or, in version 4, a custom color `#RRGGBB` in capitals. A `color` that is missing, `null` or not a
+  string is rejected as invalid content in `categories`, and so is any other text that starts with `#` in a version 4
+  file. Any other unknown string is accepted and stored unchanged; the app shows that category in Plum and keeps the
+  stored value unless a color is chosen. A stored value that starts with `#` without being a valid custom color is
+  exported as `plum`, so that a backup can still be made. `icon` is likewise an open string: the app has 96 icon keys
+  (D-189), and an unknown key is accepted, shown as Label and kept.
+- **Validation rejects what the app's read paths would fail on, and otherwise only what the outcome goal and custom
+  color rules above name**, so a database the app wrote restores and nothing restores that it cannot read. It reuses the app's own mapping functions. Checked:
   ids non-blank and unique per section; the database's own uniqueness rules ((series, occurrence date), one item per
   linked task, one trip per list, draft id 1); hard links (task to series with an occurrence date, subtask to task,
   series subtask to series, list item to list, task and series to category, task to goal, collapsed category to
   category, draft items to a draft row); the catalog (at least one category, non-blank names, names unique by the
   app's name key, so a Cyrillic case variant is a duplicate); preferences (only backed-up keys, `true`/`false`; the internal `backup.pending_restore` key inside a file is rejected);
-  goals (known kind, non-blank name, target 0.01 to 999,999,999.99, a whole-number target for `linked_tasks`, current
-  0 to the maximum, unit null or non-blank); task values the task read parses (category, content mode and
+  goals (known kind, non-blank name, target 0.01 to 999,999,999.99 except for an outcome, a whole-number target for
+  `linked_tasks`, current 0 to the maximum, unit null or non-blank); task values the task read parses (category, content mode and
   priority ids, the week, planned day and, in a series, occurrence dates, the reminder `yyyy-MM-ddTHH:mm` and the
   planned time `HH:mm`); series values the task read and occurrence generation parse (the repeat rule with its
   weekdays, which must be ascending day numbers 1 to 7 and present exactly for the `weekdays` rule, the anchor,
@@ -157,23 +163,24 @@ rebuilds them with the app's own key function.
 
 ## Version rule
 
-- Any change to sections or fields bumps `formatVersion`. A reader accepts `MIN_READ_VERSION..VERSION` (1 to 3).
-- A newer file (4 or later) is refused as "made by a newer version of Dayflow"; an older one (0) as "no longer
+- Any change to sections or fields bumps `formatVersion`. A reader accepts `MIN_READ_VERSION..VERSION` (1 to 4).
+- A newer file (5 or later) is refused as "made by a newer version of Dayflow"; an older one (0) as "no longer
   supported".
 - An older supported file is decoded with its frozen classes and upgraded on the decoded model by explicit step
-  functions (`upgradeV1`, `upgradeV2`) before validation.
+  functions (`upgradeV1`, `upgradeV2`, `upgradeV3`) before validation.
 - An export is decoded and validated again before it is written; a database that would not restore is refused
   ("unrestorable") and nothing is written.
-- **Compatibility policy (D-146, amended by D-157).** Version 3 is the current final format. Version 2 files (the
-  format when section 5 was delivered) and version 1 files made by the provisional build stay restorable through the
-  explicit upgrades, with Plum on every category. The three committed fixtures are the promise: a change that stops
+- **Compatibility policy (D-146, amended by D-157 and D-222).** Version 4 is the current format. Version 3 files,
+  version 2 files (the format when section 5 was delivered) and version 1 files made by the provisional build stay
+  restorable through the explicit upgrades. A 3.0.0 app can't read version 4. The four committed fixtures are the
+  promise: a change that stops
   any of them from restoring is a defect, or needs a new format version and an explicit owner decision.
   `provisional` is informational on read.
 
 ## Fixtures
 
-All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/` and are marked `-text` in
-`.gitattributes` so checkouts are byte-exact. The version 1 and version 2 files are unchanged by format 3.
+All four live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/` and are marked `-text` in
+`.gitattributes` so checkouts are byte-exact. The version 1 to 3 files are unchanged by format 4.
 
 - `provisional-v1-populated.json` (SHA-256 `bef9a544cf6b1f6d96539db8baace1eb71aa255f5bfb882486195dc96df18f62`): the
   legacy version 1 file. `LegacyV1FixtureCompatibilityTest` checks the hash and that it upgrades to the six default
@@ -185,10 +192,13 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
   goal progress, and checks that its payload fails the version 3 shape. It has no generator and no encoder-equality
   check: the current encoder no longer writes version 2.
 - `backup-v3-populated.json` (SHA-256 `fbf528952d2755bbe3f4b7875d5662bf869cc723b40d47237f2b843ef35f76fc` over its raw
-  bytes): the same kinds of data with categories of several colors. `BackupV3FixtureTest` pins the hash, checks that
-  the encoder reproduces the committed bytes, decodes, validates and restores it, and round-trips restore, export and
-  encode. It owns the only generator; regenerate only on purpose with `DAYFLOW_WRITE_BACKUP_FIXTURE=1` (it writes
-  only the version 3 file).
+  bytes): the same kinds of data with categories of several colors, as written by format 3. `BackupV3FixtureTest` pins
+  the hash and checks that it still restores through the frozen version 3 classes.
+- `backup-v4-populated.json` (SHA-256 `16633e726dedd62dfbfff83e0ae8c25045f64fdb53da4e9c1affb99ae26bb7c2` over its raw
+  bytes): adds outcome goals of every status and combination of dates, and one custom color. `BackupV4FixtureTest` pins
+  the hash, checks that the encoder reproduces the committed bytes, decodes, validates and restores it, and round-trips
+  export, restore and export. It owns the only generator; regenerate only on purpose with
+  `DAYFLOW_WRITE_BACKUP_FIXTURE=1` (it writes only the version 4 file).
 
 ## Integrity and its limits
 
@@ -266,10 +276,9 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
   marker), the delivered-mark merge is skipped, and a restored reminder already delivered on the source device within
   the last 24 hours could be posted again after a boot (the window is `ReminderReconciler`'s 24-hour rule) (P-54).
 - Delivered marks for tasks not in the file are pruned by the next reminder check.
-- The source manifest declares neither `allowBackup` nor data-extraction rules, so Android's default Auto Backup
-  applies and may copy the database, the reminder records, the journal and the notice file; a journal restored without
-  its marker is discarded on the first check (P-54). v3 plans explicit exclusion rules (P-90,
-  [V3_SPEC](V3_SPEC.md#8-development-safety-and-activation)).
+- The app declares data-extraction and full-backup rules that keep account data out of Android's cloud backup and
+  device transfer (P-90, [V3_SPEC](V3_SPEC.md#8-development-safety-and-activation)). A restore journal that comes back
+  without its marker is discarded on the first check (P-54).
 - A process that ends while the result waits for Done loses only the in-memory result. The restored draft is in the
   database and opens through the normal start.
 - Device verification passed for what ran (emulator walkthrough on a dedicated API 36 emulator; `BackupRestoreAcceptanceTest` 4 of 4). Not performed: spoken TalkBack, cloud document providers, Bulgarian typing on a device and a provider I/O failure (host-tested); also not performed: any device run on API 26 (all device runs were on API 36) and a large generated backup under "Don't keep activities".
@@ -287,24 +296,25 @@ All three live in `apps/mobile/composeApp/src/androidHostTest/resources/backup/`
    finished then and "Backup restored" shows once.
 4. If the file is reported damaged or incomplete, copy it again from where you kept it, or use an older backup.
 
-## Accounts and synchronization (v3, planned)
+<a id="accounts-and-synchronization-v3-planned"></a>
 
-Status: specified by V3-01; the owner approved P-85 and P-93 (with its F002 amendment) on 2026-12-23 as D-184 and
-D-186 in the [decision log](DECISIONS.md). V3-09 implements the server side, the `replace` upload and commit, which
-accepts only the synced sections ([as implemented](SYNC_PROTOCOL.md#migration-upload-and-replace-as-implemented-v3-09));
-V3-17 implements the Android part below in the development app
-([as built](SYNC_PROTOCOL.md#migration-and-restore-on-android-as-built-v3-17)); the everyday app has no accounts, so it
-only restores locally. Backup format 3 is unchanged. An installation that is bound to an account never uses the local
-restore: `replaceAll` still refuses as its first statement while change capture is on. When the session has ended,
-choosing a file says "This device's data belongs to your account. Sign in again, then restore the backup. You can still
-export a backup." An unfinished set-up is named first, also without a session. Export works in every state. The protocol is in
-[SYNC_PROTOCOL](SYNC_PROTOCOL.md#backup-and-restore); the user-visible behavior in
+## Backup and restore with an account
+
+P-85 and P-93 (with its F002 amendment) are D-184 and D-186 in the [decision log](DECISIONS.md). The server side is the
+`replace` upload and commit, which accepts only the synced sections
+([as implemented](SYNC_PROTOCOL.md#migration-upload-and-replace-as-implemented-v3-09)); the Android side is described
+[as built](SYNC_PROTOCOL.md#migration-and-restore-on-android-as-built-v3-17). An installation that is bound to an
+account never uses the local restore: `replaceAll` still refuses as its first statement while change capture is on.
+Export works for a bound installation whether or not a session is open. The protocol is in
+[SYNC_PROTOCOL](SYNC_PROTOCOL.md#backup-and-restore); the behavior in
 [V3_SPEC](V3_SPEC.md#7-backup-and-restore-with-an-account).
 
-- **The format stays 3.** No section, field or rule above changes, and the [version rule](#version-rule) is
-  unchanged: a format change would still need a new version and an owner decision. Formats 1 to 3 keep restoring, and
-  the three fixtures do not change (AC-MG7). `roomSchemaVersion` reads 16; it stays informational. A restore also
-  clears `editor_draft_baseline`, which belongs to the draft it replaces.
+In 3.1.0 the planner, and with it Backup and restore, opens only for a signed-in person. A page in front of a closed
+planner can still export a backup where D-224 offers it. Progress, result and failure of a restore are on the Backup
+and restore page, and what D-227 removes is not shown ([V3.1 design](DESIGN.md#v31-outcome-goals-one-account-experience-and-category-pickers)).
+
+- **An account adds nothing to the format.** A restore also clears `editor_draft_baseline`, which belongs to the draft
+  it replaces. A restore into the account that 3.0.0 left unfinished reads its file as version 3.
 - **Positions from sort keys.** From schema 15 the four ordered tables store `sort_key` instead of `position`
   ([DATA_MODEL](DATA_MODEL.md#schema-15-ordering)). Export still writes `position`: the rank 0..n-1 of each row in
   (`sort_key`, `id`) order within its parent (the catalog, a list, a task, a series). Restore derives the keys from the
@@ -313,8 +323,8 @@ export a backup." An unfinished set-up is named first, also without a session. E
 - **No account data in the file.** A backup made while signed in has exactly the same content and shape as one made
   while signed out: no credentials, token, installation ID, account ID, binding, revisions, outbox, tombstones,
   conflicts, staging or journal (AC-MG9). See [Not included](#not-included).
-- **Restore while signed out** (no account binding, including the everyday installation before the activation gate)
-  stays the local whole-data replace described in [Restore](#restore), with capture inactive.
+- **Restore on an installation without an account binding** stays the local whole-data replace described in
+  [Restore](#restore), with capture inactive.
 - **Restore while signed in** is the journaled account replace with an outbox cutoff
   ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#account-replace-journal), P-93). The file is validated as in [Restore](#restore)
   before anything else. It needs a connection to start, and the confirmation says that all Dayflow data in the account
@@ -338,11 +348,11 @@ export a backup." An unfinished set-up is named first, also without a session. E
   rows that are not in the file are removed on every device. Cancel is possible until the server has replaced the
   account; a cancel, a refused commit or an interrupted upload keeps every local change.
 - **Changes after the confirmation.** A change made after confirming wins where the backup has the value that this device
-  had at the confirmation. Where they differ, the backup's value is shown and the later change waits in Sync conflicts,
-  so the user decides (M35).
+  had at the confirmation. Where they differ, the backup's value is shown and the later change waits in Conflicting
+  changes, so the user decides (M35).
 - **The automatic pre-migration backup** written before an existing installation's data is uploaded to an account is
-  an ordinary format 3 file in app-private storage, from the same read as the upload
+  an ordinary backup file in app-private storage (version 4 when 3.1.0 makes it), from the same read as the upload
   ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#upload-snapshot)). It is excluded from Android Auto Backup and deleted at logout;
   the copy the user exports is the user's own file. After the migration the Backup page offers the same file again under
-  "Backup made before sync", until the logout. If it is found damaged before the device's data is replaced, a new one of the
-  present data takes its place. A v2 build restores it, which is the rollback route.
+  the copy of the tasks from before the device joined the account, until the logout. If it is found damaged before the
+  device's data is replaced, a new one of the present data takes its place.

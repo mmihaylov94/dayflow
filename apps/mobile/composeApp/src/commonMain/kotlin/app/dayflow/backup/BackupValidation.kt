@@ -5,7 +5,10 @@ import app.dayflow.data.plannedTimeFromStorage
 import app.dayflow.data.reminderFromStorage
 import app.dayflow.data.scheduleFromStorage
 import app.dayflow.goals.GoalKind
+import app.dayflow.goals.GoalStatus
+import app.dayflow.goals.goalDatesFit
 import app.dayflow.lists.ListKind
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.MAX_REPEAT_COUNT
 import app.dayflow.task.MIN_REPEAT_COUNT
 import app.dayflow.task.categoryNameKey
@@ -37,14 +40,16 @@ private const val MAX_GOAL_HUNDREDTHS = 99_999_999_999L
  *   `checklist_trips.list_id`, the draft row id 1, and the category name key ([categoryNameKey]: "РАБОТА" and
  *   "работа" collide);
  * - the catalog: at least one category, each with a non-blank trimmed name (an unknown icon key reads as the default
- *   icon and is kept; a color key that is not one of the 32 renders as Plum and is kept as well, Q1 and AC3.10,
- *   while a missing or non-string color never gets here: the codec refuses it);
+ *   icon and is kept; a color key that is neither a name nor a custom color renders as Plum and is kept as well, Q1 and AC3.10,
+ *   while a missing or non-string color never gets here: the codec refuses it). Since version 4 a key that starts with `#`
+ *   is a custom color (D-220) and must be `#RRGGBB` in capitals;
  * - hard links ([BackupProblem.DanglingReference]): task → series (with an occurrence date), task subtask → task,
  *   series subtask → series, list item → list, task and series → category, collapsed row → category, task → goal;
  * - preferences: only [BACKED_UP_PREFERENCE_KEYS] (the internal restore marker is refused), with `true` or `false`;
  * - goals: a known kind, a non-blank name, a target of 1 to [MAX_GOAL_HUNDREDTHS] hundredths (whole units for a
  *   `linked_tasks` goal), a current value of 0 to [MAX_GOAL_HUNDREDTHS] and a unit that is null or non-blank, for both
- *   kinds (a goal switched to linked tasks keeps its old current value and unit);
+ *   kinds (a goal switched to linked tasks keeps its old current value and unit); an outcome has a target of 0, no unit,
+ *   a known status and readable dates with the start not after the target, and no other kind has any of these details;
  * - draft items and removed items need a draft row;
  * - task values `TaskMapping` reads: content mode and priority ids, `week_start`, `due_date` and (in a series)
  *   `occurrence_date` dates, `reminder_at` ([reminderFromStorage]) and `planned_time` ([plannedTimeFromStorage]);
@@ -60,10 +65,19 @@ private const val MAX_GOAL_HUNDREDTHS = 99_999_999_999L
  * trip rows), delivery marks for tasks not in the file or with unreadable values (the device record skips them) and
  * text lengths.
  */
-fun validateBackup(snapshot: BackupSnapshot): BackupValidation {
-    val problem = firstProblem(snapshot)
+fun validateBackup(snapshot: BackupSnapshot, formatVersion: Int = BackupFormat.VERSION): BackupValidation {
+    val problem = firstProblem(snapshot) ?: customColorProblem(snapshot).takeIf { formatVersion >= CUSTOM_COLORS_SINCE }
     return if (problem == null) BackupValidation.Valid(snapshot.counts()) else BackupValidation.Invalid(problem)
 }
+
+/** The first format version with custom colors. In an older file such a text was only an unknown key. */
+private const val CUSTOM_COLORS_SINCE = 4
+
+private fun customColorProblem(s: BackupSnapshot): BackupProblem? =
+    s.categories.firstOrNull { it.hasBrokenCustomColor }?.let { invalid("categories", "category ${it.id} has a malformed custom color") }
+
+/** Whether the color starts like a custom one and is none. */
+internal val CategoryRecord.hasBrokenCustomColor: Boolean get() = color.startsWith('#') && CategoryPaint.knownOrNull(color) == null
 
 private fun firstProblem(s: BackupSnapshot): BackupProblem? {
     uniqueIds("tasks", s.tasks.map { it.id })?.let { return it }
@@ -220,12 +234,25 @@ private fun preferencesProblem(s: BackupSnapshot): BackupProblem? {
     return null
 }
 
-/** Why [goal] cannot be stored or read, or null. */
+/**
+ * Why [goal] cannot be stored or read, or null. A blank or overlong description or plan is kept as it is, like a task's
+ * notes: it can be shown and edited, and the server takes it from a restored backup too.
+ */
 private fun goalProblem(goal: GoalRecord): String? {
     val id = goal.id
     val kind = GoalKind.fromId(goal.kind) ?: return "goal $id has unknown kind '${goal.kind}'"
     if (goal.name.isBlank()) return "goal $id has no name"
-    if (goal.targetHundredths !in 1..MAX_GOAL_HUNDREDTHS) return "goal $id has a target out of range"
+    val status = GoalStatus.fromId(goal.status) ?: return "goal $id has unknown status '${goal.status}'"
+    if (kind == GoalKind.OUTCOME) {
+        if (goal.targetHundredths != 0L || goal.unit != null) return "goal $id is an outcome but has a target"
+    } else if (status != GoalStatus.ACTIVE || listOf(goal.description, goal.plan, goal.startDate, goal.targetDate).any { it != null }) {
+        return "goal $id is no outcome but has the details of one"
+    } else if (goal.targetHundredths !in 1..MAX_GOAL_HUNDREDTHS) {
+        return "goal $id has a target out of range"
+    }
+    unreadable {
+        if (!goalDatesFit(goal.startDate?.let(LocalDate::parse), goal.targetDate?.let(LocalDate::parse))) return "goal $id starts after its target date"
+    }?.let { return "goal $id has an unreadable date: $it" }
     if (kind == GoalKind.LINKED_TASKS && goal.targetHundredths % 100 != 0L) {
         return "goal $id counts tasks but its target is not whole"
     }

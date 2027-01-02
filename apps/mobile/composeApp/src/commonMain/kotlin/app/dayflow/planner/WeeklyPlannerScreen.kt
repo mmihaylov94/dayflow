@@ -81,7 +81,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.dayflow.task.Category
 import app.dayflow.task.CategoryId
-import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
 import app.dayflow.task.OpenSubtaskChoice
@@ -90,6 +89,7 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
+import app.dayflow.task.categoryPaint
 import app.dayflow.theme.CategoryGlyph
 import app.dayflow.theme.DayflowColors
 import app.dayflow.theme.DayflowTextStyles
@@ -761,10 +761,10 @@ private fun CategoryHeader(header: PlannerRow.Header, onToggle: () -> Unit, onAd
             // The group's icon in the category's colour (post-v2 smoke fixes AC3.4); decorative, the name is read.
             CategoryGlyph(
                 icon = category.icon,
-                color = category.color,
+                paint = category.paint,
                 modifier = Modifier
                     .padding(start = 8.dp)
-                    .semantics { categoryColorKey = category.color.key },
+                    .semantics { categoryColorKey = category.paint.key },
             )
             Text(
                 text = category.name,
@@ -991,18 +991,18 @@ internal fun TaskRow(
                     modifier = Modifier.testTag(PlannerTestTags.taskRowCategory(task.id)),
                 ) {
                     val icon = categories.categoryIcon(task.categoryId)
-                    val color = categories.categoryColor(task.categoryId)
+                    val paint = categories.categoryPaint(task.categoryId)
                     // Decorative (the name is read) and in the category's colour (AC3.4); the tag and the test-only
                     // keys let device tests check the icon and its colour.
                     CategoryGlyph(
                         icon = icon,
-                        color = color,
+                        paint = paint,
                         size = 18.dp,
                         modifier = Modifier
                             .testTag(PlannerTestTags.taskRowCategoryIcon(task.id))
                             .semantics {
                                 categoryIconKey = icon.key
-                                categoryColorKey = color.key
+                                categoryColorKey = paint.key
                             },
                     )
                     // Search's meta line (decisions/003): the category name ellipsizes on one line before the week

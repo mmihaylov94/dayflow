@@ -65,6 +65,54 @@ class ConflictsFormatTest {
         assertTrue("km" in shown.side("Mine").single().second)
     }
 
+    private fun goalValue(unit: String, mine: Array<Pair<String, ShownValue>>, other: Array<Pair<String, ShownValue>>) = format.entry(
+        ConflictSamples.goalValue.copy(unit = unit, mine = listOf(row(*mine, item = ConflictItem.GOAL)), other = listOf(row(*other, item = ConflictItem.GOAL))),
+    )
+
+    @Test
+    fun theTwoDatesOfAnOutcomeAreOneValue() {
+        val shown = goalValue(
+            "dates",
+            mine = arrayOf("start_date" to day("2027-01-05"), "target_date" to day("2027-03-01")),
+            other = arrayOf("start_date" to ShownValue.None, "target_date" to ShownValue.None),
+        )
+        assertEquals("Goal · Dates", shown.type)
+        assertEquals(listOf("Dates" to "Start date: ${dayText("2027-01-05")}\nTarget date: ${dayText("2027-03-01")}"), shown.side("Mine"))
+        assertEquals(listOf("Dates" to "Start date: Not set\nTarget date: Not set"), shown.side("Other"))
+        assertEquals(emptyList(), shown.filled, "neither is preselected")
+    }
+
+    @Test
+    fun anOutcomesStatusAndTextsAreNamed() {
+        val status = goalValue("status", arrayOf("status" to text("paused")), arrayOf("status" to text("achieved")))
+        assertEquals(listOf("Status" to "Paused") to listOf("Status" to "Achieved"), status.side("Mine") to status.side("Other"))
+        val unknown = goalValue("status", arrayOf("status" to text("someday_x")), arrayOf("status" to text("active")))
+        assertEquals(listOf("Status" to "Can't be shown") to listOf("Status" to "Active"), unknown.side("Mine") to unknown.side("Other"))
+        val plan = goalValue("plan", arrayOf("plan" to text("One\n\nTwo")), arrayOf("plan" to ShownValue.None))
+        assertEquals(listOf("Plan" to "One\n\nTwo") to listOf("Plan" to "None"), plan.side("Mine") to plan.side("Other"))
+        assertEquals("Goal · Description", goalValue("description", arrayOf("description" to text("Why")), arrayOf("description" to ShownValue.None)).type)
+    }
+
+    /** It has no target and no current value, so none is shown. What was never set says nothing either. */
+    @Test
+    fun aDeletedOutcomeShowsWhatItHas() {
+        val whole = row(
+            "kind" to text("outcome"), "target_hundredths" to ShownValue.Number(0), "unit" to ShownValue.None,
+            "name" to text("Find a job"), "current_hundredths" to ShownValue.Number(0), "status" to text("active"),
+            "description" to ShownValue.None, "plan" to text("Write to five people"), "start_date" to ShownValue.None, "target_date" to day("2027-03-01"), item = ConflictItem.GOAL,
+        )
+        val shown = format.entry(ConflictSamples.deleted.copy(item = ConflictItem.GOAL, mine = listOf(whole)))
+        assertEquals(
+            listOf("Type" to "Outcome", "Target date" to dayText("2027-03-01"), "Plan" to "Write to five people"), shown.side("Your version"),
+        )
+    }
+
+    @Test
+    fun theRulesOfAnOutcomeAreExplained() {
+        assertTrue("to or from Outcome" in ConflictsText.rule("G4"))
+        assertEquals("The start date can't be after the target date.", ConflictsText.rule("G5"))
+    }
+
     @Test
     fun aChangeThatDoesNotFitShowsTheWholeChangeAndTheRule() {
         val shown = format.entry(ConflictSamples.doesNotFit)
@@ -164,6 +212,15 @@ class ConflictsFormatTest {
     }
 
     @Test
+    fun aCategorysColorIsNamedOrShownAsItsCode() {
+        fun color(key: String) = row("color" to text(key), item = ConflictItem.CATEGORY)
+        val shown = format.entry(ConflictSamples.goalValue.copy(item = ConflictItem.CATEGORY, unit = "color", mine = listOf(color("#FFD400")), other = listOf(color("teal"))))
+        assertEquals(listOf("Color" to "Custom #FFD400") to listOf("Color" to "Teal"), shown.side("Mine") to shown.side("Other"))
+        val unknown = format.entry(ConflictSamples.goalValue.copy(item = ConflictItem.CATEGORY, unit = "color", mine = listOf(color("ultraviolet")), other = listOf(color("#ffd400"))))
+        assertEquals(listOf("Color" to "Saved color") to listOf("Color" to "Saved color"), unknown.side("Mine") to unknown.side("Other"))
+    }
+
+    @Test
     fun aValueThisVersionDoesNotKnowIsNotShownByItsStoredName() {
         val shown = format.entry(
             ConflictSamples.doesNotFit.copy(
@@ -193,7 +250,7 @@ class ConflictsFormatTest {
         }
         val codes = (1..7).flatMap { listOf("T$it", "S$it", "G$it", "C$it") } + "unknown_rule"
         codes.forEach { assertFalse(forbidden.containsMatchIn(ConflictsText.rule(it)), it) }
-        val units = listOf("title", "schedule", "series_content", "reminder_template", "current_hundredths", "sort_key", "future_unit")
+        val units = listOf("title", "schedule", "series_content", "reminder_template", "current_hundredths", "status", "description", "dates", "plan", "sort_key", "future_unit")
         units.forEach { unit -> assertFalse(forbidden.containsMatchIn(ConflictsText.unit(unit, ConflictItem.TASK)), unit) }
     }
 
@@ -211,7 +268,7 @@ class ConflictsFormatTest {
     @Test
     fun everyAlertSaysWhatTheUserCanDo() {
         val details: ConflictDetails = ConflictSamples.deleted
-        assertTrue("Try again when the sync has finished" in ConflictsText.alert(ConflictsAlert.Busy, details))
+        assertTrue("Try again in a moment." in ConflictsText.alert(ConflictsAlert.Busy, details))
         assertTrue("choose Discard" in ConflictsText.alert(ConflictsAlert.RowMissing, details))
         assertTrue("choose Keep other" in ConflictsText.alert(ConflictsAlert.Refused("T1"), ConflictSamples.doesNotFit))
         assertTrue("A planned time needs a planned day." in ConflictsText.alert(ConflictsAlert.Refused("T1"), ConflictSamples.doesNotFit))
@@ -227,9 +284,9 @@ class ConflictsFormatTest {
     @Test
     fun theProfileRowCountsConflictsAndNoticesApart() {
         assertNull(ConflictsText.summary(ConflictCounts(0, 0)))
-        assertEquals("3 conflicts to decide · 2 notices", ConflictsText.summary(ConflictCounts(3, 2)))
-        assertEquals("1 conflict to decide", ConflictsText.summary(ConflictCounts(1, 0)))
-        assertEquals("No conflicts · 1 notice", ConflictsText.summary(ConflictCounts(0, 1)))
+        assertEquals("3 changes to decide · 2 notices", ConflictsText.summary(ConflictCounts(3, 2)))
+        assertEquals("1 change to decide", ConflictsText.summary(ConflictCounts(1, 0)))
+        assertEquals("1 notice", ConflictsText.summary(ConflictCounts(0, 1)))
     }
 
     @Test

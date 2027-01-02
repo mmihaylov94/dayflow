@@ -7,12 +7,12 @@ import kotlinx.datetime.LocalTime
 
 /**
  * The parts of an editor that are saved, compared and asked about whole (P-95). A task has TITLE to SUBTASK_ORDER (a
- * [SUBTASK] per item), a goal [NAME], [MEASURE] and [CURRENT], a category [NAME], [ICON] and [COLOR], a list [NAME] and
- * a list item [TITLE].
+ * [SUBTASK] per item), a goal [NAME], [MEASURE] and [CURRENT] and, as an outcome, [STATUS], [DESCRIPTION], [DATES] and
+ * [PLAN], a category [NAME], [ICON] and [COLOR], a list [NAME] and a list item [TITLE].
  */
 enum class EditUnit {
     TITLE, CATEGORY, PRIORITY, GOAL, SCHEDULE, REMINDER, CONTENT, REPEAT, SUBTASK, SUBTASK_ORDER,
-    NAME, ICON, COLOR, MEASURE, CURRENT,
+    NAME, ICON, COLOR, MEASURE, CURRENT, STATUS, DESCRIPTION, DATES, PLAN,
 }
 
 /** One unit of an editor; [itemId] names the subtask of a [EditUnit.SUBTASK]. */

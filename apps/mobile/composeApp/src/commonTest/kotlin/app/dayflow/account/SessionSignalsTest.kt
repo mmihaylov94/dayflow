@@ -160,7 +160,7 @@ class SessionSignalsTest {
             signIn()
             assertEquals(AccountStatus.SignedIn(SAM), state.status)
             assertNull(state.notice)
-            assertEquals(listOf("run MANUAL"), sync.calls)
+            assertEquals(listOf("settle", "run MANUAL"), sync.calls)
             assertEquals(3, sync.waiting.pending)
         }
     }

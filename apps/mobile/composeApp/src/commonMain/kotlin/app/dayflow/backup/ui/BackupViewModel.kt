@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import app.dayflow.backup.BackupActions
 import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupFileResult
+import app.dayflow.backup.DiscardedFile
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.LoadOutcome
@@ -62,11 +63,12 @@ internal val EXPORT_LIMIT = 2.minutes
  *
  * An export ends with its result, with [cancelExport], or after [exportLimit]; null: there is no limit. A document provider
  * that hangs does not notice a cancellation, so nothing waits for it, and what it still answers belongs to an export that is
- * over ([ExportJob]) and changes nothing. No file is ever deleted.
+ * over ([ExportJob]) and changes nothing. A file that was written is never deleted. One that the system has just made for a request
+ * that nobody waits for any more is, as long as it is empty ([discarded]): it would look like a backup.
  *
  * With [accountRestore] a file for a device whose data belongs to the signed-in account ([isBound]) is restored into that
- * account instead (V3-17). Its private copy is removed again when it is not restored, and [onAccountRestoreStarted] leaves
- * this screen: the restore goes on by itself, and the planner stays usable.
+ * account instead (V3-17). Its private copy is removed again when it is not restored. Once it has started it goes on by itself, and
+ * the planner stays usable.
  */
 class BackupViewModel(
     private val actions: BackupActions,
@@ -77,7 +79,6 @@ class BackupViewModel(
     private val exportLimit: Duration? = null,
     private val accountRestore: AccountRestoreActions? = null,
     private val isBound: () -> Boolean = { false },
-    private val onAccountRestoreStarted: () -> Unit = {},
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(coroutineScope) {
 
@@ -89,6 +90,10 @@ class BackupViewModel(
      * an account deletion would remove.
      */
     var exportRun: ExportRun by mutableStateOf(ExportRun())
+        private set
+
+    /** What became of the file for a request that nobody waits for any more, until it was told ([onDiscardedTold]). */
+    var discarded: DiscardedFile? by mutableStateOf(null)
         private set
 
     /** Any export, also one that was started before its page was left. */
@@ -209,11 +214,12 @@ class BackupViewModel(
 
     /**
      * A picker result, handled once per id. Only the awaited kind is used; anything else (a repeat, the other kind, or
-     * a result with nothing pending, for example after process death) is ignored. Only a file for an export that a restore
-     * has overtaken gets the ordinary failure, because it stays empty.
+     * a result with nothing pending, for example after process death) is ignored, but what was to become a backup does not stay
+     * behind as an empty file. A file for an export that a restore has overtaken gets the ordinary failure. [isTaken]: it was
+     * the answer to somebody else, who uses it.
      */
-    fun onFileResult(result: BackupFileResult) {
-        if (!handledResults.add(result.id)) return
+    fun onFileResult(result: BackupFileResult, isTaken: Boolean = false) {
+        if (!handledResults.add(result.id) || isTaken) return
         val kind = when (result) {
             is BackupFileResult.ExportTarget -> BackupPickerKind.Export
             is BackupFileResult.ImportSource -> BackupPickerKind.Import
@@ -223,7 +229,7 @@ class BackupViewModel(
             return
         }
         // The picker of a request that was given up answers late. Only the last request can be awaited.
-        if (result is BackupFileResult.ExportTarget && result.requestId != null && result.requestId != lastRequestId) return
+        if (result is BackupFileResult.ExportTarget && result.requestId != null && result.requestId != lastRequestId) return discard(result)
         val handle = when (result) {
             is BackupFileResult.ExportTarget -> result.handle
             is BackupFileResult.ImportSource -> result.handle
@@ -241,13 +247,22 @@ class BackupViewModel(
     }
 
     private fun onLostTarget(result: BackupFileResult.ExportTarget) {
-        val lost = lostRequest ?: return
-        if (result.requestId != null && result.requestId != lost) return
+        val lost = lostRequest ?: return discard(result)
+        if (result.requestId != null && result.requestId != lost) return discard(result)
         lostRequest = null
         if (result.handle == null) return
         val failed = BackupPhase.ExportFailed(ExportFailure.WriteFailed)
         if (runningExports.isEmpty()) exportRun = ExportRun(failed)
         if (uiState.phase == BackupPhase.Idle) uiState = uiState.copy(phase = failed)
+    }
+
+    private fun discard(result: BackupFileResult.ExportTarget) {
+        val handle = result.handle ?: return
+        viewModelScope.launch { discarded = actions.discard(handle) }
+    }
+
+    fun onDiscardedTold() {
+        discarded = null
     }
 
     private fun runExport(handle: BackupFileHandle) {
@@ -367,10 +382,7 @@ class BackupViewModel(
             val outcome = attempt(ConfirmRestoreOutcome.FAILED) { restore.confirm(preview.ready.id) }
             val isShown = uiState.phase is BackupPhase.AccountPreview
             when (outcome) {
-                ConfirmRestoreOutcome.STARTED -> {
-                    if (isShown) uiState = uiState.copy(phase = BackupPhase.Idle)
-                    onAccountRestoreStarted()
-                }
+                ConfirmRestoreOutcome.STARTED -> if (isShown) uiState = uiState.copy(phase = BackupPhase.Idle)
                 ConfirmRestoreOutcome.CHANGED -> if (isShown) uiState = uiState.copy(phase = BackupPhase.NotNow(RestoreText.CHANGED))
                 ConfirmRestoreOutcome.OFFLINE, ConfirmRestoreOutcome.UNSAVED, ConfirmRestoreOutcome.FAILED ->
                     if (isShown) uiState = uiState.copy(phase = preview.copy(isConfirming = false, problem = outcome, export = BackupPhase.Idle))

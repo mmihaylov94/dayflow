@@ -229,7 +229,7 @@ export async function runSyncConcurrencyScenarios(url: string, schema: string, c
       assert.equal(busy.status, 503);
       assert.equal(busy.json['code'], 'sync_busy');
       assert.ok(busy.headers.get('retry-after'), 'a 503 carries Retry-After');
-      assert.equal(busy.headers.get('dayflow-sync-protocol-max'), '1');
+      assert.equal(busy.headers.get('dayflow-sync-protocol-max'), '2');
       const records = await h.prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM sync_processed_ops WHERE account_id = ${accountId}::uuid AND batch_id = 'busy'`;
       assert.equal(records[0]?.n, 0, 'a failed batch must not be recorded');
       await holder.release();

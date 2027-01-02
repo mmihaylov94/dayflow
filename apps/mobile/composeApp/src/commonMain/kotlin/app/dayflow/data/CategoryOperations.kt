@@ -1,9 +1,9 @@
 package app.dayflow.data
 
 import app.dayflow.task.Category
-import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.DeleteCategoryResult
@@ -42,7 +42,7 @@ interface CategoryOperations {
         id: CategoryId,
         name: String,
         icon: CategoryIcon = CategoryIcon.DEFAULT,
-        color: CategoryColor = CategoryColor.DEFAULT,
+        color: CategoryPaint = CategoryPaint.DEFAULT,
     ): CategoryWriteResult
 
     /**
@@ -59,7 +59,7 @@ interface CategoryOperations {
         id: CategoryId,
         name: String,
         icon: CategoryIcon?,
-        color: CategoryColor?,
+        color: CategoryPaint?,
         edit: EditContext<Category>? = null,
     ): CategoryWriteResult
 

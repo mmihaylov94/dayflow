@@ -8,7 +8,6 @@ import app.dayflow.backup.BackupFileIo
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.rawRows
 import app.dayflow.sync.RunOutcome
-import app.dayflow.sync.migration.CancelOutcome
 import app.dayflow.sync.migration.MigrationScene
 import app.dayflow.sync.migration.MigrationStep
 import app.dayflow.sync.migration.migration
@@ -48,7 +47,7 @@ class HangingDocumentTest {
         }
     }
 
-    /** Runs [block] while the export of the set-up hangs; its argument lets the document answer and waits for the end. */
+    /** Runs [block] while the export of the saved copy hangs; its argument lets the document answer and waits for the end. */
     private suspend fun MigrationScene.whileExporting(block: suspend (Deferred<Any>, answer: suspend () -> Unit) -> Unit) = coroutineScope {
         val provider = Provider()
         exports = object : BackupFileIo by documents {
@@ -57,7 +56,7 @@ class HangingDocumentTest {
                 documents.write(handle, bytes)
             }
         }
-        val export = async(Dispatchers.Default) { process.migrations.export(BackupFileHandle("late")) }
+        val export = async(Dispatchers.Default) { process.migrations.exportSavedCopy(BackupFileHandle("late")) }
         provider.asked.await()
         try {
             block(export) {
@@ -73,46 +72,42 @@ class HangingDocumentTest {
         binding() + database.rawRows("SELECT `key`, value FROM app_preferences ORDER BY `key`") + database.rawRows("SELECT * FROM sync_outbox")
 
     @Test
-    fun theSetUpCanBeSkippedAndSynchronizedMeanwhile() = databases.migration {
-        process.confirm()
+    fun theSetUpGoesOnAndIsSynchronizedMeanwhile() = databases.migration {
+        process.prepare()
         whileExporting { _, answer ->
-            assertEquals(RunOutcome.NOT_BOUND, process.run(), "a run is not held up")
-            process.background { process.migrations.skipExport() }
-            assertEquals(RunOutcome.COMPLETED, process.run())
+            assertEquals(RunOutcome.COMPLETED, process.run(), "a run is not held up")
             assertConverged()
             val before = stored()
             answer()
             assertEquals(before, stored())
-            assertEquals(false, process.store.find()?.record?.exported)
         }
     }
 
-    /** The next set-up asks for its own export, and the late one is no answer to it. */
+    /** The late export changes nothing of the next set-up. */
     @Test
-    fun theSetUpCanBeCancelledAndBegunAgainMeanwhile() {
+    fun theSetUpCanBeGivenUpAndBegunAgainMeanwhile() {
         for (isGivenUp in listOf(false, true)) databases.migration {
-            process.confirm()
+            process.prepare()
             whileExporting { export, answer ->
                 if (isGivenUp) export.cancel()
-                assertEquals(CancelOutcome.CANCELLED, process.background { process.migrations.cancel() })
+                process.background { process.migrations.drop() }
                 assertReleased()
-                process.confirm()
+                process.prepare()
                 val before = stored()
                 answer()
                 assertEquals(before, stored())
-                assertEquals(MigrationStep.EXPORT, process.step())
+                assertEquals(MigrationStep.UPLOAD, process.step())
             }
         }
     }
 
     @Test
     fun theUserCanLogOutOfTheSetUpMeanwhile() = databases.migration {
-        process.confirm()
+        // First, because the run at the start does not wait for an export.
         process.await("signed in") { uiState.status is AccountStatus.SignedIn }
+        process.prepare()
         whileExporting { _, answer ->
             process.ui { signOut() }
-            process.await("the set-up is named") { uiState.logout?.step == LogoutStep.UNFINISHED }
-            process.ui { continueLogout() }
             process.await("signed out") { uiState.status == AccountStatus.NotSignedIn && !uiState.isSigningOut }
             assertReleased()
             val before = stored()

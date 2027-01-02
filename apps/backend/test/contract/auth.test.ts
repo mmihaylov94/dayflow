@@ -32,7 +32,7 @@ function example(holder: unknown): JsonObject {
 before(async () => {
   contract = await loadContract();
   for (const { path, spec } of contract.operations()) {
-    if (!/^\/v1\/(auth|account)\//.test(path)) continue;
+    if (!/^\/v1\/(auth|account)(\/|$)/.test(path)) continue;
     const id = String(spec['operationId']);
     const success = object(spec['responses'], 'responses')['200'];
     service[id] = (...args) => {
@@ -56,7 +56,7 @@ after(async () => {
 
 test('each operation forwards its documented input and bearer requirement and serves the documented success', async () => {
   for (const { method, path, spec } of contract.operations()) {
-    if (!/^\/v1\/(auth|account)\//.test(path)) continue;
+    if (!/^\/v1\/(auth|account)(\/|$)/.test(path)) continue;
     const input = spec['requestBody'] ? example(spec['requestBody']) : undefined;
     const authenticated = Array.isArray(spec['security']) && spec['security'].length > 0;
     called = undefined;
@@ -91,7 +91,7 @@ test('each operation forwards its documented input and bearer requirement and se
 
 test('body-bearing operations reject form submissions before invoking the service', async () => {
   for (const { method, path, spec } of contract.operations()) {
-    if (!/^\/v1\/(auth|account)\//.test(path) || !spec['requestBody']) continue;
+    if (!/^\/v1\/(auth|account)(\/|$)/.test(path) || !spec['requestBody']) continue;
     const input = example(spec['requestBody']);
     const form = new URLSearchParams();
     for (const [field, value] of Object.entries(input)) form.set(field, String(value));
@@ -120,6 +120,26 @@ test('the generated registration schema counts Unicode code points and normalize
   }
 });
 
+test('D-226: names are normalized, bounded and optional on registration', () => {
+  const rename = requestBody('updateAccount');
+  assert.deepEqual(rename.transform({ displayName: ' \u00a0Ada \t\n Example ' }), { displayName: 'Ada Example' });
+  const long = '\u{1F33F}'.repeat(100);
+  assert.equal(rename.transform({ displayName: long }).displayName, long);
+  for (const displayName of ['', '   ', long + 'x', 'a\u0007b', 'a\u0085\u0000b', 'a\ud800', null, 1, ['Ada']]) {
+    assert.throws(() => rename.transform({ displayName }), ProblemException);
+  }
+  assert.throws(() => rename.transform({}), ProblemException);
+  const register = requestBody('register');
+  const input = { email: 'reader@example.invalid', password: 'example phrase only' };
+  assert.deepEqual(register.transform({ ...input }), input, 'the 3.0.0 body stays valid');
+  assert.equal(register.transform({ ...input, displayName: ' Ada ' }).displayName, 'Ada');
+  assert.throws(() => register.transform({ ...input, displayName: '' }), ProblemException);
+  const account = responseBody('account');
+  const value = { accountId: 'cccbf39a-ac3b-4db8-a87e-2bcf80a494f2', email: 'reader@example.invalid' };
+  for (const displayName of [null, 'Ada']) assert.deepEqual(account({ ...value, displayName }), { ...value, displayName });
+  assert.throws(() => account(value as Parameters<typeof account>[0]), { message: 'Invalid authentication response.' });
+});
+
 test('codes are six-digit strings and installations use canonical UUID syntax', () => {
   const pipe = requestBody('verifyEmail');
   const operation = contract.operations().find(({ spec }) => spec['operationId'] === 'verifyEmail');
@@ -133,7 +153,7 @@ test('codes are six-digit strings and installations use canonical UUID syntax', 
 
 test('response validation refuses extra members without disclosing their values', () => {
   const verify = responseBody('account');
-  const value = { accountId: 'cccbf39a-ac3b-4db8-a87e-2bcf80a494f2', email: 'reader@example.invalid', password: 'private' };
+  const value = { accountId: 'cccbf39a-ac3b-4db8-a87e-2bcf80a494f2', email: 'reader@example.invalid', displayName: null, password: 'private' };
   assert.throws(() => verify(value), { message: 'Invalid authentication response.' });
 });
 

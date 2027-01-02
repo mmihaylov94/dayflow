@@ -42,7 +42,7 @@ class KtorMigrationApiTest {
         assertEquals(method, it.method)
         assertEquals(url, it.url.toString())
         assertEquals("Bearer synthetic", it.headers[HttpHeaders.Authorization])
-        assertEquals("1", it.headers["Dayflow-Sync-Protocol"])
+        assertEquals("2", it.headers["Dayflow-Sync-Protocol"])
         assertNull(it.headers["Dayflow-Data-Generation"], "this device has none yet")
     }
 

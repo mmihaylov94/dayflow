@@ -158,7 +158,7 @@ class SyncCaptureDeviceTest {
         captureEveryKindOfWrite()
     }
 
-    /** Takes a new file back to version 15 and lets the real 15 to 16 migration run on this SQLite. */
+    /** Takes a new file back to version 15 and lets the real 15 to 16 and 16 to 17 migrations run on this SQLite. */
     @Test
     fun aVersion15FileUpgradesAndCaptures() = runBlocking {
         val added = listOf(
@@ -169,11 +169,17 @@ class SyncCaptureDeviceTest {
         AndroidSQLiteDriver().open(context.getDatabasePath(name).absolutePath).use { file ->
             SyncSchema.triggerSql().keys.forEach { file.execSQL("DROP TRIGGER $it") }
             added.forEach { file.execSQL("DROP TABLE $it") }
+            // A new file has no goals yet, so the table can simply lose what version 17 added.
+            file.execSQL("DROP TABLE goals")
+            file.execSQL(
+                "CREATE TABLE goals (id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, target_hundredths INTEGER NOT NULL, " +
+                    "current_hundredths INTEGER NOT NULL, unit TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(id))",
+            )
             file.execSQL("UPDATE room_master_table SET identity_hash = 'dc9108d8cb93a128e68bfe8f3a16762e'")
             file.execSQL("PRAGMA user_version = 15")
         }
         assertEquals(6, rows("SELECT id FROM categories").size)
-        assertEquals("16", rows("PRAGMA user_version").single().single())
+        assertEquals("17", rows("PRAGMA user_version").single().single())
         captureEveryKindOfWrite()
     }
 }

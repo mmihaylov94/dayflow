@@ -36,6 +36,12 @@ internal const val REMINDER_GENERATION_DAYS = 14
 internal val DAILY_WAKE_TIME = LocalTime(0, 5)
 
 /**
+ * Whether reminders show now. [PAUSED]: the tasks here are not those of whoever uses the app. [PAUSED_SIGN_IN]: they are, but
+ * the session has ended, which one notification says.
+ */
+enum class ReminderMode { RUN, PAUSED, PAUSED_SIGN_IN }
+
+/**
  * Keeps the platform alarms and notifications in line with the stored reminders. Every entry point runs under one
  * mutex, so a check and an alarm delivery never interleave (C-4). Call it off the main thread; it throws storage
  * failures to the caller.
@@ -60,6 +66,11 @@ internal val DAILY_WAKE_TIME = LocalTime(0, 5)
  *
  * While [isPaused], the data is about to be removed from this device (a confirmed logout, P-71): checks and alarms do
  * nothing and a restore is refused. Only [clearAll] works. It is asked under the mutex.
+ *
+ * While [mode] is not [ReminderMode.RUN], nothing about the tasks shows either (D-225): checks and alarms remove what is
+ * showing and leave the records and the alarms as they are, so the check after the sign-in ([ReconcileReason.SignedIn])
+ * delivers what was missed. The first one in a [ReminderMode.PAUSED_SIGN_IN] posts one notification, if the tasks want any
+ * reminder; the next [ReminderMode.RUN] or [ReminderMode.PAUSED] removes it.
  */
 class ReminderReconciler(
     private val repository: TaskRepository,
@@ -73,6 +84,7 @@ class ReminderReconciler(
     private val journal: RestoreJournal = InMemoryRestoreJournal(),
     private val notice: PostRestoreNotice = InMemoryPostRestoreNotice(),
     private val isPaused: () -> Boolean = { false },
+    private val mode: suspend () -> ReminderMode = { ReminderMode.RUN },
 ) {
     private val mutex = Mutex()
 
@@ -100,9 +112,22 @@ class ReminderReconciler(
      * 6. sets the daily wake alarm while a series with a reminder template is active, and cancels it otherwise.
      */
     suspend fun reconcile(reason: ReconcileReason) = mutex.withLock {
-        if (isPaused()) return@withLock
+        if (isPaused() || !mayShowLocked()) return@withLock
         recoverPendingRestoreLocked()
         reconcileLocked(reason)
+    }
+
+    /** Brings the pause of [mode] about, or its end, and returns whether reminders may show. */
+    private suspend fun mayShowLocked(): Boolean {
+        val mode = mode()
+        if (mode != ReminderMode.RUN) notifications.showingTaskIds().forEach(notifications::cancel)
+        if (mode != ReminderMode.PAUSED_SIGN_IN) {
+            notifications.cancelSignIn()
+            if (store.isSignInPosted) store.isSignInPosted = false
+        } else if (!store.isSignInPosted && expectsReminders() && notifications.postSignIn()) {
+            store.isSignInPosted = true
+        }
+        return mode == ReminderMode.RUN
     }
 
     /**
@@ -111,7 +136,7 @@ class ReminderReconciler(
      * mutex.
      */
     suspend fun deliverFromAlarm(taskId: TaskId, reminderAt: LocalDateTime) = mutex.withLock {
-        if (isPaused()) return@withLock
+        if (isPaused() || !mayShowLocked()) return@withLock
         // A failed recovery is logged. While it is unfinished, a value recorded as delivered in the pending restore's
         // journal entry (the restored backup's marks, not merged yet) counts as delivered too (F001-2a); only when the
         // marker itself cannot be read does every entry count. When the journal cannot be read, the value is held and

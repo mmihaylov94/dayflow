@@ -8,6 +8,7 @@ import type { AccountSyncState } from '../database/account-lock.js';
 import { PRISMA_CLIENT } from '../database/prisma.js';
 import { isLockTimeout } from '../database/savepoint.js';
 import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
+import { requireAccountProtocol } from './protocol.js';
 import { isTransactionTimeout } from './push.service.js';
 
 // V3-08 plan §2 "Read transactions and AC-BE8". Each pull or snapshot page is one REPEATABLE READ,
@@ -36,6 +37,8 @@ export interface ReadScope {
 
 export interface ReadRequest {
   authorization: string | undefined;
+  /** The request's checked `Dayflow-Sync-Protocol`. */
+  protocol: number;
   /** The device's `Dayflow-Data-Generation`; undefined only on a first snapshot page without it. */
   dataGeneration: number | undefined;
   requestId: string;
@@ -59,9 +62,9 @@ export class SyncReads {
   ) {}
 
   /**
-   * Runs `body` in the read transaction after authenticating the session and checking the data
-   * generation (when sent). The session's daily renewal runs afterwards in its own transaction,
-   * only after a successful read, and never fails the read.
+   * Runs `body` in the read transaction after authenticating the session, then checking the
+   * account's minimum protocol and the data generation (when sent). The session's daily renewal
+   * runs afterwards in its own transaction, only after a successful read, and never fails the read.
    */
   async read<T>(request: ReadRequest, body: (scope: ReadScope) => Promise<T>): Promise<T> {
     let renewal: SessionRenewal | undefined;
@@ -71,6 +74,7 @@ export class SyncReads {
         // The first statement after BEGIN and the isolation level (a test checks both with SHOW).
         await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
         const auth = await this.sessions.authenticateForSyncRead(tx, request.authorization);
+        requireAccountProtocol(request.protocol, auth.account);
         renewal = auth.renewal;
         const reset = () => resetRequired(auth.account);
         if (request.dataGeneration !== undefined && request.dataGeneration !== auth.account.dataGeneration) throw reset();

@@ -59,8 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.Category
-import app.dayflow.task.CategoryColor
-import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.Keep
 import app.dayflow.task.UnitRef
@@ -101,7 +99,7 @@ internal typealias CategoryReorder = ReorderPreview<CategoryId>
  * two lines) and the "Actions for {name}" menu with Edit, Move up, Move down and Delete, which are also the row's
  * accessibility actions. The round plus adds a category. Dialogs and snackbars come from [state]; moves and adds are
  * announced politely. Add and Edit open the full-screen [CategoryEditorScreen] in place of the list while
- * [CategoriesUiState.editor] is set (V2.1, D-187); the delete, last-category and "Discard changes?" dialogs show over
+ * [CategoriesUiState.editor] is set (V2.1, D-187), and [pickers] runs its icon and color dialogs; the delete, last-category and "Discard changes?" dialogs show over
  * whichever of the two is showing. System Back on the editor calls [onEditorBack] (the ViewModel's ordered back).
  *
  * Dragging a handle (post-v2 smoke fixes AC4) lifts the row right after the touch slop. It stays under the finger, the
@@ -122,8 +120,7 @@ fun CategoriesScreen(
     onMove: (CategoryId, Int) -> Unit,
     onDelete: (CategoryId) -> Unit,
     onNameChange: (String) -> Unit,
-    onSelectIcon: (CategoryIcon) -> Unit,
-    onSelectColor: (CategoryColor) -> Unit,
+    pickers: CategoryPickerActions,
     onSave: () -> Unit,
     onSelectReplacement: (CategoryId) -> Unit,
     onConfirmDelete: () -> Unit,
@@ -154,8 +151,7 @@ fun CategoriesScreen(
             backHandler = backHandler,
             onBack = onEditorBack,
             onNameChange = onNameChange,
-            onSelectIcon = onSelectIcon,
-            onSelectColor = onSelectColor,
+            pickers = pickers,
             onSave = onSave,
             onRequestClose = onRequestClose,
             onDelete = onDeleteEdited,
@@ -533,13 +529,13 @@ private fun CategoryRow(
         // The icon in the category's color (post-v2 smoke fixes AC3.4); decorative, the name is read.
         CategoryGlyph(
             icon = category.icon,
-            color = category.color,
+            paint = category.paint,
             modifier = Modifier
                 .padding(start = 4.dp)
                 .testTag(PlannerTestTags.categoryRowIcon(category.id))
                 .semantics {
                     categoryIconKey = category.icon.key
-                    categoryColorKey = category.color.key
+                    categoryColorKey = category.paint.key
                 },
         )
         Text(

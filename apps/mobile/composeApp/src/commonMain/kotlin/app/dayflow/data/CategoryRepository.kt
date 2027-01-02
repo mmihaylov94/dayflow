@@ -5,10 +5,10 @@ import androidx.room.useReaderConnection
 import androidx.sqlite.SQLiteException
 import app.dayflow.sync.SyncEntity
 import app.dayflow.task.Category
-import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.CategoryNameValidation
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.DeleteCategoryResult
@@ -64,7 +64,7 @@ class CategoryRepository internal constructor(
         id: CategoryId,
         name: String,
         icon: CategoryIcon,
-        color: CategoryColor,
+        color: CategoryPaint,
     ): CategoryWriteResult {
         val valid = when (val result = validateCategoryName(name)) {
             CategoryNameValidation.Blank -> return CategoryWriteResult.NameBlank
@@ -100,7 +100,7 @@ class CategoryRepository internal constructor(
         id: CategoryId,
         name: String,
         icon: CategoryIcon?,
-        color: CategoryColor?,
+        color: CategoryPaint?,
         edit: EditContext<Category>?,
     ): CategoryWriteResult {
         val valid = when (val result = validateCategoryName(name)) {
@@ -265,7 +265,7 @@ private val USAGE_TABLES = arrayOf("tasks", "task_series", "editor_draft", "cate
 
 /**
  * The stored row as the catalog lists it at [position] (its rank); an unknown icon key renders as the default icon, and
- * both keys are kept as stored ([Category.iconKey], [Category.colorKey]; [Category.color] renders an unknown color as Plum).
+ * both keys are kept as stored ([Category.iconKey], [Category.colorKey]; [Category.paint] renders an unknown color as Plum).
  */
 internal fun CategoryEntity.toCategory(position: Int): Category = Category(
     id = CategoryId(id),

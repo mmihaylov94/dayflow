@@ -3,9 +3,11 @@ package app.dayflow
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.ClearCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
@@ -68,6 +70,15 @@ internal class CredentialManagerGoogle(
             GoogleIdentityResult.Unavailable
         } catch (_: GoogleIdTokenParsingException) {
             GoogleIdentityResult.Failed
+        }
+    }
+
+    override suspend fun forgetChoice() {
+        if (!isConfigured) return
+        try {
+            CredentialManager.create(application).clearCredentialState(ClearCredentialStateRequest())
+        } catch (_: ClearCredentialException) {
+            // Only what the sheet offers first depends on it.
         }
     }
 }

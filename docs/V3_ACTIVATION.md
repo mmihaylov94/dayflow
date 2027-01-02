@@ -2,6 +2,8 @@
 
 > **Current staging (31 December 2026).** [Shared EC2 setup](../infrastructure/shared-staging/README.md) supersedes the dedicated AWS deployment and separate activation gate. GitHub Packages, Compose, local `.env` and shared PostgreSQL are the deployment path. Everyday now connects over HTTPS. Earlier rollout steps below are historical wherever they differ.
 
+> **3.1.0.** The sections on signing in later, planning without an account, choosing what to upload and Sync now describe 3.0.0. [V3_1_SPEC](V3_1_SPEC.md) replaces them. The release steps are in the [staging runbook](STAGING_RUNBOOK.md#310).
+
 The plan for the one change that connects the installed Dayflow (`app.dayflow`) to private staging.
 
 **This is a plan. It is not approved and not implemented.** Today the everyday app has no accounts, no

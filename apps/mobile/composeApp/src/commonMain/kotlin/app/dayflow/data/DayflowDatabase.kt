@@ -98,6 +98,12 @@ import androidx.sqlite.execSQL
  *   table or row changes. A new file gets the same triggers from [DayflowDatabaseCallback]. Room neither exports nor
  *   validates triggers, so a later migration that rebuilds a synchronized table must create its triggers again.
  *   Version 15 is never changed in place.
+ * - Version 17 (3.1.0 outcome goals, D-218): `goals.status` (TEXT NOT NULL DEFAULT 'active') and the nullable
+ *   `goals.description`, `goals.plan`, `goals.start_date` and `goals.target_date` (`yyyy-MM-dd`). Room generates the
+ *   16 -> 17 migration ([AutoMigration]) as five `ALTER TABLE goals ADD COLUMN` statements, so no row changes and every
+ *   existing goal keeps its kind and amounts; [Migration16To17Spec] then recreates the six goal triggers, which now
+ *   capture the new columns too. Changes queued by version 16 stay exactly as they were stored. Version 16 was
+ *   published, so its schema is never changed in place.
  */
 @Database(
     entities = [
@@ -128,7 +134,7 @@ import androidx.sqlite.execSQL
         SyncReplaceJournalEntity::class,
         EditorDraftBaselineEntity::class,
     ],
-    version = 16,
+    version = 17,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -145,6 +151,7 @@ import androidx.sqlite.execSQL
         AutoMigration(from = 12, to = 13),
         AutoMigration(from = 13, to = 14),
         AutoMigration(from = 15, to = 16, spec = Migration15To16Spec::class),
+        AutoMigration(from = 16, to = 17, spec = Migration16To17Spec::class),
     ],
 )
 @ConstructedBy(DayflowDatabaseConstructor::class)

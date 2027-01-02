@@ -150,6 +150,70 @@ class ServerInvariantsTest {
         assertEquals("C6", rule(baseline, baseline.with(work, "name" to "a".repeat(name + 1)), work to "name"))
     }
 
+    /** An outcome has nothing to measure: no target, no unit (G1). */
+    @Test
+    fun anOutcomeHasNoTargetAndNoUnit() {
+        val before = baseline.outcome()
+        assertEquals("G1", rule(before, before.with(goal, "target_hundredths" to 100L), goal to "measure"))
+        assertEquals("G1", rule(before, before.with(goal, "unit" to "km"), goal to "measure"))
+        assertEquals("G2", rule(before, before.with(goal, "current_hundredths" to -1L), goal to "current_hundredths"))
+    }
+
+    @Test
+    fun aGoalNeverBecomesOrStopsBeingAnOutcome() {
+        assertEquals("G4", rule(baseline, baseline.outcome(), goal to "measure"))
+        assertEquals("G4", rule(baseline.outcome(), baseline, goal to "measure"))
+        // A new one has no kind before it.
+        assertNull(rule(baseline.without(goal), baseline.outcome(), goal to "measure"))
+        assertNull(rule(baseline, baseline.with(goal, "kind" to "linked_tasks"), goal to "measure"))
+    }
+
+    @Test
+    fun onlyAnOutcomeHasTheLaterColumns() {
+        val values = mapOf("status" to "paused", "description" to "Why", "plan" to "How", "start_date" to "2027-01-04", "target_date" to "2027-01-04")
+        val units = values.mapValues { (column, _) -> if (column.endsWith("date")) "dates" else column }
+        values.forEach { (column, value) ->
+            assertEquals("G4", rule(baseline, baseline.with(goal, column to value), goal to units.getValue(column)), column)
+            assertNull(rule(baseline.outcome(), baseline.outcome().with(goal, column to value), goal to units.getValue(column)), column)
+        }
+    }
+
+    @Test
+    fun anOutcomesDatesAndStatusAreReal() {
+        val before = baseline.outcome()
+        fun dates(start: String?, target: String?) = rule(before.with(goal, "plan" to "How"), before.with(goal, "start_date" to start, "target_date" to target), goal to "dates")
+        listOf("2027-01-04" to null, null to "2027-01-04", "2027-01-04" to "2027-01-04", "2027-01-04" to "2027-03-01").forEach { (start, target) ->
+            assertNull(dates(start, target), "$start $target")
+        }
+        assertEquals("G5", dates("2027-03-01", "2027-01-04"))
+        assertEquals("G5", dates("2027-02-30", null))
+        assertEquals("G5", dates(null, "soon"))
+        assertEquals("G5", rule(before, before.with(goal, "status" to "someday"), goal to "status"))
+    }
+
+    @Test
+    fun anOutcomesTextsAreNotBlankAndNotTooLong() {
+        val before = baseline.outcome()
+        val longest = (PlannerFixtures.catalog.getValue("limits") as JsonObject).string("goal_text").toInt()
+        listOf("description", "plan").forEach { column ->
+            assertNull(rule(before, before.with(goal, column to "\uD83C\uDFC3".repeat(longest)), goal to column))
+            assertEquals(UNNAMED_RULE, rule(before, before.with(goal, column to "a".repeat(longest + 1)), goal to column))
+            assertEquals(UNNAMED_RULE, rule(before, before.with(goal, column to " "), goal to column))
+        }
+    }
+
+    /** D-220. An unknown color of an uploaded backup stays until the color itself is changed. */
+    @Test
+    fun aColorIsANameOrACustomColor() {
+        fun rule(from: String, to: String) = rule(baseline.with(work, "color" to from), baseline.with(work, "color" to to), work to "color")
+        listOf("teal", "#3A7BD5", "#000000").forEach { assertNull(rule("plum", it), it) }
+        listOf("magenta", "#3a7bd5", "#3AB", "#3A7BD5FF", "").forEach { assertEquals(UNNAMED_RULE, rule("plum", it), it) }
+        assertNull(rule("ultraviolet", "ultraviolet"))
+        assertEquals(UNNAMED_RULE, rule("teal", "ultraviolet"))
+        val odd = baseline.with(work, "color" to "#3ab")
+        assertNull(rule(odd, odd.with(work, "name" to "Job"), work to "name"))
+    }
+
     /** A pending target and a server's kind can meet in one goal: a negative or malformed amount is a breach, not a crash. */
     @Test
     fun aMalformedAmountIsABreach() {
@@ -188,6 +252,8 @@ class ServerInvariantsTest {
         }
         return PlannerState(rows + (key to JsonObject(rows.getValue(key) + written)), tombstones)
     }
+
+    private fun PlannerState.outcome() = with(goal, "kind" to "outcome", "target_hundredths" to 0L, "current_hundredths" to 0L, "unit" to null)
 
     private fun PlannerState.without(key: RowKey) = PlannerState(rows - key, tombstones)
 }

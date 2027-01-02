@@ -51,10 +51,9 @@ object PlannerText {
     const val WEEKLY_RETURN_TO_CURRENT = "Weekly, return to current week"
     const val PROFILE = "Profile"
 
-    // Profile page (no counts). Categories (V2 section 3) and Goals (V2 section 4) are enabled; Profile settings and
-    // Log out are visible but disabled: no accounts.
-    /** The Profile card's name: Dayflow has no accounts, so a fixed local name (owner decision Q1). */
-    const val PROFILE_NAME_FALLBACK = "Dayflow user"
+    // Profile page (no counts).
+    /** In the header until the account's name or email is known. */
+    const val YOUR_ACCOUNT = "Your account"
     const val MENU_LISTS = "Lists"
     const val MENU_HISTORY = "Completion history"
     const val MENU_REVIEW = "Review unfinished tasks"
@@ -709,6 +708,7 @@ object PlannerText {
         is PlannerMessage.DeletionFailed -> "Couldn't delete “${shortTitle(message.title)}”."
         is PlannerMessage.SavedToWeek -> "Saved to ${ranges.format(message.week)}."
         is PlannerMessage.SavedToInbox -> "Saved to Backlog."
+        is PlannerMessage.TaskCreated -> "Task created"
         is PlannerMessage.SavedToCategory -> "Saved to ${message.categoryName}."
         is PlannerMessage.SettingNotSaved -> SETTING_NOT_SAVED
         is PlannerMessage.BackupRestored -> BACKUP_RESTORED
@@ -737,6 +737,7 @@ object PlannerText {
         is PlannerMessage.DeletionFailed -> RETRY
         is PlannerMessage.SavedToWeek -> SHOW
         is PlannerMessage.SavedToInbox -> SHOW
+        is PlannerMessage.TaskCreated -> null
         is PlannerMessage.SavedToCategory -> SHOW
         is PlannerMessage.SettingNotSaved -> null
         is PlannerMessage.BackupRestored -> null

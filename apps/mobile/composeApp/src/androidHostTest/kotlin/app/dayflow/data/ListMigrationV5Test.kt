@@ -298,8 +298,8 @@ class ListMigrationV5Test {
         val list = assertIs<ListCreated>(lists.createList("Keep me", ListKind.CHECKLIST)).list
         lists.addItem(list.id, "Passport")
         databases.close(first)
-        // current schema version (16) + 1: a file written by a newer app version than this build knows
-        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 17") }
+        // current schema version (17) + 1: a file written by a newer app version than this build knows
+        AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { it.execSQL("PRAGMA user_version = 18") }
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> { ListRepository(newer, clock).observeLists().let { awaitMatching(it) { true } } }
@@ -307,8 +307,8 @@ class ListMigrationV5Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 17 to 16") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 17 to 16 but got $reasons",
+            reasons.any { it.contains("from 18 to 17") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 18 to 17 but got $reasons",
         )
         AndroidSQLiteDriver().open(databases.context.getDatabasePath(name).absolutePath).use { connection ->
             fun count(sql: String) = connection.prepare(sql).use { statement ->
@@ -318,7 +318,7 @@ class ListMigrationV5Test {
             assertEquals(taskRows.size.toLong(), count("SELECT COUNT(*) FROM tasks"))
             assertEquals(1L, count("SELECT COUNT(*) FROM lists"))
             assertEquals(1L, count("SELECT COUNT(*) FROM list_items"))
-            assertEquals(17L, count("PRAGMA user_version"), "the newer file keeps its version")
+            assertEquals(18L, count("PRAGMA user_version"), "the newer file keeps its version")
         }
     }
 }

@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 /**
  * The 96 category icons (V2.1, D-189): every icon has a 24 dp vector with path data, a unique spoken name and a group;
- * the groups come in picker order with the planned sizes, and both editor grids share one column rule (D-187).
+ * and the groups come in picker order with the planned sizes.
  */
 class CategoryIconCatalogTest {
 
@@ -57,12 +57,14 @@ class CategoryIconCatalogTest {
         assertEquals(CategoryIconGroup.NATURE, CategoryIcon.ECO.group)
     }
 
+    /** The icon dialog opens where the chosen icon shows: items are each group's heading and then its icons. */
     @Test
-    fun bothGridsFitFourToEightFortyEightDpCellsWithFourDpGaps() {
-        assertEquals(4, categoryChoiceColumns(150.dp), "never fewer than four")
-        assertEquals(6, categoryChoiceColumns(328.dp), "a 360 dp phone after 16 dp gutters")
-        assertEquals(7, categoryChoiceColumns(360.dp))
-        assertEquals(8, categoryChoiceColumns(412.dp), "eight fit exactly: 8 x 48 + 7 x 4")
-        assertEquals(8, categoryChoiceColumns(608.dp), "never more than eight")
+    fun theDialogOpensAtTheGroupOfTheChosenIconOrFurtherDownAtTheIcon() {
+        assertEquals(0, placeInGroups(null), "an unknown icon starts at the top")
+        assertEquals(0, placeInGroups(CategoryIcon.WORK), "the first heading")
+        assertEquals(7, placeInGroups(CategoryIcon.FOLDER), "the seventh icon under it")
+        assertEquals(10, placeInGroups(CategoryIcon.HOME), "the second heading, after nine icons")
+        assertEquals(96, placeInGroups(CategoryIcon.LABEL), "the twelfth heading, after eleven and 85 icons")
+        assertEquals(107, placeInGroups(CategoryIcon.PUBLIC), "the last item")
     }
 }

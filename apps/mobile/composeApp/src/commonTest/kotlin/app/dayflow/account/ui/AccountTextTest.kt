@@ -17,49 +17,39 @@ import kotlin.test.assertTrue
 
 /** The account copy where it is computed, and the rule that all of it uses straight apostrophes. */
 class AccountTextTest {
+    private fun body(status: AccountStatus, hasData: Boolean = true) = GateText.body(status, hasData).map { it.text }
+
     @Test
-    fun theFirstPageAsksForTheSameAccountOnlyWhenItIsKnown() {
+    fun theFirstPageNamesTheAccountAsFarAsItIsKnown() {
         val email = "sam@example.invalid"
-        fun body(status: AccountStatus) = AccountText.welcomeBody(status, isPlannerOpen = true)
-        assertEquals("Sign in or create your account. The tasks on this device stay only here: nothing is uploaded.", body(AccountStatus.NotSignedIn))
-        assertEquals("Use the same account as before, $email. Your tasks stay as they are.", body(AccountStatus.Ended(email)))
-        assertEquals("Use the same account as before, $email. Your tasks stay as they are.", body(AccountStatus.Deleted(email)))
-        assertEquals("Use the same account as before. Your tasks stay as they are.", body(AccountStatus.Ended(null)))
-        assertEquals(
-            "You can keep planning. Dayflow can't read which account this device used. " +
-                "If signing in again doesn't work, log out on Profile first, then sign in.",
-            body(AccountStatus.Ended(null, isAccountReadable = false)),
+        val paused = "Reminders are paused until you sign in."
+        assertEquals("Welcome to Dayflow" to listOf("Plan your week, one task at a time."), GateText.title(AccountStatus.NotSignedIn) to body(AccountStatus.NotSignedIn))
+        assertEquals("Sign in again", GateText.title(AccountStatus.Ended(email)))
+        assertEquals(listOf("Sign in as $email to open your planner. Your tasks are still on this device.", paused), body(AccountStatus.Ended(email)))
+        assertEquals(listOf("Sign in as $email to open your planner."), body(AccountStatus.Ended(email), hasData = false))
+        for (unknown in listOf(AccountStatus.Ended(null), AccountStatus.Ended(null, isAccountReadable = false))) assertEquals(
+            listOf("Dayflow can't read which account was used on this device. Sign in with the same one to open your planner.", paused), body(unknown),
         )
+        assertEquals("Your account is scheduled for deletion", GateText.title(AccountStatus.Deleted(email)))
+        assertEquals(listOf("To keep it, sign in as $email and cancel the deletion.", paused), body(AccountStatus.Deleted(email)))
+        assertEquals("To keep it, sign in and cancel the deletion.", body(AccountStatus.Deleted(null)).first())
     }
 
-    /** Without an open planner there is nothing to plan with, no Profile, and no tasks that could stay. */
+    /** Nothing in front of a closed planner promises what only an open one can do. */
     @Test
     fun aClosedPlannerPromisesNoPlanning() {
         val statuses = listOf(
             AccountStatus.NotSignedIn, AccountStatus.Ended("a@example.invalid"), AccountStatus.Ended(null),
             AccountStatus.Ended(null, isAccountReadable = false), AccountStatus.Deleted("a@example.invalid"),
         )
-        val texts = statuses.map { AccountText.welcomeBody(it, isPlannerOpen = false) } +
-            statuses.filter(AccountText::isKnown).map(FirstSyncText::endedBody) +
-            AccountNotice.entries.flatMap { listOf(AccountText.noticeOnPage(it, false), AccountText.noticeOnProfile(it, false)) }
-        texts.forEach { text ->
-            listOf("keep planning", "Profile", "tasks stay", "Export").forEach { assertFalse(it in text, text) }
-        }
-        assertEquals(FirstSyncText.WELCOME_BODY, texts.first())
-        assertTrue("cancel it" in FirstSyncText.endedBody(AccountStatus.Deleted(null)))
+        val texts = statuses.flatMap(::body) + AccountNotice.entries.map(AccountText::notice)
+        texts.forEach { text -> listOf("keep planning", "Profile", "sync").forEach { assertFalse(it in text, text) } }
     }
 
     @Test
-    fun aRefusalWithoutAReadableAccountSaysWhatToDo() {
-        assertEquals(
-            "This device's account can't be read, so you're not signed in. Log out on Profile first, then sign in. " +
-                "You can keep planning, and your tasks stay as they are.",
-            AccountText.noticeOnPage(AccountNotice.ACCOUNT_UNREADABLE, isPlannerOpen = true),
-        )
-        assertEquals(
-            "This device's account can't be read, so you weren't signed in. Log out below first, then sign in. Your tasks stay as they are.",
-            AccountText.noticeOnProfile(AccountNotice.ACCOUNT_UNREADABLE),
-        )
+    fun everyRefusalSaysWhatToDo() {
+        AccountNotice.entries.filter { it != AccountNotice.UNSAVED }.forEach { assertTrue("og out first" in AccountText.notice(it), "$it") }
+        assertTrue("Try again" in AccountText.notice(AccountNotice.UNSAVED))
     }
 
     @Test
@@ -117,11 +107,16 @@ class AccountTextTest {
                 AccountFieldError.entries.map { AccountText.fieldError(it, page) } +
                 AccountAlert.entries.flatMap { alert -> open.map { AccountText.alert(alert, it, page) } }
         } + AccountInfo.entries.map(AccountText::info) + AccountProgress.entries.map(AccountText::progress) +
-            AccountNotice.entries.flatMap { notice ->
-                open.flatMap { listOf(AccountText.noticeOnPage(notice, it), AccountText.noticeOnProfile(notice, it)) }
-            } +
+            AccountNotice.entries.map(AccountText::notice) +
             AccountMessage.Kind.entries.map { AccountText.message(AccountMessage(1, it)) } + AccountText.CODE_HELP +
-            FirstSyncText.UPGRADE_REASON + FirstSyncText.EXISTING_DATA
+            listOf(
+                GateText.JOINS, GateText.OPENING, GateText.READING_FAILED, GateText.READING_FAILED_BODY, GateText.GETTING, GateText.GETTING_BODY,
+                GateText.FAILED, GateText.OFFLINE_BODY, GateText.FAILED_BODY, GateText.UPGRADE, GateText.UPGRADE_BODY, GateText.NEWER_BODY,
+                OwnerText.QUESTION, OwnerText.ONLY_ACCOUNT, OwnerText.FOREIGN, OwnerText.FOREIGN_BODY, OwnerText.REMOVE, OwnerText.REMOVE_TITLE,
+                OwnerText.REMOVE_BODY, OwnerText.SAVING, OwnerText.REMOVING, OwnerText.NOT_SAVED, OwnerText.NOT_REMOVED,
+            ) + listOf("a@example.invalid", null).flatMap {
+                listOf(OwnerText.body(it).text, OwnerText.add(it), OwnerText.useOnly(it), OwnerText.onlyAccountBody(it))
+            }
         all.forEach(::assertPlain)
         // "Sign out" is for other devices only.
         all.forEach { text -> if ("sign out" in text.lowercase()) assertTrue("other devices" in text, text) }
@@ -130,7 +125,7 @@ class AccountTextTest {
 
 private val INTERNAL = Regex(
     "\\b(null|token|nonce|http|server|client|engine|outbox|binding|bound|credential|endpoint|revoked|uuid|id|exception|error code|" +
-        "synchroniz\\w*|gate|wipe)\\b|_|[0-9a-f]{8}-",
+        "(re)?sync\\w*|upload\\w*|revision\\w*|migrat\\w*|set up|setting up|gate|wipe)\\b|_|[0-9a-f]{8}-",
     RegexOption.IGNORE_CASE,
 )
 

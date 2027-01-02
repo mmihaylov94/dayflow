@@ -7,11 +7,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.dayflow.planner.PlannerIcons
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
+import app.dayflow.task.CategoryPaint
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** One category color's tint in the light and the dark theme. */
 internal data class CategoryTint(val light: Color, val dark: Color) {
@@ -19,12 +24,13 @@ internal data class CategoryTint(val light: Color, val dark: Color) {
 }
 
 /**
- * The single source of the category icon tints (post-v2 smoke fixes, AC3.9; 32 colors since V2.1, D-188), in picker
+ * The single source of the named colors' tints (post-v2 smoke fixes, AC3.9; 32 colors since V2.1, D-188), in picker
  * order. The eight original tints (plum, blue, teal, green, amber, coral, violet, slate) match the prototype's
  * `categoryColors` (D-59) and are unchanged; the 24 added in V2.1 are new. Only the icon is tinted; row backgrounds and
  * text stay neutral. Every value reaches at least 4.8:1 against the surfaces a category icon sits on in its theme
  * ([CategorySurfaces]), and every V2.1 value at least 5.1:1 (light) and 5.8:1 (dark), above the 3:1 non-text minimum;
- * the swatch check ([swatchCheckColor]) reads on every swatch.
+ * the swatch check ([swatchCheckColor]) reads on every swatch. A custom color has no entry: its tint is worked out
+ * ([categoryTint]).
  */
 internal val CategoryPalette: Map<CategoryColor, CategoryTint> = mapOf(
     CategoryColor.RED to CategoryTint(light = Color(0xFFC0192C), dark = Color(0xFFFF8C8F)),
@@ -70,10 +76,79 @@ internal val CategoryPalette: Map<CategoryColor, CategoryTint> = mapOf(
 internal object CategorySurfaces {
     val light: List<Color> = listOf(LightDayflowColors.surface, dayflowColorScheme(LightDayflowColors).surfaceVariant)
     val dark: List<Color> = listOf(DarkDayflowColors.surface, dayflowColorScheme(DarkDayflowColors).surfaceVariant)
+
+    val lightLuminances: List<Double> = light.map { luminance(it.toArgb() and 0xFFFFFF) }
+    val darkLuminances: List<Double> = dark.map { luminance(it.toArgb() and 0xFFFFFF) }
 }
+
+/** The contrast every category icon has with every surface it is drawn on (D-220). */
+private const val MIN_TINT_CONTRAST = 4.5
 
 /** [color]'s tint in the light ([dark] false) or the dark theme. */
 internal fun categoryTint(color: CategoryColor, dark: Boolean): Color = CategoryPalette.getValue(color).of(dark)
+
+/**
+ * The icon color of [paint] in the light ([dark] false) or the dark theme. A custom color keeps its hue and becomes darker
+ * (light theme) or lighter (dark theme) only as far as [MIN_TINT_CONTRAST] on every surface of the theme needs.
+ */
+internal fun categoryTint(paint: CategoryPaint, dark: Boolean): Color = when (paint) {
+    is CategoryPaint.Named -> categoryTint(paint.color, dark)
+    is CategoryPaint.Custom -> opaque(legible(paint.rgb, dark))
+}
+
+/** The exact color of [paint], for swatches and previews: a custom color as the user mixed it. */
+internal fun categorySwatch(paint: CategoryPaint, dark: Boolean): Color = when (paint) {
+    is CategoryPaint.Named -> categoryTint(paint.color, dark)
+    is CategoryPaint.Custom -> opaque(paint.rgb)
+}
+
+private fun opaque(rgb: Int) = Color(0xFF000000.toInt() or rgb)
+
+private fun legible(rgb: Int, dark: Boolean): Int {
+    val surfaces = if (dark) CategorySurfaces.darkLuminances else CategorySurfaces.lightLuminances
+    fun reads(color: Int): Boolean = luminance(color).let { own -> surfaces.all { contrast(own, it) >= MIN_TINT_CONTRAST } }
+    if (reads(rgb)) return rgb
+    val shades = Shades(rgb)
+    val end = if (dark) 1.0 else 0.0
+    fun at(step: Int) = shades.at(shades.lightness + (end - shades.lightness) * step / LIGHTNESS_STEPS)
+    // A lighter shade always has more luminance, so halving finds the first step that reads.
+    var tooNear = 0
+    var farEnough = LIGHTNESS_STEPS
+    while (farEnough - tooNear > 1) {
+        val middle = (tooNear + farEnough) / 2
+        if (reads(at(middle))) farEnough = middle else tooNear = middle
+    }
+    return at(farEnough)
+}
+
+/** Finer than the 256 values of a channel. */
+private const val LIGHTNESS_STEPS = 1024
+
+/** The shades of one color: its hue and its HSL saturation at any lightness. */
+private class Shades(rgb: Int) {
+    private val channels = listOf(rgb shr 16 and 0xFF, rgb shr 8 and 0xFF, rgb and 0xFF).map { it / 255.0 }
+    private val range = channels.max() - channels.min()
+    val lightness = (channels.max() + channels.min()) / 2
+    private val saturation = if (range == 0.0) 0.0 else range / (1 - abs(2 * lightness - 1))
+
+    /** Each channel's place between the smallest and the largest one, which is what makes the hue. */
+    private val places = channels.map { if (range == 0.0) 0.5 else (it - channels.min()) / range }
+
+    fun at(lightness: Double): Int {
+        val spread = saturation * (1 - abs(2 * lightness - 1))
+        return places.fold(0) { rgb, place ->
+            (rgb shl 8) or ((lightness + spread * (place - 0.5)) * 255).roundToInt().coerceIn(0, 255)
+        }
+    }
+}
+
+/** WCAG relative luminance. */
+private fun luminance(rgb: Int): Double {
+    fun linear(channel: Int): Double = (channel / 255.0).let { if (it <= 0.04045) it / 12.92 else ((it + 0.055) / 1.055).pow(2.4) }
+    return 0.2126 * linear(rgb shr 16 and 0xFF) + 0.7152 * linear(rgb shr 8 and 0xFF) + 0.0722 * linear(rgb and 0xFF)
+}
+
+private fun contrast(one: Double, other: Double): Double = (maxOf(one, other) + 0.05) / (minOf(one, other) + 0.05)
 
 /**
  * Whether the current Dayflow theme is dark, decided from the surface [DayflowTheme] provides through
@@ -83,13 +158,16 @@ internal fun categoryTint(color: CategoryColor, dark: Boolean): Color = Category
 @ReadOnlyComposable
 internal fun isDayflowDark(): Boolean = LocalDayflowColors.current.surface.luminance() < 0.5f
 
-/** [color]'s tint in the current Dayflow theme. */
+/** [paint]'s icon color in the current Dayflow theme. */
 @Composable
 @ReadOnlyComposable
-internal fun categoryTint(color: CategoryColor): Color = categoryTint(color, isDayflowDark())
+internal fun categoryTint(paint: CategoryPaint): Color = categoryTint(paint, isDayflowDark())
 
-/** The check mark on a selected swatch: white on the light tints, the dark surface on the dark ones. */
-internal fun swatchCheckColor(dark: Boolean): Color = if (dark) DarkDayflowColors.surface else Color.White
+/** The check mark on a selected [swatch]: black or white, whichever contrasts more. */
+internal fun swatchCheckColor(swatch: Color): Color {
+    val own = luminance(swatch.toArgb() and 0xFFFFFF)
+    return if (contrast(own, 1.0) >= contrast(own, 0.0)) Color.White else Color.Black
+}
 
 /**
  * A category icon in its color, wherever a category icon is drawn (AC3.4): the same glyph as
@@ -99,7 +177,7 @@ internal fun swatchCheckColor(dark: Boolean): Color = if (dark) DarkDayflowColor
 @Composable
 internal fun CategoryGlyph(
     icon: CategoryIcon,
-    color: CategoryColor,
+    paint: CategoryPaint,
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
     contentDescription: String? = null,
@@ -107,7 +185,7 @@ internal fun CategoryGlyph(
     Icon(
         imageVector = PlannerIcons.forCategory(icon),
         contentDescription = contentDescription,
-        tint = categoryTint(color),
+        tint = categoryTint(paint),
         modifier = modifier.size(size),
     )
 }

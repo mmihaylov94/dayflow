@@ -111,8 +111,9 @@ class BackupScreenActions(
  * disabled while restoring (the toolbar arrow greys out; system Back does nothing). Progress text is a polite live
  * region and every target is at least 48 dp. [access] drives the Restored notification notice live, so allowing
  * notifications removes its line. Dates use the locale formatter ([LocalTaskDateFormat]) in [timeZone]. [savedCopy] is how
- * the export of the backup goes that Dayflow made before the device joined an account (V3-17); null: there is none.
- * [accountRestore] shows the restore into the account that is under way, and [isBound] says that a restore is one into the account.
+ * the export of the copy goes that Dayflow made before the device joined an account; null: there is none.
+ * [status] is what there is to know about the account's data, above everything else: first the restore into the account while
+ * one [isRestoring], then the results. [isBound]: a restore is one into the account.
  * [isExportRunning]: also an export that this page no longer shows.
  */
 @Composable
@@ -124,13 +125,17 @@ fun BackupScreen(
     timeZone: TimeZone,
     actions: BackupScreenActions,
     savedCopy: BackupPhase? = null,
-    accountRestore: (@Composable () -> Unit)? = null,
+    status: @Composable ColumnScope.() -> Unit = {},
+    isRestoring: Boolean = false,
     isBound: Boolean = false,
     isExportRunning: Boolean = false,
 ) {
     LaunchedEffect(Unit) { actions.onShown() }
     backHandler(true, actions.onBack)
     val phase = state.phase
+    val scroll = rememberScrollState()
+    // The page goes on where the steps of the restore were, but what comes now is at its top.
+    LaunchedEffect(isRestoring) { if (isRestoring) scroll.scrollTo(0) }
     Scaffold(
         containerColor = LocalDayflowColors.current.header,
         topBar = {
@@ -157,7 +162,7 @@ fun BackupScreen(
             ) {
                 Column(
                     modifier = Modifier
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scroll)
                         .fillMaxWidth()
                         .wrapContentWidth()
                         .widthIn(max = ListMaxContentWidth)
@@ -166,7 +171,7 @@ fun BackupScreen(
                 ) {
                     when (phase) {
                         BackupPhase.Idle, BackupPhase.Exporting, is BackupPhase.ExportSaved, is BackupPhase.ExportFailed ->
-                            BackupPage(state, actions, savedCopy, accountRestore, isBound)
+                            BackupPage(state, actions, savedCopy, status, isRestoring, isBound)
                         BackupPhase.Preparing -> StatusRow(RestoreText.PREPARING, RestoreText.PREPARING_BODY, takeFocus = true)
                         is BackupPhase.NotNow -> {
                             StepHeading(RestoreText.NOT_NOW, focusKey = phase)
@@ -207,17 +212,19 @@ fun BackupScreen(
     }
 }
 
-/** Idle, exporting and the export results: the sensitivity card, then Export and Restore. */
+/** Idle, exporting and the export results: the [status], the sensitivity card, then Export and Restore. */
 @Composable
 private fun ColumnScope.BackupPage(
     state: BackupUiState,
     actions: BackupScreenActions,
     savedCopy: BackupPhase?,
-    accountRestore: (@Composable () -> Unit)?,
+    status: @Composable ColumnScope.() -> Unit,
+    isRestoring: Boolean,
     isBound: Boolean,
 ) {
     val phase = state.phase
     val canStart = state.canStart
+    status()
     InfoCard(BackupText.PRIVACY_TITLE) {
         Text(BackupText.PRIVACY_BODY, style = MaterialTheme.typography.bodyMedium)
         Text(BackupText.PERMISSIONS_NOT_INCLUDED, style = MaterialTheme.typography.bodyMedium)
@@ -252,9 +259,9 @@ private fun ColumnScope.BackupPage(
         }
     }
     Section(BackupText.RESTORE_HEADING, if (isBound) RestoreText.SECTION else BackupText.RESTORE_BODY) {
-        if (accountRestore != null) accountRestore() else OutlinedButton(
+        OutlinedButton(
             onClick = actions.onChooseFile,
-            enabled = canStart,
+            enabled = canStart && !isRestoring,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(BackupTestTags.RESTORE),
         ) { Text(BackupText.RESTORE_ACTION, textAlign = TextAlign.Center) }

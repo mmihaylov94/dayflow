@@ -2,15 +2,19 @@ package app.dayflow.sync.rules
 
 import app.dayflow.data.scheduleFromStorage
 import app.dayflow.data.toWeekdaysStorage
+import app.dayflow.goals.GOAL_TEXT_MAX_CODE_POINTS
 import app.dayflow.goals.GOAL_UNIT_MAX_CODE_POINTS
 import app.dayflow.goals.GoalAmount
 import app.dayflow.goals.GoalKind
+import app.dayflow.goals.GoalStatus
+import app.dayflow.goals.goalDatesFit
 import app.dayflow.lists.ListKind
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.TombstoneReason
 import app.dayflow.sync.WireValues
 import app.dayflow.task.CategoryNameValidation
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.MAX_REMINDER_OFFSET_DAYS
 import app.dayflow.task.MAX_REPEAT_COUNT
 import app.dayflow.task.MIN_REPEAT_COUNT
@@ -41,6 +45,9 @@ internal object ServerInvariants : InvariantCatalog {
 
 /** Goal amounts have nine integer digits and two decimals. */
 private const val MAX_HUNDREDTHS = 99_999_999_999L
+
+/** The columns that only an outcome goal may set (D-218). */
+private val OUTCOME_COLUMNS = arrayOf("status", "description", "plan", "start_date", "target_date")
 
 /** The columns of one row that a rule reads. Without columns, only whether the row exists. */
 private class Reads(val key: RowKey, vararg val columns: String)
@@ -82,7 +89,7 @@ private class Check(private val before: PlannerState, private val after: Planner
     private fun judged(vararg reads: Reads): Boolean = reads.any(::touches) && reads.any(::differs)
 
     fun violations(): Sequence<Violation> = sequence {
-        categories.forEach { categoryName(it) }
+        categories.forEach { categoryName(it); categoryColor(it) }
         series.forEach { content(it); seriesRow(it) }
         tasks.forEach { content(it); taskRow(it) }
         rows(SyncEntity.GOAL).forEach { goal(it) }
@@ -153,15 +160,44 @@ private class Check(private val before: PlannerState, private val after: Planner
     private suspend fun SequenceScope<Violation>.goal(row: Row) {
         val goal = row.values
         val kind = goal.text("kind")?.let(GoalKind::fromId)
-        if (row.judged("kind", "target_hundredths")) {
+        val isOutcome = kind == GoalKind.OUTCOME
+        if (row.judged("kind", "target_hundredths") || isOutcome && row.judged("unit")) {
             val target = goal.number("target_hundredths")
-            val whole = kind != GoalKind.LINKED_TASKS || target?.let(::GoalAmount)?.isWhole == true
-            if (kind == null || target !in 1..MAX_HUNDREDTHS || !whole) broken("G1", row.key)
+            val fits = when (kind) {
+                null -> false
+                GoalKind.OUTCOME -> target == 0L && !goal.isSet("unit")
+                GoalKind.NUMERIC -> target in 1..MAX_HUNDREDTHS
+                GoalKind.LINKED_TASKS -> target in 1..MAX_HUNDREDTHS && target?.let(::GoalAmount)?.isWhole == true
+            }
+            if (!fits) broken("G1", row.key)
         }
         if (row.judged("kind", "current_hundredths") && goal.number("current_hundredths") !in 0..MAX_HUNDREDTHS) broken("G2", row.key)
         if (row.judged("unit") && goal.isSet("unit")) {
             val unit = goal.text("unit")
             if (unit.isNullOrBlank() || unit != unit.trim() || countCodePoints(unit) > GOAL_UNIT_MAX_CODE_POINTS) broken("G3", row.key)
+        }
+        if (row.judged("kind", *OUTCOME_COLUMNS)) {
+            val wasOutcome = row.old?.let { it.text("kind") == GoalKind.OUTCOME.id }
+            val plain = (goal.text("status") ?: GoalStatus.ACTIVE.id) == GoalStatus.ACTIVE.id && OUTCOME_COLUMNS.none { it != "status" && goal.isSet(it) }
+            if (wasOutcome != null && wasOutcome != isOutcome || !isOutcome && !plain) broken("G4", row.key)
+        }
+        if (isOutcome) outcome(row)
+    }
+
+    private suspend fun SequenceScope<Violation>.outcome(row: Row) {
+        val goal = row.values
+        if (row.judged("status") && goal.text("status")?.let(GoalStatus::fromId) == null) broken("G5", row.key)
+        if (row.judged("start_date", "target_date")) {
+            val start = goal.date("start_date")
+            val target = goal.date("target_date")
+            val real = (start != null || !goal.isSet("start_date")) && (target != null || !goal.isSet("target_date"))
+            if (!real || !goalDatesFit(start, target)) broken("G5", row.key)
+        }
+        for (column in arrayOf("description", "plan")) {
+            if (!row.judged(column) || !goal.isSet(column)) continue
+            val text = goal.text(column)
+            // No rule of the catalog has a name for this one.
+            if (text.isNullOrBlank() || countCodePoints(text) > GOAL_TEXT_MAX_CODE_POINTS) broken(UNNAMED_RULE, row.key)
         }
     }
 
@@ -221,6 +257,11 @@ private class Check(private val before: PlannerState, private val after: Planner
         val name = row.values.text("name")
         val valid = name?.let(::validateCategoryName) as? CategoryNameValidation.Valid
         if (valid == null || valid.name != name) broken("C6", row.key)
+    }
+
+    /** A name or a custom color (D-220). An unknown one stays until the color itself is changed. */
+    private suspend fun SequenceScope<Violation>.categoryColor(row: Row) {
+        if (row.judged("color") && row.values.text("color")?.let(CategoryPaint::knownOrNull) == null) broken(UNNAMED_RULE, row.key)
     }
 
     /** C6: a category is left, names are unique, and a deleted category names a replacement that leads somewhere. */

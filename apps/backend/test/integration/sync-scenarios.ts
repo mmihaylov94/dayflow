@@ -26,7 +26,7 @@ export const SEED_REVISION = 100;
 const DAY = 86_400_000;
 const PUSH = '/v1/sync/push';
 const INSTANTS = new Set(['created_at', 'completed_at', 'reopened_at', 'checked_at']);
-const DATES = new Set(['week_start', 'due_date', 'occurrence_date', 'anchor_date', 'start_date', 'until_date', 'generated_through']);
+const DATES = new Set(['week_start', 'due_date', 'occurrence_date', 'anchor_date', 'start_date', 'until_date', 'generated_through', 'target_date']);
 
 type Json = Record<string, unknown>;
 type Patch = Partial<Record<string, ({ id: string } & Record<string, unknown>)[]>>;

@@ -97,7 +97,7 @@ internal fun CategoryDeleteDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(selected = selected, onClick = null, enabled = !dialog.isDeleting)
-                                CategoryGlyph(other.icon, other.color, modifier = Modifier.padding(start = 12.dp))
+                                CategoryGlyph(other.icon, other.paint, modifier = Modifier.padding(start = 12.dp))
                                 Text(other.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 12.dp))
                             }
                         }

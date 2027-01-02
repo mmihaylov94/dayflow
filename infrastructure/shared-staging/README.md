@@ -55,6 +55,11 @@ For expired account deletions add one host cron entry (user with Docker access):
 17 * * * * cd /opt/dayflow && docker compose exec -T backend node dist/purge.js
 ```
 
+## Releasing 3.1.0
+
+Follow the [3.1.0 release steps](../../docs/STAGING_RUNBOOK.md#310): backup, backend first, then the phone. Once the phone is
+updated, neither should go back.
+
 ## Update the phone
 
 Register `app.dayflow` and the original debug signing certificate SHA-1 in the Google project.
@@ -67,4 +72,5 @@ adb install -r androidApp\build\outputs\apk\everyday\debug\androidApp-everyday-d
 ```
 
 Replace the entire placeholder. If the signature differs, stop. Uninstalling erases the planner.
-After signing in, review the data transfer choice before confirming an upload or replacement.
+From 3.1.0 a signed-in app needs no further step. A planner that belongs to no account is added after sign-in, or the
+app asks whose tasks they are. In 3.0.0, review the data transfer choice before confirming an upload or replacement.

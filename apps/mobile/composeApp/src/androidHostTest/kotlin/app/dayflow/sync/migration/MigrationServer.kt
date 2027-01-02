@@ -26,6 +26,7 @@ import app.dayflow.sync.wire.UploadRequest
 import app.dayflow.sync.wire.UploadResult
 import app.dayflow.sync.wire.UploadedRevision
 import app.dayflow.sync.wire.UploadedRow
+import app.dayflow.sync.wire.completed
 import app.dayflow.testing.TestClock
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.days
@@ -60,6 +61,9 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
     private val sessions = LinkedHashMap<String, Session>()
     val calls = CopyOnWriteArrayList<String>()
 
+    /** The mode of every session that was opened. */
+    val modes = CopyOnWriteArrayList<String>()
+
     /** The document of every commit that was applied. */
     val documents = CopyOnWriteArrayList<JsonObject>()
 
@@ -76,6 +80,9 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
     /** The account that every answer about a commit names. Only a fault of the server makes it another one. */
     @Volatile
     var answersFor = ACCOUNT
+
+    /** What a merge refuses with a code of its own, by the row's ID. */
+    val refused = HashMap<String, String>()
 
     private fun told(result: UploadResult) = result.copy(accountId = answersFor)
 
@@ -101,6 +108,7 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
         same.forEach { it.state = State.ENDED }
         val session = Session("upload-${sessions.size + 1}", request, clock.now)
         sessions[session.id] = session
+        modes += request.mode.name.lowercase()
         SyncReply.Ok(opened(session))
     }
 
@@ -140,7 +148,7 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
         val sections = document.getValue("sections").jsonObject
         if (sections.keys != SyncEntity.entries.map { it.wire }.toSet()) return@answer problem(400, "invalid")
         val sent = SyncEntity.entries.flatMap { entity ->
-            sections.getValue(entity.wire).jsonArray.map { it.jsonObject }.map { UploadedRow(RowKey(entity, checkNotNull(it.text("id"))), it.getValue("values").jsonObject) }
+            sections.getValue(entity.wire).jsonArray.map { it.jsonObject }.map { UploadedRow(RowKey(entity, checkNotNull(it.text("id"))), it.getValue("values").jsonObject.completed(entity)) }
         }
         val rows = unlinkDangling(sent, isMerge = request.mode == UploadMode.MERGE)
         val result = when (request.mode) {
@@ -183,6 +191,7 @@ internal class MigrationServer(val account: PlannerServer, private val clock: Te
 
     private fun merge(session: Session, rows: List<UploadedRow>): UploadResult {
         val pushes = PushServer(account)
+        pushes.force = { change -> refused[change.text("id")]?.let { JsonObject(mapOf("code" to text(it))) } }
         fun create(created: List<UploadedRow>): List<ChangeResult.Op> {
             val changes = created.map { (key, values) ->
                 JsonObject(

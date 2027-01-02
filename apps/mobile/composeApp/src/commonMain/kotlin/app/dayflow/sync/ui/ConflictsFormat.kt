@@ -2,6 +2,7 @@ package app.dayflow.sync.ui
 
 import app.dayflow.goals.GoalAmount
 import app.dayflow.goals.GoalKind
+import app.dayflow.goals.GoalStatus
 import app.dayflow.goals.ui.GoalsText
 import app.dayflow.planner.CategoryText
 import app.dayflow.planner.PlannerText
@@ -22,8 +23,8 @@ import app.dayflow.sync.conflict.ShownValue
 import app.dayflow.sync.conflict.UNREADABLE_ENTRY
 import app.dayflow.sync.ui.ConflictsText.isTooLarge
 import app.dayflow.sync.ui.ConflictsText.taskCount
-import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.RepeatEnd
 import app.dayflow.task.RepeatRule
@@ -155,6 +156,9 @@ internal class ConflictsFormat(
         val label = ConflictsText.unit(details.unit, details.item)
         val row = rows.firstOrNull() ?: return ShownDetail(label, NONE)
         if (row.has("due_date") && row.has("week_start")) return ShownDetail(label, schedule(row, others.firstOrNull()))
+        if (row.item == ConflictItem.GOAL && row.has("start_date") && row.has("target_date")) {
+            return ShownDetail(label, values(row).joinToString("\n") { "${it.label}: ${it.value}" })
+        }
         val parts = values(row)
         // An empty part says nothing beside another one, such as a repeat without a time.
         val told = parts.filter { it.value != NONE }.ifEmpty { parts.take(1) }
@@ -318,11 +322,12 @@ internal class ConflictsFormat(
         val isTask = row.item == ConflictItem.TASK || row.item == ConflictItem.SERIES
         val hasDay = row.value("due_date") is ShownValue.Day
         return values(row).filter { detail ->
-            detail.value != NONE && detail.value != NO_NOTES && when (detail.label) {
+            detail.value != NONE && detail.value != NO_NOTES && detail.value != GoalsText.NOT_SET && when (detail.label) {
                 "Title", "Name", "Order" -> false
                 "Priority" -> !isTask || detail.value != PlannerText.priorityName(TaskPriority.MEDIUM)
                 "Week" -> !hasDay
                 CHECK, "Completion" -> detail.value != NOT_CHECKED && detail.value != NOT_COMPLETED
+                "Status" -> detail.value != GoalsText.statusName(GoalStatus.ACTIVE)
                 "Part of a repeat" -> false
                 else -> true
             }
@@ -339,7 +344,7 @@ internal class ConflictsFormat(
         plain("name", "Name")
         plain("category_id", "Category", ::name)
         plain("icon", "Icon") { value -> (value as? ShownValue.Text)?.text?.let(CategoryIcon::knownOrNull)?.let(CategoryText::iconName) ?: UNREADABLE }
-        plain("color", "Color") { value -> (value as? ShownValue.Text)?.text?.let(CategoryColor::knownOrNull)?.let(CategoryText::colorName) ?: "Saved color" }
+        plain("color", "Color") { value -> (value as? ShownValue.Text)?.text?.let(CategoryPaint::knownOrNull)?.let(CategoryText::colorName) ?: "Saved color" }
         row.value("week_start")?.let { value ->
             val hasDay = row.value("due_date") is ShownValue.Day
             if (!hasDay) add("Week", if (value == ShownValue.None) PlannerText.INBOX else (value as? ShownValue.Day)?.let { week(it.date) } ?: UNREADABLE)
@@ -351,10 +356,19 @@ internal class ConflictsFormat(
         plain("reminder_at", "Reminder")
         plain("reminder_time", "Reminder")
         plain("goal_id", "Goal", ::name)
-        if (row.has("kind") || row.has("target_hundredths")) goalMeasure(row)?.let { add("Target", it) }
-        plain("current_hundredths", "Current value") { value ->
+        // An outcome has neither a target nor a current value.
+        val isOutcome = (row.value("kind") as? ShownValue.Text)?.text == GoalKind.OUTCOME.id
+        if (row.has("kind") || row.has("target_hundredths")) goalMeasure(row)?.let { add(if (isOutcome) "Type" else "Target", it) }
+        if (!isOutcome) plain("current_hundredths", "Current value") { value ->
             listOfNotNull(amount(value), (row.value("unit") as? ShownValue.Text)?.text).joinToString(" ")
         }
+        plain("status", "Status") { value -> (value as? ShownValue.Text)?.text?.let(GoalStatus::fromId)?.let(GoalsText::statusName) ?: UNREADABLE }
+        plain("description", "Description")
+        if (row.item == ConflictItem.GOAL) {
+            row.value("start_date")?.let { add(GoalsText.START_DATE, goalDate(it)) }
+            row.value("target_date")?.let { add(GoalsText.TARGET_DATE, goalDate(it)) }
+        }
+        plain("plan", "Plan")
         plain("task_id", "Task", ::name)
         plain("list_id", "List", ::name)
         if (row.item == ConflictItem.TASK) row.value("series_id")?.let { add("Part of a repeat", if (it == ShownValue.None) "No" else "Yes") }
@@ -399,11 +413,16 @@ internal class ConflictsFormat(
         }
     }
 
+    private fun goalDate(value: ShownValue) = if (value == ShownValue.None) GoalsText.NOT_SET else plain(value)
+
     private fun goalMeasure(row: ConflictRow): String? {
         val target = row.value("target_hundredths")?.let(::amount) ?: return null
         val kind = (row.value("kind") as? ShownValue.Text)?.text?.let(GoalKind::fromId)
-        return if (kind == GoalKind.LINKED_TASKS) "${GoalsText.LINKED_TASKS} · $target"
-        else listOfNotNull(target, (row.value("unit") as? ShownValue.Text)?.text).joinToString(" ")
+        return when (kind) {
+            GoalKind.OUTCOME -> GoalsText.OUTCOME
+            GoalKind.LINKED_TASKS -> "${GoalsText.LINKED_TASKS} · $target"
+            GoalKind.NUMERIC, null -> listOfNotNull(target, (row.value("unit") as? ShownValue.Text)?.text).joinToString(" ")
+        }
     }
 
     private fun amount(value: ShownValue): String = (value as? ShownValue.Number)?.let { GoalAmount(it.value).format() } ?: UNREADABLE

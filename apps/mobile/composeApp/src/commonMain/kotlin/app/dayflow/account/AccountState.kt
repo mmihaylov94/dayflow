@@ -7,6 +7,8 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 /** Everything the account card and pages show. */
 data class AccountUiState(
@@ -22,7 +24,12 @@ data class AccountUiState(
     val logout: LogoutState? = null,
     /** How this device signed in, or null when it does not know. The server does not say which ways an account has. */
     val signInMethod: SignInMethod? = null,
+    /** The removal of another account's data from this device, or null. */
+    val foreignRemoval: ForeignRemoval? = null,
 )
+
+/** [FAILED]: nothing was removed. */
+enum class ForeignRemoval { RUNNING, FAILED }
 
 /**
  * What only this device has. [conflicts] counts the entries that wait for a decision, not the notices. The counts and whether
@@ -53,21 +60,20 @@ data class WaitingChanges(
 /**
  * [SYNCING]: the last changes are sent first, for a short time. [ASKING]: nothing happens before the answer. [REMOVING]: it
  * can no longer be stopped. [FAILED]: the removal began and stopped, so finishing it is all that is left. [UNFINISHED]:
- * something else has to end first, which the user is told before it happens. [RESOLVING]: it is being ended.
+ * a restore has to end first, which the user is told before it happens. [RESOLVING]: it is being ended.
  */
 enum class LogoutStep { SYNCING, ASKING, REMOVING, FAILED, UNFINISHED, RESOLVING }
 
-/** What a logout ends first: the migration of this device's data, or a restore for the whole account. */
+/** What a logout ends first: the way of this device's data into the account, or a restore for the whole account. */
 enum class UnfinishedWork { SETUP, RESTORE }
 
 /**
  * Why the question is asked again. Nothing was removed in any of these cases. [MORE_WAITING]: something else would be lost
  * than was agreed to. [FAILED]: the removal could not begin. [UNFINISHED]: the app closed after the confirmation, and at its
- * next start something else would be lost, or it could not tell. [UPLOAD_UNCLEAR]: the first question; the account may already
- * hold this device's data, because the server has not answered. [RESTORE_UNCLEAR]: a restore could neither be finished nor
+ * next start something else would be lost, or it could not tell. [RESTORE_UNCLEAR]: a restore could neither be finished nor
  * cancelled, so it goes with the data.
  */
-enum class LogoutProblem { MORE_WAITING, FAILED, UNFINISHED, UPLOAD_UNCLEAR, RESTORE_UNCLEAR }
+enum class LogoutProblem { MORE_WAITING, FAILED, UNFINISHED, RESTORE_UNCLEAR }
 
 /** [removesData]: false on an installation whose tasks never joined the account; they stay. [waiting] would be lost. */
 data class LogoutState(
@@ -75,8 +81,6 @@ data class LogoutState(
     val removesData: Boolean = true,
     val waiting: WaitingChanges = WaitingChanges(),
     val problem: LogoutProblem? = null,
-    /** Only while it is asked about or being ended. */
-    val unfinished: UnfinishedWork? = null,
 )
 
 /** The account as this device knows it. Whether the planner waits for it is [AccountController.gate]. */
@@ -85,11 +89,17 @@ sealed interface AccountStatus {
     data object Loading : AccountStatus
     data object NotSignedIn : AccountStatus
 
-    /** A stored session. [email] is null until the server told it; [isOffline]: the server could not be asked. */
-    data class SignedIn(val email: String?, val isOffline: Boolean = false) : AccountStatus
+    /** What is stored could not be read, and is read again until it can. Whether there is a session is not known. */
+    data class Unreadable(val email: String?) : AccountStatus
 
     /**
-     * The session is over; the device still belongs to its account until Sign out. Without [isAccountReadable] nobody can
+     * A stored session. [email] is null until the server told it, and [name] as long as the account has none; [isOffline]: the
+     * server could not be asked.
+     */
+    data class SignedIn(val email: String?, val isOffline: Boolean = false, val name: String? = null) : AccountStatus
+
+    /**
+     * The session is over; the device still belongs to its account until Log out. Without [isAccountReadable] nobody can
      * tell which one that is, so no account may sign in.
      */
     data class Ended(val email: String?, val isAccountReadable: Boolean = true) : AccountStatus
@@ -105,13 +115,43 @@ sealed interface AccountStatus {
 enum class FirstSyncStep { WORKING, OFFLINE, FAILED, UPGRADE, NEWER }
 
 /**
- * What synchronization tells the account. [isPlannerReady]: this device has data of its own, or the account's has arrived.
- * [items] counts what a first synchronization has downloaded. [isSessionRefused]: the server refused a session, for whatever
- * reason, and nothing was tried since.
+ * Whether the session's account may see this device's planner. [READY]: it is that account's, also while it is still on its
+ * way there. [DOWNLOADING]: there is nothing to show before the account's data has arrived. [QUESTION]: nobody has said whose
+ * the data is ([app.dayflow.sync.migration.MigrationActions.answer]). [FOREIGN]: it belongs to another account.
+ *
+ * Without a session, [READY] means that the device is bound or its data on the way into an account, [FOREIGN] that the data
+ * waits for its owner, [QUESTION] that it has none, and [UNKNOWN] that there is no data.
+ */
+enum class PlannerAccess { UNKNOWN, READY, DOWNLOADING, QUESTION, FOREIGN }
+
+/**
+ * Why this device's data is not in its account yet. [STORAGE]: its files or its database failed again and again, and it still
+ * tries. The others wait for an update of the app or [app.dayflow.sync.migration.MigrationActions.tryAgain]. [DAMAGED]: what was
+ * prepared did not survive until it was sent. [REFUSED]: the server will never take it. [TOO_LARGE]: there is more than a
+ * backup or an upload can hold. [UNRESTORABLE]: no backup of it would restore.
+ */
+@Serializable
+enum class SetupFailure {
+    @SerialName("storage") STORAGE,
+    @SerialName("damaged") DAMAGED,
+    @SerialName("refused") REFUSED,
+    @SerialName("too_large") TOO_LARGE,
+    @SerialName("unrestorable") UNRESTORABLE,
+}
+
+/**
+ * What synchronization tells the account. All of it was computed for the session of [accountId], null without one.
+ * [hasUnclaimedData]: this device has data, and no account is known to own it. [dataOwner] is the one that is, and [opensForOwner]
+ * says that the planner would open for it. [items] counts what a first synchronization has downloaded. [isSessionRefused]: the server refused a session, for whatever reason, and nothing was tried since.
  */
 data class AccountSyncState(
-    val isPlannerReady: Boolean,
+    val accountId: String?,
+    val access: PlannerAccess,
     val isBound: Boolean,
+    val hasUnclaimedData: Boolean = false,
+    val dataOwner: String? = null,
+    val opensForOwner: Boolean = false,
+    val setupFailure: SetupFailure? = null,
     val firstSync: FirstSyncStep = FirstSyncStep.WORKING,
     val items: Int = 0,
     val isSessionRefused: Boolean = false,
@@ -123,10 +163,19 @@ interface AccountSync {
     val state: Flow<AccountSyncState>
 
     /**
-     * Makes the binding fit what is stored, without a connection: called once at the start, before the account is read. Returns
-     * whether the account's data still has to be fetched.
+     * Makes the binding fit what is stored, without a connection: called once at the start, before the account is read, and
+     * after each stored sign-in. [agreedAccount] is the account that the user has just signed in to after reading that this
+     * device's data joins it: data without an owner is that account's from now on. Returns whether a run has work to do before
+     * this device and the account are one.
      */
-    suspend fun settle(): Boolean
+    suspend fun settle(agreedAccount: String? = null): Boolean
+
+    /**
+     * Removes the data of another account than the session's with [clear], as [remove] does, and keeps the session. Returns
+     * what [clear] does, and false without running it when the data is not another account's. A run then begins the first
+     * download.
+     */
+    suspend fun removeForeignData(clear: suspend () -> Boolean): Boolean
 
     /**
      * One run of the engine, which looks at the stored session first. Returns false when it ended without a result and
@@ -137,10 +186,9 @@ interface AccountSync {
     /**
      * Ends synchronization for a sign-out that keeps this device's data, then runs [forget], which ends the session and removes
      * the credentials. All of it is one step, in which no run can begin, and so is the look before it: unless [mayLeave] says
-     * so, or when a set-up has sent something that nobody has answered, nothing changes. [isAgreed]: the user knows that the
-     * account may have this device's data, so nobody is asked. Throws when any of it failed.
+     * so, nothing changes. Throws when any of it failed.
      */
-    suspend fun leave(isAgreed: Boolean, mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome
+    suspend fun leave(mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome
 
     /** What a logout has to end first, or null. */
     suspend fun unfinished(): UnfinishedWork? = null
@@ -152,8 +200,9 @@ interface AccountSync {
     suspend fun endRestore(): Boolean = true
 
     /**
-     * Finds out, before a sign-out ends the session, what became of an unfinished migration of this device's data. It asks
-     * the server for a short time only, and only where the answer is open. [leave] then looks again and gives the migration up.
+     * Before a sign-out ends the session: ends what an unfinished migration of this device's data has begun in the account. It
+     * asks the server for a short time only, and only where the answer is open. [leave] then gives the migration up, whatever
+     * the answer was: the data stays here and its owner's, whose next sign-in finds it in the account or brings it there.
      */
     suspend fun endSetup(): SetupExit = SetupExit.NONE
 
@@ -179,9 +228,9 @@ enum class SetupExit { NONE, CLEAR, UPLOADED, UNCLEAR }
 
 /**
  * What became of [AccountSync.leave]. [BOUND]: this device's data belongs to the account by now, so leaving would remove it.
- * [UNCLEAR]: as [SetupExit.UNCLEAR]. Only after [LEFT] is the account gone from this device.
+ * Only after [LEFT] is the account gone from this device.
  */
-enum class LeaveOutcome { LEFT, BOUND, UNCLEAR }
+enum class LeaveOutcome { LEFT, BOUND }
 
 enum class AccountNotice {
     /** Another account than the device's signed in; its session was given back. */
@@ -199,7 +248,7 @@ enum class AccountNotice {
 
 /** A one-time snackbar. */
 data class AccountMessage(val id: Long, val kind: Kind) {
-    enum class Kind { SIGNED_IN, SIGNED_OUT, SIGNED_OUT_OFFLINE, SIGN_OUT_FAILED }
+    enum class Kind { SIGN_OUT_FAILED }
 }
 
 /**
@@ -208,7 +257,7 @@ data class AccountMessage(val id: Long, val kind: Kind) {
  */
 enum class AccountPage {
     WELCOME, REGISTER, CODE, SIGN_IN, FORGOT, NEW_PASSWORD, DELETION,
-    ACCOUNT, METHODS, ADD_GOOGLE, CHANGE_PASSWORD, DEVICES, DELETE, DELETE_PROOF, DELETED,
+    ACCOUNT, NAME, METHODS, ADD_GOOGLE, CHANGE_PASSWORD, DEVICES, DELETE, DELETE_PROOF, DELETED,
     ;
 
     val needsSession: Boolean get() = this in ACCOUNT..DELETE_PROOF
@@ -218,10 +267,10 @@ enum class AccountPage {
 enum class DeletionWay { PASSWORD, CODE, GOOGLE }
 
 /** [PASSWORD] is the only one of its page, or the current one where a [NEW_PASSWORD] takes its place. */
-enum class AccountField { EMAIL, PASSWORD, CODE, NEW_PASSWORD }
+enum class AccountField { NAME, EMAIL, PASSWORD, CODE, NEW_PASSWORD }
 
 enum class AccountFieldError {
-    EMAIL_MISSING, EMAIL_INVALID, PASSWORD_MISSING, PASSWORD_SHORT, PASSWORD_LONG, CODE_INCOMPLETE, CODE_WRONG, CREDENTIALS_WRONG,
+    NAME_MISSING, NAME_LONG, EMAIL_MISSING, EMAIL_INVALID, PASSWORD_MISSING, PASSWORD_SHORT, PASSWORD_LONG, CODE_INCOMPLETE, CODE_WRONG, CREDENTIALS_WRONG,
 
     /** On [AccountPage.ADD_GOOGLE]. The server may mean the Google account instead, and does not say. */
     LINK_PASSWORD_WRONG,
@@ -265,18 +314,25 @@ enum class AccountAlert {
 /** A neutral note above the form. */
 enum class AccountInfo {
     CODE_REQUESTED, GOOGLE_CODE_REQUESTED, GOOGLE_CANCELLED, GOOGLE_CANCELLED_KEEPS_CODE, PASSWORD_CHANGED,
-    GOOGLE_ADDED, OWN_PASSWORD_CHANGED, OTHERS_SIGNED_OUT, DELETION_CANCELLED, LOGGED_OUT,
+    GOOGLE_ADDED, NAME_SAVED, OWN_PASSWORD_CHANGED, OTHERS_SIGNED_OUT, DELETION_CANCELLED, LOGGED_OUT,
 }
 
 /** The request that is running. */
 enum class AccountProgress {
-    WAITING_FOR_GOOGLE, SIGNING_IN, REGISTERING, CHECKING_CODE, REQUESTING_CODE, SENDING, CHANGING_PASSWORD,
-    CHECKING_DEVICES, SIGNING_OUT_OTHERS, ADDING_GOOGLE, SYNCING, CANCELLING_DELETION, DELETING, REMOVING_DATA,
+    WAITING_FOR_GOOGLE, SAVING_NAME, SIGNING_IN, REGISTERING, CHECKING_CODE, REQUESTING_CODE, SENDING, CHANGING_PASSWORD,
+    CHECKING_DEVICES, SIGNING_OUT_OTHERS, ADDING_GOOGLE, SAVING_CHANGES, CANCELLING_DELETION, DELETING, REMOVING_DATA,
     ;
 
     /** Its result decides what happens to this device, so leaving the page does not stop it. */
     val isBinding: Boolean get() = this == DELETING || this == REMOVING_DATA
 }
+
+/** The longest name of an account, in code points. */
+internal const val NAME_MAX_LENGTH = 100
+
+/** [text] as the server stores a name: single spaces in place of every run of white space, and none at the ends. Control characters go. */
+internal fun cleanName(text: String): String =
+    text.map { if (it.isWhitespace() || it.isISOControl()) ' ' else it }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
 
 /** How long a mailbox code works, and with it the challenge it belongs to. */
 internal val CODE_LIFETIME = 10.minutes
@@ -297,6 +353,7 @@ class GoogleChallenge(val token: String, val installationId: String, val receive
 data class AccountForm(
     val page: AccountPage,
     val email: String = "",
+    val name: String = "",
     val password: String = "",
     val newPassword: String = "",
     val code: String = "",
@@ -351,7 +408,7 @@ internal fun AccountForm.saved(): SavedAccountForm? = when (page) {
     AccountPage.REGISTER, AccountPage.SIGN_IN, AccountPage.FORGOT -> SavedAccountForm(page, email)
     AccountPage.CODE -> SavedAccountForm(if (isGoogleCode) AccountPage.WELCOME else AccountPage.REGISTER, email)
     AccountPage.NEW_PASSWORD -> SavedAccountForm(AccountPage.FORGOT, email)
-    AccountPage.ACCOUNT, AccountPage.METHODS, AccountPage.DEVICES -> SavedAccountForm(page, email = "")
+    AccountPage.ACCOUNT, AccountPage.NAME, AccountPage.METHODS, AccountPage.DEVICES -> SavedAccountForm(page, email = "")
     AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD -> SavedAccountForm(AccountPage.METHODS, email = "")
     // What waits has to be counted and shown again.
     AccountPage.DELETE, AccountPage.DELETE_PROOF -> SavedAccountForm(AccountPage.DELETE, email = "")

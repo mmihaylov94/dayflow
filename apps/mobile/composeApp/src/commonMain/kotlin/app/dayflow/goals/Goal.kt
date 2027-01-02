@@ -6,6 +6,7 @@ import app.dayflow.task.UnitConflict
 import kotlin.jvm.JvmInline
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+import kotlinx.datetime.LocalDate
 
 /** Stable goal identifier: a canonical lowercase UUID string, generated once and never changed (V2 section 4). */
 @JvmInline
@@ -24,15 +25,32 @@ value class GoalId(val value: String) {
  *   but never change it (agent default, P-43).
  * - [LINKED_TASKS]: a whole-number target of completed linked tasks; the current value is the number of distinct
  *   completed tasks linked to the goal.
+ * - [OUTCOME] (3.1.0, D-218): a result to reach, with a status, a description, a plan and two optional dates. It has no
+ *   target, unit or current value; its progress is how many of its linked tasks are completed. An outcome never becomes
+ *   one of the other two kinds, nor the other way round.
  */
 enum class GoalKind(val id: String) {
     NUMERIC("numeric"),
     LINKED_TASKS("linked_tasks"),
+    OUTCOME("outcome"),
     ;
 
     companion object {
         /** Exact, case-sensitive match on [id]; null when unknown. */
         fun fromId(id: String): GoalKind? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** Where an outcome stands. Every other kind is [ACTIVE]. Persist [id] only; never the enum name or ordinal. */
+enum class GoalStatus(val id: String) {
+    ACTIVE("active"),
+    PAUSED("paused"),
+    ACHIEVED("achieved"),
+    ;
+
+    companion object {
+        /** Exact, case-sensitive match on [id]; null when unknown. */
+        fun fromId(id: String): GoalStatus? = entries.firstOrNull { it.id == id }
     }
 }
 
@@ -79,6 +97,9 @@ const val GOAL_NAME_MAX_CODE_POINTS: Int = 200
 /** Inclusive unit limit, in Unicode code points after trimming. */
 const val GOAL_UNIT_MAX_CODE_POINTS: Int = 20
 
+/** Inclusive limit of an outcome's description and of its plan, in Unicode code points. */
+const val GOAL_TEXT_MAX_CODE_POINTS: Int = 10_000
+
 /**
  * [text] as an amount, or null when it is not one: optional surrounding whitespace, an optional leading `-`, 1 to
  * [GOAL_AMOUNT_MAX_INTEGER_DIGITS] digits and optionally `.` or `,` followed by 1 or 2 digits. Signs are parsed so the
@@ -99,9 +120,14 @@ fun parseGoalAmount(text: String): GoalAmount? {
 }
 
 /**
- * A stored goal. [target] is always positive. [current] is the manual value of a [GoalKind.NUMERIC] goal (nonnegative);
- * a [GoalKind.LINKED_TASKS] goal keeps whatever it last held there, unused, so switching the kind back restores it.
- * [unit] is the optional unit of a numeric goal ("km"), null when blank. Instants are UTC milliseconds.
+ * A stored goal. [target] is always positive, except that an outcome has none (zero). [current] is the manual value of a
+ * [GoalKind.NUMERIC] goal (nonnegative); a [GoalKind.LINKED_TASKS] goal keeps whatever it last held there, unused, so
+ * switching the kind back restores it. [unit] is the optional unit of a numeric goal ("km"), null when blank. Instants
+ * are UTC milliseconds.
+ *
+ * [status], [description], [plan], [startDate] and [targetDate] belong to an outcome; every other goal keeps their
+ * defaults. The texts are null rather than blank and keep their line breaks. Each date is optional on its own, and the
+ * start is never after the target.
  */
 data class Goal(
     val id: GoalId,
@@ -112,6 +138,11 @@ data class Goal(
     val unit: String?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    val status: GoalStatus = GoalStatus.ACTIVE,
+    val description: String? = null,
+    val plan: String? = null,
+    val startDate: LocalDate? = null,
+    val targetDate: LocalDate? = null,
 )
 
 /**
@@ -122,41 +153,51 @@ data class GoalProgress(val current: GoalAmount, val target: GoalAmount) {
     val fraction: Float
         get() = if (target.hundredths <= 0) 0f else (current.hundredths.toDouble() / target.hundredths).coerceIn(0.0, 1.0).toFloat()
 
-    /** The capped percentage, 0 to 100, for the accessibility value. */
-    val percent: Int get() = (fraction * 100).toInt()
+    /** The capped percentage, 0 to 100, rounded down, so 100 means that the target is reached. */
+    val percent: Int
+        get() = if (target.hundredths <= 0) 0 else (current.hundredths.coerceIn(0, target.hundredths) * 100 / target.hundredths).toInt()
 
     val isReached: Boolean get() = target.hundredths > 0 && current >= target
 }
 
 /**
  * A goal as the Goals screen lists it: [linkedCount] tasks link to it and [completedCount] of them are completed.
- * [progress] follows [Goal.kind]: the manual value for a numeric goal, the completed count for a linked-tasks goal.
+ * [progress] follows [Goal.kind]: the manual value for a numeric goal, the completed count for a linked-tasks goal, and for
+ * an outcome the completed count out of [linkedCount] (an empty bar without tasks).
  */
 data class GoalSummary(val goal: Goal, val linkedCount: Int, val completedCount: Int) {
     val progress: GoalProgress
         get() = GoalProgress(
             current = when (goal.kind) {
                 GoalKind.NUMERIC -> goal.current
-                GoalKind.LINKED_TASKS -> GoalAmount.whole(completedCount.toLong())
+                GoalKind.LINKED_TASKS, GoalKind.OUTCOME -> GoalAmount.whole(completedCount.toLong())
             },
-            target = goal.target,
+            target = if (goal.kind == GoalKind.OUTCOME) GoalAmount.whole(linkedCount.toLong()) else goal.target,
         )
 }
 
 /** A goal's details: its summary and its linked tasks, unfinished first, in Backlog order. */
 data class GoalDetail(val summary: GoalSummary, val linkedTasks: List<Task>)
 
-/** Raw goal-form input; validated by [validateGoalDraft] before anything is stored. */
+/**
+ * Raw goal-form input; validated by [validateGoalDraft] before anything is stored. An outcome uses [name] and everything
+ * from [description] on; the other kinds use the rest. What the chosen kind does not use is ignored.
+ */
 data class GoalDraft(
     val name: String,
     val kind: GoalKind,
-    val targetText: String,
+    val targetText: String = "",
     val unit: String = "",
     val currentText: String = "",
+    val description: String = "",
+    val plan: String = "",
+    val startDate: LocalDate? = null,
+    val targetDate: LocalDate? = null,
+    val status: GoalStatus = GoalStatus.ACTIVE,
 )
 
 /** The goal-form fields an error can belong to, in form order (errors are reported in this order). */
-enum class GoalInputField { NAME, TARGET, UNIT, CURRENT }
+enum class GoalInputField { NAME, KIND, TARGET, UNIT, CURRENT, DESCRIPTION, DATES, PLAN }
 
 /** A typed goal validation error tied to its [field]. Wording belongs to the UI. */
 sealed interface GoalInputError {
@@ -168,6 +209,16 @@ sealed interface GoalInputError {
 
     data class NameTooLong(val maxCodePoints: Int) : GoalInputError {
         override val field get() = GoalInputField.NAME
+    }
+
+    /** The edit would turn an outcome into another kind, or another kind into an outcome. */
+    data object KindFixed : GoalInputError {
+        override val field get() = GoalInputField.KIND
+    }
+
+    /** A status was set on a goal that is not an outcome. */
+    data object NotAnOutcome : GoalInputError {
+        override val field get() = GoalInputField.KIND
     }
 
     /** The target is blank, zero or negative. */
@@ -188,19 +239,40 @@ sealed interface GoalInputError {
         override val field get() = GoalInputField.CURRENT
     }
 
+    data class DescriptionTooLong(val maxCodePoints: Int) : GoalInputError {
+        override val field get() = GoalInputField.DESCRIPTION
+    }
+
+    data class PlanTooLong(val maxCodePoints: Int) : GoalInputError {
+        override val field get() = GoalInputField.PLAN
+    }
+
+    /** The start date is after the target date. Changing or clearing either one solves it. */
+    data object StartAfterTarget : GoalInputError {
+        override val field get() = GoalInputField.DATES
+    }
+
     /** [field]'s text is not a number with at most two decimal places and nine integer digits. */
     data class NotANumber(override val field: GoalInputField) : GoalInputError
 }
 
 /** The outcome of [validateGoalDraft]. */
 sealed interface GoalValidation {
-    /** Trimmed [name], positive [target], nonnegative [current] (zero for a linked-tasks goal), [unit] or null. */
+    /**
+     * Trimmed [name], positive [target], nonnegative [current] (zero for a linked-tasks goal), [unit] or null. An outcome
+     * has a zero [target] and [current] and no [unit]; every other kind has the defaults of [status] and what follows.
+     */
     data class Valid(
         val name: String,
         val kind: GoalKind,
         val target: GoalAmount,
         val unit: String?,
         val current: GoalAmount,
+        val status: GoalStatus = GoalStatus.ACTIVE,
+        val description: String? = null,
+        val plan: String? = null,
+        val startDate: LocalDate? = null,
+        val targetDate: LocalDate? = null,
     ) : GoalValidation
 
     data class Invalid(val errors: List<GoalInputError>) : GoalValidation
@@ -210,7 +282,9 @@ sealed interface GoalValidation {
  * Validates [draft] (V2 section 4): a nonblank name of at most [GOAL_NAME_MAX_CODE_POINTS]; a positive target with at
  * most two decimal places, whole for a linked-tasks goal; and for a numeric goal a unit of at most
  * [GOAL_UNIT_MAX_CODE_POINTS] and a nonnegative current value, blank meaning 0. A linked-tasks goal ignores the unit
- * and current text. Errors come in [GoalInputField] order. Pure.
+ * and current text. An outcome has neither target, unit nor current value; its description and plan may have
+ * [GOAL_TEXT_MAX_CODE_POINTS] each, are kept as typed and become null when blank, and its start date may equal its target
+ * date but not follow it. Errors come in [GoalInputField] order. Pure.
  */
 fun validateGoalDraft(draft: GoalDraft): GoalValidation {
     val errors = mutableListOf<GoalInputError>()
@@ -219,6 +293,7 @@ fun validateGoalDraft(draft: GoalDraft): GoalValidation {
         name.isEmpty() -> errors += GoalInputError.NameBlank
         codePoints(name) > GOAL_NAME_MAX_CODE_POINTS -> errors += GoalInputError.NameTooLong(GOAL_NAME_MAX_CODE_POINTS)
     }
+    if (draft.kind == GoalKind.OUTCOME) return validateOutcome(draft, name, errors)
     val target = parseGoalAmount(draft.targetText)
     when {
         draft.targetText.isBlank() || (target != null && target.hundredths <= 0) -> errors += GoalInputError.TargetNotPositive
@@ -239,6 +314,34 @@ fun validateGoalDraft(draft: GoalDraft): GoalValidation {
     return GoalValidation.Valid(name, draft.kind, checkNotNull(target), unit, checkNotNull(current))
 }
 
+/** The rest of [validateGoalDraft] for an outcome, whose [name] was checked already. */
+private fun validateOutcome(draft: GoalDraft, name: String, errors: MutableList<GoalInputError>): GoalValidation {
+    val description = draft.description.takeIf { it.isNotBlank() }
+    val plan = draft.plan.takeIf { it.isNotBlank() }
+    if (description != null && codePoints(description) > GOAL_TEXT_MAX_CODE_POINTS) errors += GoalInputError.DescriptionTooLong(GOAL_TEXT_MAX_CODE_POINTS)
+    if (!goalDatesFit(draft.startDate, draft.targetDate)) errors += GoalInputError.StartAfterTarget
+    if (plan != null && codePoints(plan) > GOAL_TEXT_MAX_CODE_POINTS) errors += GoalInputError.PlanTooLong(GOAL_TEXT_MAX_CODE_POINTS)
+    if (errors.isNotEmpty()) return GoalValidation.Invalid(errors)
+    return GoalValidation.Valid(
+        name = name,
+        kind = GoalKind.OUTCOME,
+        target = GoalAmount.ZERO,
+        unit = null,
+        current = GoalAmount.ZERO,
+        status = draft.status,
+        description = description,
+        plan = plan,
+        startDate = draft.startDate,
+        targetDate = draft.targetDate,
+    )
+}
+
+/** Whether an outcome may have these dates: either may be missing, and the start is not after the target. */
+fun goalDatesFit(start: LocalDate?, target: LocalDate?): Boolean = start == null || target == null || start <= target
+
+/** Whether a goal of kind [from] may become [to]: an outcome stays one, and nothing else becomes one (D-218). */
+fun goalKindMayChange(from: GoalKind, to: GoalKind): Boolean = (from == GoalKind.OUTCOME) == (to == GoalKind.OUTCOME)
+
 private fun codePoints(text: String): Int {
     var count = 0
     var i = 0
@@ -247,6 +350,18 @@ private fun codePoints(text: String): Int {
         count++
     }
     return count
+}
+
+/**
+ * What a goal form does to its tasks when it saves: [linked] move to the goal, wherever they were, and [unlinked] lose
+ * their link if they still are on it. A link that something else made or removed meanwhile stays as it is.
+ */
+data class GoalLinkChanges(val linked: Set<TaskId> = emptySet(), val unlinked: Set<TaskId> = emptySet()) {
+    val isEmpty: Boolean get() = linked.isEmpty() && unlinked.isEmpty()
+
+    companion object {
+        val NONE = GoalLinkChanges()
+    }
 }
 
 /** The outcome of a goal create or edit. */

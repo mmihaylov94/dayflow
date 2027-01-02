@@ -5,19 +5,18 @@ import app.dayflow.account.AccountStatus
 import app.dayflow.account.AuthProblem
 import app.dayflow.account.AuthResult
 import app.dayflow.account.LeaveOutcome
-import app.dayflow.account.LogoutProblem
 import app.dayflow.account.LogoutState
 import app.dayflow.account.LogoutStep
 import app.dayflow.account.SetupExit
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
-import app.dayflow.account.UnfinishedWork
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.awaitMatching
 import app.dayflow.data.rawRows
 import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.bootstrap.PlannerGate
+import app.dayflow.sync.bootstrap.isPlannerReady
 import app.dayflow.sync.pull.ACCOUNT
 import app.dayflow.sync.pull.OTHER_ACCOUNT
 import app.dayflow.sync.wire.SyncReply
@@ -39,10 +38,9 @@ class SignOutDuringMigrationTest {
 
     /** The commit was sent and has no answer. [hasArrived]: the server applied it. */
     private suspend fun MigrationScene.leaveCommitOpen(hasArrived: Boolean) {
-        process.confirm()
+        process.prepare()
         uploads.before = { if (it == "commit" && !hasArrived) SyncReply.NoAnswer else null }
         uploads.after = { if (it == "commit") SyncReply.NoAnswer else null }
-        process.migrations.skipExport()
         assertEquals(RunOutcome.OFFLINE, process.run())
         uploads.calls.clear()
         process.await("signed in") { uiState.status is AccountStatus.SignedIn && gate == PlannerGate.OPEN }
@@ -53,30 +51,27 @@ class SignOutDuringMigrationTest {
         assertReleased()
         assertEquals(sizeBefore, rows().size)
         assertEquals(StoredCredential.None, credentials.credential)
-        assertEquals(PlannerGate.OPEN, process.ui { gate })
+        process.await("closed") { gate == PlannerGate.SIGN_IN }
         assertEquals(emptyList(), notices())
     }
 
-    /** Signing out says first that the set-up ends, and goes on when the user does. */
-    private suspend fun MigrationScene.signOut() {
-        process.ui { signOut() }
-        process.await("the set-up is named") { uiState.logout == LogoutState(LogoutStep.UNFINISHED, removesData = false, unfinished = UnfinishedWork.SETUP) && !uiState.isSigningOut }
-        process.ui { continueLogout() }
-    }
+    /** "Use a different account": nothing is removed, so nothing is asked. */
+    private suspend fun MigrationScene.signOut() = process.ui { signOut() }
 
     @Test
-    fun beforeTheCommitOnlyTheSetupIsNamed() = databases.migration {
+    fun beforeTheCommitNothingIsInTheAccount() = databases.migration {
         val size = rows().size
-        process.confirm()
+        process.prepare()
+        uploads.before = { if (it == "chunk") SyncReply.NoAnswer else null }
         process.await("signed in") { uiState.status is AccountStatus.SignedIn }
-        process.ui { signOut() }
-        process.await("the set-up is named") { uiState.logout?.step == LogoutStep.UNFINISHED }
+        process.ui { logOut() }
+        process.await("the question") { uiState.logout == question }
         process.ui { cancelLogout() }
         assertEquals("migrating", binding().first())
         assertEquals(null, process.ui { uiState.logout })
         signOut()
         awaitSignedOut(size)
-        assertEquals(emptyList(), uploads.calls.toList())
+        assertTrue("commit" !in uploads.calls)
     }
 
     @Test
@@ -97,34 +92,30 @@ class SignOutDuringMigrationTest {
             restart()
             uploads.before = { null }
             uploads.after = { null }
-            val look = assertIs<MigrationLook.Ready>(process.migrations.look())
-            assertEquals(hasArrived, look.hasAccountData)
-            process.migrations.confirm(if (hasArrived) MigrationChoice.MERGE else MigrationChoice.UPLOAD)
-            process.migrations.skipExport()
-            assertEquals(RunOutcome.COMPLETED, process.run())
+            assertEquals(RunOutcome.COMPLETED, process.run(), "the data was this account's all the time")
             assertConverged()
             assertEquals(size, rows().size)
             assertEquals(emptyList(), entries())
         }
     }
 
-    /** The set-up goes on while its window is open. What is stored when the user goes on decides, not what the window was about. */
+    /** The set-up goes on while the question is open. What is stored at its answer decides, not what the question was about. */
     @Test
-    fun aSetUpThatFinishesWhileItIsNamedLeadsToTheOrdinaryLogout() = databases.migration {
+    fun aSetUpThatFinishesBehindTheQuestionLeadsToTheOneAboutTheRemoval() = databases.migration {
         process.wipe = removal()
         fill(mapOf(task("theirs") to rows().getValue(task("a-backlog"))))
-        process.confirm(MigrationChoice.MERGE)
+        process.prepare(MigrationMode.MERGE)
+        uploads.before = { if (it == "chunk") SyncReply.NoAnswer else null }
         process.await("signed in") { uiState.status is AccountStatus.SignedIn }
-        process.ui { signOut() }
-        process.await("the set-up is named") { uiState.logout?.step == LogoutStep.UNFINISHED }
-        process.migrations.skipExport()
+        process.ui { logOut() }
+        process.await("the question") { uiState.logout == question }
+        uploads.before = { null }
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertEquals("bound", binding().first())
         process.edit("UPDATE tasks SET title = 'Not sent' WHERE id = 'theirs'")
 
-        process.ui { continueLogout() }
-        process.await("the question") { uiState.logout?.step == LogoutStep.ASKING && !uiState.isSigningOut }
-        assertTrue(process.ui { uiState.logout!!.removesData })
+        process.ui { confirmLogout() }
+        process.await("the other question") { uiState.logout.let { it?.step == LogoutStep.ASKING && it.removesData } && !uiState.isSigningOut }
         assertTrue("sign-out token" !in auth.calls)
         assertIs<StoredCredential.Active>(credentials.credential)
         process.ui { confirmLogout() }
@@ -140,9 +131,8 @@ class SignOutDuringMigrationTest {
             process.wipe = removal()
             val size = rows().size
             fill(mapOf(task("theirs") to rows().getValue(task("a-backlog"))))
-            process.confirm(MigrationChoice.MERGE)
+            process.prepare(MigrationMode.MERGE)
             if (hasArrived) server.onSnapshot = { SyncReply.NoAnswer } else uploads.before = { if (it == "chunk") SyncReply.NoAnswer else null }
-            process.migrations.skipExport()
             assertEquals(RunOutcome.OFFLINE, process.run())
             process.await("signed in") { uiState.status is AccountStatus.SignedIn }
             var outcome: RunOutcome? = null
@@ -160,37 +150,38 @@ class SignOutDuringMigrationTest {
         }
     }
 
-    /** The last look says what is stored then: a run after the answer has sent the commit. */
+    /** The last look is made when no run can change anything any more. */
     @Test
-    fun aCommitSentAfterTheAnswerIsAskedAbout() = databases.migration {
+    fun aLeaveThatMayNotGoOnChangesNothing() = databases.migration {
         leaveCommitOpen(hasArrived = true)
-        uploads.before = { SyncReply.NoAnswer }
         val stored = credentials.credential
-        assertEquals(LeaveOutcome.UNCLEAR, process.background { process.sync.leave(isAgreed = false, mayLeave = { true }) { credentials.credential = StoredCredential.None } })
+        assertEquals(LeaveOutcome.BOUND, process.background { process.sync.leave(mayLeave = { false }) { error("It must not go on") } })
         assertEquals(stored, credentials.credential)
         assertEquals("migrating", binding().first())
-        assertEquals(LeaveOutcome.BOUND, process.background { process.sync.leave(isAgreed = true, mayLeave = { false }) { error("It must not go on") } })
-        assertEquals("migrating", binding().first())
-        uploads.before = { null }
         uploads.after = { null }
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertConverged()
     }
 
-    private val question = LogoutState(LogoutStep.ASKING, removesData = false, problem = LogoutProblem.UPLOAD_UNCLEAR)
+    private val question = LogoutState(LogoutStep.ASKING, removesData = false)
 
+    /** Nobody knows whether the data has arrived. It is its owner's either way, so the next sign-in of theirs finds it. */
     @Test
-    fun withoutAnAnswerTheUserDecides() = databases.migration {
+    fun withoutAnAnswerTheDataStaysItsOwners() = databases.migration {
         val size = rows().size
         leaveCommitOpen(hasArrived = true)
         uploads.before = { SyncReply.NoAnswer }
         signOut()
-        process.await("the question") { uiState.logout == question && !uiState.isSigningOut }
-        assertIs<StoredCredential.Active>(credentials.credential)
-        assertTrue("sign-out token" !in auth.calls, "the session is still needed")
-        assertEquals("migrating", binding().first())
-        process.ui { confirmLogout() }
         awaitSignedOut(size)
+        assertEquals(listOf(listOf<String?>(ACCOUNT)), database.rawRows("SELECT value FROM app_preferences WHERE `key` = 'account.data_owner'"))
+
+        credentials.credential = StoredCredential.Active(StoredSession("again", ACCOUNT, EMAIL))
+        restart()
+        uploads.before = { null }
+        uploads.after = { null }
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertConverged()
+        assertEquals(size, rows().size, "what was there already is not there twice")
     }
 
     /** An answer that names another account is none: whether this account has the data stays open. */
@@ -207,14 +198,12 @@ class SignOutDuringMigrationTest {
     @Test
     fun stayingGoesOnWithTheUpload() = databases.migration {
         leaveCommitOpen(hasArrived = true)
-        uploads.before = { SyncReply.NoAnswer }
-        signOut()
+        process.ui { logOut() }
         process.await("the question") { uiState.logout == question }
-        uploads.before = { null }
         uploads.after = { null }
         process.ui { cancelLogout() }
-        process.await("bound") { isBound && uiState.logout == null }
         assertEquals(RunOutcome.COMPLETED, process.run())
+        process.await("bound") { isBound && uiState.logout == null }
         assertConverged()
     }
 
@@ -235,7 +224,8 @@ class SignOutDuringMigrationTest {
     /** An empty planner during the upload is still this device's planner. */
     @Test
     fun deletingTheLastTaskKeepsThePlannerOpen() = databases.migration {
-        process.confirm()
+        process.prepare()
+        uploads.before = { if (it == "chunk") SyncReply.NoAnswer else null }
         process.await("open") { gate == PlannerGate.OPEN }
         process.edit(
             *listOf("editor_draft", "editor_draft_items", "editor_draft_removed_items", "checklist_trips", "checklist_trip_items", "task_checklist_items",
@@ -243,7 +233,7 @@ class SignOutDuringMigrationTest {
             "DELETE FROM categories WHERE id = 'a-user'",
         )
         assertTrue(process.coordinator.isPlannerReady())
-        process.migrations.skipExport()
+        uploads.before = { null }
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertEquals(PlannerGate.OPEN, process.ui { gate })
         assertConverged()

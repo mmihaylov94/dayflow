@@ -41,7 +41,7 @@ class BackupCodecTest {
             envelope.keys.toList(),
         )
         assertEquals(JsonPrimitive(BackupFormat.ID), envelope["format"])
-        assertEquals(JsonPrimitive(3), envelope["formatVersion"])
+        assertEquals(JsonPrimitive(4), envelope["formatVersion"])
         assertEquals(JsonPrimitive(false), envelope["provisional"])
         assertEquals(JsonPrimitive("2026-12-13T10:15:00Z"), envelope["createdAt"])
         val payload = (envelope.getValue("payload") as JsonPrimitive).content
@@ -78,7 +78,7 @@ class BackupCodecTest {
     @Test
     fun brokenJsonThatLooksCompleteIsCorrupt() {
         val text = file.decodeToString()
-        val broken = text.replaceFirst("\"formatVersion\": 3", "\"formatVersion\": 3,,")
+        val broken = text.replaceFirst("\"formatVersion\": 4", "\"formatVersion\": 4,,")
         assertEquals(BackupProblem.Corrupt, problemOf(broken.encodeToByteArray()))
     }
 
@@ -100,8 +100,8 @@ class BackupCodecTest {
 
     @Test
     fun aNewerVersionIsUnsupportedEvenWithUnknownKeys() {
-        val newer = envelopeOf(file).with("formatVersion", JsonPrimitive(4)).with("tags", JsonArray(emptyList()))
-        assertEquals(BackupProblem.UnsupportedVersion(4, newer = true), problemOf(fileOf(newer)))
+        val newer = envelopeOf(file).with("formatVersion", JsonPrimitive(5)).with("tags", JsonArray(emptyList()))
+        assertEquals(BackupProblem.UnsupportedVersion(5, newer = true), problemOf(fileOf(newer)))
     }
 
     @Test
@@ -274,7 +274,7 @@ class BackupCodecTest {
         assertEquals(BackupProblem.InvalidContent("lists", "sections.lists.[0].color: unknown key"), problem)
     }
 
-    /** AC3.6: version 3 writes `color` on every category and reads it back exactly. */
+    /** AC3.6: versions 3 and 4 write `color` on every category and reads it back exactly. */
     @Test
     fun everyCategoryCarriesItsColorKey() {
         val categories = payloadOf(envelopeOf(file)).getValue("sections").jsonObject.getValue("categories").jsonArray
@@ -287,7 +287,7 @@ class BackupCodecTest {
         assertEquals(listOf("plum", "plum", "plum", "plum", "plum", "plum", "teal"), decoded.categories.map { it.color })
     }
 
-    /** AC3.7: a missing, null or non-string `color` in version 3 is invalid content in the categories section. */
+    /** AC3.7: a missing, null or non-string `color` is invalid content in the categories section. */
     @Test
     fun aMissingOrNonStringColorIsInvalidContent() {
         val envelope = envelopeOf(file)
@@ -317,6 +317,34 @@ class BackupCodecTest {
         assertEquals(snapshot, decoded.snapshot)
         assertEquals("Magenta ✨", decoded.snapshot.categories.single { it.id == "user-1" }.color)
         assertIs<BackupValidation.Valid>(validateBackup(decoded.snapshot))
+    }
+
+    private fun colored(color: String) = populatedSnapshot().let { s ->
+        s.copy(categories = s.categories.map { if (it.id == "user-1") it.copy(color = color) else it })
+    }
+
+    /** D-220: a custom color round-trips exactly, and version 4 refuses a text that only looks like one. */
+    @Test
+    fun aCustomColorRoundTripsAndAMalformedOneIsRefused() {
+        val decoded = assertIs<BackupDecodeResult.Decoded>(decode(BackupCodec.encode(colored("#3A7BD5"), testMetadata, FakeDigest)))
+        assertEquals(colored("#3A7BD5"), decoded.snapshot)
+        assertIs<BackupValidation.Valid>(validateBackup(decoded.snapshot, decoded.metadata.formatVersion))
+        listOf("#3a7bd5", "#3AB", "#3A7BD5FF", "#").forEach { color ->
+            val broken = assertIs<BackupDecodeResult.Decoded>(decode(BackupCodec.encode(colored(color), testMetadata, FakeDigest)))
+            assertEquals(
+                BackupProblem.InvalidContent("categories", "category user-1 has a malformed custom color"),
+                assertIs<BackupValidation.Invalid>(validateBackup(broken.snapshot, broken.metadata.formatVersion), color).problem,
+            )
+        }
+    }
+
+    /** An older file or an upload can have brought such a text. It shows as Plum and is backed up as Plum, and the rest stays. */
+    @Test
+    fun aMalformedCustomColorNeverStopsABackup() {
+        val ready = assertIs<ComposedBackup.Ready>(composeBackup(colored("#3ab"), testMetadata, FakeDigest))
+        assertEquals(colored("plum"), assertIs<BackupDecodeResult.Decoded>(decode(ready.bytes)).snapshot)
+        val kept = assertIs<ComposedBackup.Ready>(composeBackup(colored("ultraviolet"), testMetadata, FakeDigest))
+        assertEquals(colored("ultraviolet"), assertIs<BackupDecodeResult.Decoded>(decode(kept.bytes)).snapshot)
     }
 
     /** V2.1 (D-188, D-189): icon and color keys added in V2.1 are plain strings that round-trip and validate as is. */

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** [SyncNotices] in `app_preferences`. One that this version does not know is not shown and stays. */
+/** [SyncNotices] in `app_preferences`. One that this version does not know is not shown and stays, except for those of 3.0.0. */
 internal class RoomSyncNotices(database: DayflowDatabase, epoch: DataEpochCounter) : SyncNotices {
     private val writer = PlannerWriter(database, epoch)
     private val dao = database.migrationDao()
@@ -21,13 +21,9 @@ internal class RoomSyncNotices(database: DayflowDatabase, epoch: DataEpochCounte
     @Serializable
     private data class Stored(val id: String, val kind: String, val count: Int = 0)
 
-    override val open: Flow<List<SyncNotice>> = dao.observeNotices().map { row ->
-        read(row.notices).mapNotNull { stored ->
-            when (val kind = SyncNotice.Kind.entries.firstOrNull { it.name.lowercase() == stored.kind }) {
-                null -> null
-                SyncNotice.Kind.DONE -> SyncNotice(stored.id, kind, stored.count, open = row.conflicts)
-                else -> SyncNotice(stored.id, kind, stored.count)
-            }
+    override val open: Flow<List<SyncNotice>> = dao.observeNotices().map { text ->
+        read(text).mapNotNull { stored ->
+            SyncNotice.Kind.entries.firstOrNull { it.name.lowercase() == stored.kind }?.let { SyncNotice(stored.id, it, stored.count) }
         }
     }.distinctUntilChanged()
 
@@ -41,8 +37,15 @@ internal class RoomSyncNotices(database: DayflowDatabase, epoch: DataEpochCounte
         store(read(preferences.findValue(PREFERENCE_SYNC_NOTICES)) + Stored(Uuid.random().toString(), kind.name.lowercase(), count))
 
     /** Ends those of [kinds], because what begins now makes them untrue. Only inside a transaction of the caller. */
-    suspend fun end(kinds: Set<SyncNotice.Kind>) {
-        val names = kinds.map { it.name.lowercase() }
+    suspend fun end(kinds: Set<SyncNotice.Kind>) = remove(kinds.mapTo(mutableSetOf()) { it.name.lowercase() })
+
+    /** Removes what version 3.0.0 said about a set-up, which this one shows in another way or not at all. */
+    suspend fun removeRetired() {
+        if (read(preferences.findValue(PREFERENCE_SYNC_NOTICES)).none { it.kind in RETIRED }) return
+        writer.write(WriteOrigin.REMOTE) { remove(RETIRED) }
+    }
+
+    private suspend fun remove(names: Set<String>) {
         val before = read(preferences.findValue(PREFERENCE_SYNC_NOTICES))
         val left = before.filter { it.kind !in names }
         if (left.size != before.size) store(left)
@@ -63,6 +66,7 @@ internal class RoomSyncNotices(database: DayflowDatabase, epoch: DataEpochCounte
     }
 
     private companion object {
+        val RETIRED = setOf("done", "account_data", "cancelled", "refused", "damaged")
         val json = Json { ignoreUnknownKeys = true }
     }
 }

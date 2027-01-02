@@ -86,12 +86,12 @@ test('the push route accepts bodies up to 16 MiB; every other route keeps 100 kB
     const large = await post('/v1/sync/push', padded(1024 * 1024));
     assert.equal(large.status, 426);
     assert.equal(large.headers.get('dayflow-sync-protocol-min'), '1');
-    assert.equal(large.headers.get('dayflow-sync-protocol-max'), '1');
+    assert.equal(large.headers.get('dayflow-sync-protocol-max'), '2');
     await large.text();
     const tooLarge = await post('/v1/sync/push', padded(16 * 1024 * 1024 + 1));
     assert.equal(tooLarge.status, 413);
     assert.equal(tooLarge.headers.get('content-type'), 'application/problem+json; charset=utf-8');
-    assert.equal(tooLarge.headers.get('dayflow-sync-protocol-max'), '1');
+    assert.equal(tooLarge.headers.get('dayflow-sync-protocol-max'), '2');
     assert.equal(((await tooLarge.json()) as { code?: string }).code, 'payload_too_large');
     const malformed = await post('/v1/sync/push', '{bad');
     assert.equal(malformed.status, 400);

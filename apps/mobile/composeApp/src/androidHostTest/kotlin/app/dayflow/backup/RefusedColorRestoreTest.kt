@@ -25,8 +25,8 @@ import org.robolectric.RobolectricTestRunner
 /**
  * Repair R1 test gap 1 (post-v2 smoke fixes AC3.7): a refused color file, loaded through the controller onto a real,
  * populated database, never reaches the preview and leaves every table, and the data epoch, exactly as they were. The
- * two refusals are a version 3 file with a category missing its `color` and a version 2 file whose category carries
- * one. Each file is the committed fixture with that one change and a re-signed payload, so only the color differs.
+ * refusals are a version 3 or 4 file with a category missing its `color`, a version 2 file whose category carries one and a
+ * version 4 file with a malformed custom color (D-220), which version 3 still takes. Each file is the committed fixture with that one change and a re-signed payload, so only the color differs.
  */
 @RunWith(RobolectricTestRunner::class)
 class RefusedColorRestoreTest {
@@ -95,6 +95,36 @@ class RefusedColorRestoreTest {
             bytes,
             BackupProblem.InvalidContent("categories", "sections.categories.[0].color: missing key"),
         )
+    }
+
+    @Test
+    fun aVersion4FileWithACategoryMissingItsColorIsRefusedAndTheDatabaseIsUntouched() {
+        val bytes = withFirstCategory(resource("backup/backup-v4-populated.json")) { it.without("color") }
+        assertRefusedWithoutWriting(
+            bytes,
+            BackupProblem.InvalidContent("categories", "sections.categories.[0].color: missing key"),
+        )
+    }
+
+    @Test
+    fun aVersion4FileWithAMalformedCustomColorIsRefusedAndTheDatabaseIsUntouched() {
+        listOf("#3a7bd5", "#3AB", "#3A7BD5FF").forEach { color ->
+            val bytes = withFirstCategory(resource("backup/backup-v4-populated.json")) { it.with("color", JsonPrimitive(color)) }
+            val id = v4FixtureSnapshot().categories.first().id
+            assertRefusedWithoutWriting(bytes, BackupProblem.InvalidContent("categories", "category $id has a malformed custom color"))
+        }
+    }
+
+    /** Version 3 keeps its rule, through the same controller. */
+    @Test
+    fun aVersion3FileWithSuchAColorIsStillTaken() = runBlocking<Unit> {
+        val database = databases.open(databases.newName())
+        val controller = BackupController(
+            RoomBackupStore(database, epoch), io, FakeDigest, Platform(), RestoreCoordinator(epoch.value, clock), clock, Dispatchers.Default,
+        )
+        io.files[file.value] = withFirstCategory(resource("backup/backup-v3-populated.json")) { it.with("color", JsonPrimitive("#3a7bd5")) }
+
+        assertEquals("#3a7bd5", assertIs<LoadOutcome.Loaded>(controller.load(file)).snapshot.categories.first().color)
     }
 
     @Test

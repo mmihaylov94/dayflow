@@ -4,7 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 
 /**
- * Statements on `app_preferences` and `collapsed_categories` ([RoomPlannerPreferences]). A collapse row is inserted only
+ * Statements on `app_preferences` and `collapsed_categories` ([RoomPlannerPreferences], [RoomGoalFormDraftStore]). A collapse row is inserted only
  * for a category that exists, so an unknown id writes nothing.
  */
 @Dao
@@ -15,6 +15,9 @@ interface PreferencesDao {
 
     @Query("INSERT OR REPLACE INTO app_preferences (`key`, value) VALUES (:key, :value)")
     suspend fun putValue(key: String, value: String)
+
+    @Query("DELETE FROM app_preferences WHERE `key` = :key")
+    suspend fun deleteValue(key: String): Int
 
     @Query("SELECT category_id FROM collapsed_categories ORDER BY category_id")
     suspend fun findCollapsed(): List<String>

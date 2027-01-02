@@ -38,7 +38,7 @@ class WipeInventoryTest {
     /** Where the app opens something private, by source file: the calls, and what a logout does with it. */
     private val stores = mapOf(
         "AndroidTaskStorage.kt" to ("getDatabasePath" to "the database: every table is decided above"),
-        "ScheduledReminderStore.kt" to ("getSharedPreferences getSharedPreferences" to "cleared: ReminderReconciler.clearAll"),
+        "ScheduledReminderStore.kt" to ("getSharedPreferences getSharedPreferences getSharedPreferences" to "cleared: ReminderReconciler.clearAll"),
         "RestoreJournal.kt" to ("getSharedPreferences" to "cleared: ReminderReconciler.clearAll"),
         "SharedPreferencesPostRestoreNotice.kt" to ("getSharedPreferences" to "cleared: ReminderReconciler.clearAll"),
         "AndroidCredentialStore.kt" to ("noBackupFilesDir" to "account/: cleared, except the installation ID"),

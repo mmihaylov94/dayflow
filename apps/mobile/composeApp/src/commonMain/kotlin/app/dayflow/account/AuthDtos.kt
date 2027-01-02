@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 // generated toString would print it.
 
 @Serializable
-internal class RegisterDto(val email: String, val password: String)
+internal class RegisterDto(val email: String, val password: String, val displayName: String)
 
 @Serializable
 internal class VerifyEmailDto(val email: String, val password: String, val code: String, val installationId: String)
@@ -48,7 +48,10 @@ internal class DeletionProofDto(
 internal class SessionDto(val token: String, val accountId: String)
 
 @Serializable
-internal class AccountDto(val accountId: String, val email: String)
+internal class AccountDto(val accountId: String, val email: String, val displayName: String? = null)
+
+@Serializable
+internal class UpdateAccountDto(val displayName: String)
 
 @Serializable
 internal class DevicesDto(val devices: List<DeviceDto>)

@@ -36,7 +36,9 @@ internal class AccountScene(private val test: TestScope, isBound: Boolean) {
     val methods = FakeSignInMethods(SignInMethod.PASSWORD)
     val google = FakeGoogle()
     val clock = TestClock(Instant.parse("2026-12-28T10:00:00Z"))
-    val ready = AccountSyncState(isPlannerReady = true, isBound = isBound)
+    val ready = AccountSyncState(ACCOUNT_A, PlannerAccess.READY, isBound)
+    /** What was said about each stored or ended session. */
+    val sessions = mutableListOf<Boolean>()
     private var process: CoroutineScope? = null
     lateinit var accounts: AccountController
         private set
@@ -54,7 +56,7 @@ internal class AccountScene(private val test: TestScope, isBound: Boolean) {
         process?.cancel()
         val scope = CoroutineScope(test.backgroundScope.coroutineContext + Job(test.backgroundScope.coroutineContext[Job]))
         process = scope
-        accounts = AccountController(api, store, bindings, google, scope, clock, sync, wipe.takeIf { canWipe }, methods)
+        accounts = AccountController(api, store, bindings, google, scope, clock, sync, wipe.takeIf { canWipe }, methods, sessions::add)
         test.runCurrent()
     }
 
@@ -97,6 +99,7 @@ internal class AccountScene(private val test: TestScope, isBound: Boolean) {
         assertEquals(AccountStatus.NotSignedIn, state.status)
         assertIs<StoredCredential.None>(store.credential)
         assertEquals(null, methods.method)
+        assertEquals(1, google.forgets, "the system forgets which account was chosen")
         assertEquals(false, state.isSigningOut)
         assertEquals(null, state.logout)
     }

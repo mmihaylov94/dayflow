@@ -72,7 +72,7 @@ class KtorSyncApiTest {
 
     private fun assertHeaders(request: HttpRequestData, generation: String?) {
         assertEquals("Bearer $TOKEN", request.headers[HttpHeaders.Authorization])
-        assertEquals("1", request.headers["Dayflow-Sync-Protocol"])
+        assertEquals("2", request.headers["Dayflow-Sync-Protocol"])
         assertEquals(generation, request.headers["Dayflow-Data-Generation"])
         assertEquals("application/json,application/problem+json", request.headers.getAll(HttpHeaders.Accept)?.joinToString(","))
     }
@@ -146,7 +146,7 @@ class KtorSyncApiTest {
         }
         val answers = setOf("push-response", "changes-response", "changes-final-response", "snapshot-response", "snapshot-last-page-response")
         val files = File(checkNotNull(System.getProperty("dayflow.contracts")), "examples").list().orEmpty().filter { it.startsWith("sync-") }
-        assertEquals((problems.keys + answers + "push-request").map { "sync-$it.json" }.toSet(), files.toSet())
+        assertEquals((problems.keys + answers + "push-request" + "push-outcome-goal-request").map { "sync-$it.json" }.toSet(), files.toSet())
     }
 
     @Test

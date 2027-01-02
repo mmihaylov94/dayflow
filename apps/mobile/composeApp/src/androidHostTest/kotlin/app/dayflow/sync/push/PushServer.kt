@@ -158,6 +158,8 @@ internal class PushServer(val account: PlannerServer) {
         val tombstones = LinkedHashMap(before.tombstones)
         val touched = LinkedHashSet<TouchedUnit>()
         val adjustments = ArrayList<Adjustment>()
+        // As the backend's `update`: what a goal's delete unlinks follows from the links that are there, and is an adjustment.
+        val deletesGoal = changes.any { (op, _) -> op.kind == DELETE && op.key.entity == SyncEntity.GOAL }
         fun refuse(code: String, rule: String? = null) = Outcome(code, rule, emptyList(), emptySet())
         changes.forEach { (op, values) ->
             val key = op.key
@@ -184,7 +186,7 @@ internal class PushServer(val account: PlannerServer) {
                 else -> {
                     if (key !in rows) return refuse("not_found")
                     if (op.kind == CREATE && (changes.size > 1)) return refuse("group_conflict")
-                    rows[key] = JsonObject(rows.getValue(key) + values.orEmpty())
+                    rows[key] = JsonObject(rows.getValue(key) + values.orEmpty().filterNot { (column, value) -> deletesGoal && column == "goal_id" && value == JsonNull })
                     values.orEmpty().keys.mapNotNull { MergeUnits.holding(key.entity, it) }.forEach { touched += TouchedUnit(key, it.name) }
                 }
             }

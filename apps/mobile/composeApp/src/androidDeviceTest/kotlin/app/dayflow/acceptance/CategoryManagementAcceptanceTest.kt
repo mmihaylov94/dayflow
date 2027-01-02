@@ -7,7 +7,9 @@ import app.dayflow.planner.CategoryIconKey
 import app.dayflow.planner.CategoryColorKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.up
 import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.down
@@ -50,6 +52,8 @@ import app.dayflow.task.Category
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
+import app.dayflow.task.CategoryPaint
+import app.dayflow.task.paint
 import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.FakeEditorDraftStore
 import app.dayflow.testing.FakePlannerPreferences
@@ -103,35 +107,59 @@ class CategoryManagementAcceptanceTest {
 
     private fun nameField() = rule.onNodeWithTag(PlannerTestTags.CATEGORY_NAME_FIELD)
 
-    private fun choice(name: String) =
-        rule.onNode(isSelectable() and hasContentDescription(name) and hasAnyAncestor(hasTestTag(PlannerTestTags.CATEGORY_EDITOR)))
+    private fun tag(tag: String) = rule.onNodeWithTag(tag)
 
-    /** Scrolls the editor's one column to the choice named [name] and taps it. */
-    private fun pick(name: String) {
-        choice(name).performScrollTo().performClick()
+    /** The choices of the open icon or color dialog. */
+    private fun radios() = rule.onAllNodes(
+        isSelectable() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton) and hasAnyAncestor(isDialog()),
+    )
+
+    private fun apply() {
+        inDialog(CategoryText.APPLY).performScrollToIfNeeded().performClick()
         rule.waitForIdle()
     }
 
-    private fun radios() = rule.onAllNodes(
-        isSelectable() and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton) and
-            hasAnyAncestor(hasTestTag(PlannerTestTags.CATEGORY_EDITOR)),
-    )
+    /** The color dialog's buttons scroll with it in a low window and stand still otherwise. */
+    private fun SemanticsNodeInteraction.performScrollToIfNeeded() = apply { runCatching { performScrollTo() } }
+
+    private fun openIconDialog() {
+        tag(PlannerTestTags.CATEGORY_ICON_ROW).performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    private fun openColorDialog() {
+        tag(PlannerTestTags.CATEGORY_COLOR_ROW).performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    /** Picks [icon] in the icon dialog and applies it. */
+    private fun pick(icon: CategoryIcon) {
+        openIconDialog()
+        tag(PlannerTestTags.CATEGORY_ICON_GRID).performScrollToKey(icon.key)
+        tag(PlannerTestTags.categoryIconOption(icon.key)).performClick().assertIsSelected()
+        apply()
+    }
+
+    /** Picks [color], one of the ten offered, in the color dialog and applies it. */
+    private fun pick(color: CategoryColor) {
+        openColorDialog()
+        tag(PlannerTestTags.categoryColorSwatch(color.key)).performScrollTo().performClick().assertIsSelected()
+        apply()
+    }
 
     private fun previewKeys(): Pair<String?, String?> {
         val config = rule.onNodeWithTag(PlannerTestTags.CATEGORY_EDITOR_PREVIEW).fetchSemanticsNode().config
         return config.getOrNull(CategoryIconKey) to config.getOrNull(CategoryColorKey)
     }
 
-    private fun assertChosen(icon: CategoryIcon?, color: CategoryColor?) {
-        CategoryIcon.entries.forEach {
-            val node = choice(CategoryText.iconName(it))
-            if (it == icon) node.assertIsSelected() else node.assertIsNotSelected()
-        }
-        CategoryColor.entries.forEach {
-            val node = choice(CategoryText.colorName(it))
-            if (it == color) node.assertIsSelected() else node.assertIsNotSelected()
-        }
+    /** What the editor's rows say and its preview shows; null is a stored key the app does not know. */
+    private fun assertChosen(icon: CategoryIcon?, color: CategoryPaint?) {
+        tag(PlannerTestTags.CATEGORY_ICON_ROW).assertTextEquals(CategoryText.ICON, CategoryText.shownIconName(icon))
+        tag(PlannerTestTags.CATEGORY_COLOR_ROW).assertTextEquals(CategoryText.COLOR, CategoryText.shownColorName(color))
+        assertEquals((icon ?: CategoryIcon.DEFAULT).key to (color ?: CategoryPaint.DEFAULT).key, previewKeys())
     }
+
+    private fun assertChosen(icon: CategoryIcon?, color: CategoryColor) = assertChosen(icon, color.paint)
 
     private fun openEdit(id: CategoryId) {
         row(id).perform(CategoryText.EDIT)
@@ -324,21 +352,68 @@ class CategoryManagementAcceptanceTest {
     }
 
     @Test
-    fun theCreateEditorOffersNinetySixIconsAndThirtyTwoColorsDefaultingToLabelAndPlum() {
+    fun theCreateEditorStartsWithLabelAndPlumAndItsDialogsOfferTenColorsAndNinetySixIcons() {
         openCategories()
         rule.onNodeWithContentDescription(PlannerText.ADD_CATEGORY).performClick()
         rule.waitForIdle()
 
         inEditor(CategoryText.CREATE_CATEGORY).assertExists()
-        inEditor(CategoryText.ICON).assertExists()
-        inEditor(CategoryText.COLOR).assertExists()
-        // The editor's single column composes every choice, so the count holds however far it is scrolled.
-        radios().assertCountEquals(CategoryIcon.entries.size + CategoryColor.entries.size)
-        assertEquals(96, CategoryIcon.entries.size)
-        assertEquals(32, CategoryColor.entries.size)
         assertChosen(CategoryIcon.LABEL, CategoryColor.PLUM)
-        rule.onNodeWithTag(PlannerTestTags.categoryIconOption(CategoryIcon.PUBLIC.key)).performScrollTo().assertIsDisplayed()
         captureScreen("categories-create-editor")
+
+        openColorDialog()
+        radios().assertCountEquals(10)
+        CategoryPaint.PRESETS.forEach {
+            val swatch = tag(PlannerTestTags.categoryColorSwatch(it.key)).assertContentDescriptionEquals(CategoryText.colorName(it))
+            if (it == CategoryColor.PLUM) swatch.assertIsSelected() else swatch.assertIsNotSelected()
+        }
+        captureScreen("categories-color-dialog")
+        inDialog(PlannerText.CANCEL).performScrollToIfNeeded().performClick()
+        rule.waitForIdle()
+
+        openIconDialog()
+        tag(PlannerTestTags.categoryIconOption(CategoryIcon.LABEL.key)).assertIsSelected()
+        captureScreen("categories-icon-dialog")
+        assertEquals(96, CategoryIcon.entries.size)
+        CategoryIcon.entries.forEach {
+            tag(PlannerTestTags.CATEGORY_ICON_GRID).performScrollToKey(it.key)
+            tag(PlannerTestTags.categoryIconOption(it.key)).assertIsDisplayed().assertContentDescriptionEquals(CategoryText.iconName(it))
+        }
+    }
+
+    @Test
+    fun theIconSearchFindsIconsAboveTheKeyboardAndClears() {
+        openCategories()
+        openEdit(TestCategories.EVENTS.id)
+        openIconDialog()
+        tag(PlannerTestTags.CATEGORY_ICON_SEARCH).performClick()
+        tag(PlannerTestTags.CATEGORY_ICON_SEARCH).performTextInput("gym")
+        rule.waitForIdle()
+        tag(PlannerTestTags.categoryIconOption(CategoryIcon.FITNESS.key)).assertIsDisplayed()
+        inDialog(CategoryText.APPLY).assertIsDisplayed()
+        captureScreen("categories-icon-search")
+        rule.onNodeWithContentDescription(PlannerText.CLEAR_SEARCH_TEXT).performClick()
+        tag(PlannerTestTags.CATEGORY_ICON_SEARCH).performTextInput("zzz")
+        inDialog(CategoryText.NO_ICONS).assertIsDisplayed()
+    }
+
+    @Test
+    fun aDragOnTheColorAreaMixesAColorAndBackDiscardsIt() {
+        openCategories()
+        openEdit(TestCategories.EVENTS.id)
+        openColorDialog()
+        tag(PlannerTestTags.CATEGORY_COLOR_AREA).performScrollTo().performTouchInput {
+            down(center)
+            moveTo(Offset(right + 50f, top - 50f))
+            up()
+        }
+        rule.waitForIdle()
+        val mixed = tag(PlannerTestTags.CATEGORY_COLOR_PREVIEW).fetchSemanticsNode().config[CategoryColorKey]
+        assertTrue(mixed.startsWith("#"), "a mixed color is stored by its code: $mixed")
+        captureScreen("categories-color-mixed")
+        inDialog(PlannerText.CANCEL).performScrollToIfNeeded().performClick()
+        rule.waitForIdle()
+        assertChosen(CategoryIcon.EVENT, CategoryColor.PLUM)
     }
 
     @Test
@@ -348,17 +423,17 @@ class CategoryManagementAcceptanceTest {
         rule.waitForIdle()
 
         nameField().performTextInput("Briefcase club")
-        pick(CategoryText.iconName(CategoryIcon.WORK))
-        pick(CategoryText.colorName(CategoryColor.CORAL))
+        pick(CategoryIcon.WORK)
+        pick(CategoryColor.ORANGE)
         rule.waitForIdle()
-        assertChosen(CategoryIcon.WORK, CategoryColor.CORAL)
+        assertChosen(CategoryIcon.WORK, CategoryColor.ORANGE)
         inEditor(PlannerText.CREATE).performClick()
         rule.waitForIdle()
 
         val created = categories.categories.last()
         assertEquals("Briefcase club", created.name)
         assertEquals(CategoryIcon.WORK, created.icon)
-        assertEquals(CategoryColor.CORAL.key, created.colorKey)
+        assertEquals(CategoryColor.ORANGE.key, created.colorKey)
     }
 
     @Test
@@ -378,7 +453,7 @@ class CategoryManagementAcceptanceTest {
         openCategories()
 
         openEdit(tealLeaf.id)
-        pick(CategoryText.iconName(CategoryIcon.SHOPPING))
+        pick(CategoryIcon.SHOPPING)
         inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
@@ -396,7 +471,7 @@ class CategoryManagementAcceptanceTest {
         openCategories()
 
         openEdit(tealLeaf.id)
-        pick(CategoryText.colorName(CategoryColor.VIOLET))
+        pick(CategoryColor.VIOLET)
         inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
@@ -417,8 +492,8 @@ class CategoryManagementAcceptanceTest {
         openEdit(tealLeaf.id)
         nameField().performTextClearance()
         nameField().performTextInput("Changed")
-        pick(CategoryText.iconName(CategoryIcon.SPARKLE))
-        pick(CategoryText.colorName(CategoryColor.AMBER))
+        pick(CategoryIcon.SPARKLE)
+        pick(CategoryColor.AMBER)
         inEditor(PlannerText.CANCEL).performClick()
         rule.waitForIdle()
         // A changed editor asks first (V2.1, D-187); Discard closes it.
@@ -431,22 +506,24 @@ class CategoryManagementAcceptanceTest {
     }
 
     @Test
-    fun anUnknownStoredColorSelectsNoSwatchAndIsKeptUntilAColorIsPicked() {
+    fun anUnknownStoredColorIsShownAsPlumAndIsKeptUntilAColorIsPicked() {
         categories.setCategories(listOf(unknownColored, TestCategories.FITNESS))
         openCategories()
 
         openEdit(unknownColored.id)
         assertChosen(CategoryIcon.EVENT, null)
-        // "None selected" is hidden from accessibility (as in the prototype); the unselected swatches and the help show it.
-        inEditor(CategoryText.UNKNOWN_COLOR_HELP).assertExists()
-        pick(CategoryText.iconName(CategoryIcon.FITNESS))
+        openColorDialog()
+        CategoryPaint.PRESETS.forEach { tag(PlannerTestTags.categoryColorSwatch(it.key)).assertIsNotSelected() }
+        apply()
+        assertChosen(CategoryIcon.EVENT, null)
+        pick(CategoryIcon.FITNESS)
         inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
         assertEquals("chartreuse", categories.categories.single { it.id == unknownColored.id }.colorKey, "kept")
 
         openEdit(unknownColored.id)
-        pick(CategoryText.colorName(CategoryColor.BLUE))
+        pick(CategoryColor.BLUE)
         inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
@@ -459,20 +536,20 @@ class CategoryManagementAcceptanceTest {
 
         openEdit(TestCategories.EVENTS.id)
         nameField().performTextClearance()
-        pick(CategoryText.iconName(CategoryIcon.SPARKLE))
-        pick(CategoryText.colorName(CategoryColor.SLATE))
+        pick(CategoryIcon.SPARKLE)
+        pick(CategoryColor.INDIGO)
         inEditor(PlannerText.SAVE).performClick()
         rule.waitForIdle()
 
         inEditor(PlannerText.CATEGORY_NAME_BLANK).assertExists()
-        assertChosen(CategoryIcon.SPARKLE, CategoryColor.SLATE)
+        assertChosen(CategoryIcon.SPARKLE, CategoryColor.INDIGO)
         assertEquals(CategoryIcon.EVENT, categories.categories.single { it.id == TestCategories.EVENTS.id }.icon)
     }
 
     // V2.1 (D-187 to D-189): the full-screen editor's preview, discard question, Back and top-bar delete.
 
     @Test
-    fun createWithV21KeysUpdatesThePreviewOnEachTapAndStoresThem() {
+    fun createWithAV21IconAndACustomColorUpdatesThePreviewOnEachApplyAndStoresThem() {
         openCategories()
         rule.onNodeWithContentDescription(PlannerText.ADD_CATEGORY).performClick()
         rule.waitForIdle()
@@ -480,17 +557,20 @@ class CategoryManagementAcceptanceTest {
         assertEquals("label" to "plum", previewKeys())
 
         nameField().performTextInput("Cooking")
-        pick(CategoryText.colorName(CategoryColor.MOCHA))
-        assertEquals("label" to "mocha", previewKeys())
-        pick(CategoryText.iconName(CategoryIcon.SOUP_KITCHEN))
-        assertEquals("soup_kitchen" to "mocha", previewKeys())
-        assertChosen(CategoryIcon.SOUP_KITCHEN, CategoryColor.MOCHA)
+        openColorDialog()
+        tag(PlannerTestTags.CATEGORY_COLOR_CODE).performScrollTo().performTextInput("5d4a44")
+        rule.waitForIdle()
+        apply()
+        assertEquals("label" to "#5D4A44", previewKeys())
+        pick(CategoryIcon.SOUP_KITCHEN)
+        assertEquals("soup_kitchen" to "#5D4A44", previewKeys())
+        assertChosen(CategoryIcon.SOUP_KITCHEN, CategoryPaint.Custom(0x5D4A44))
         inEditor(PlannerText.CREATE).performClick()
         rule.waitForIdle()
 
         rule.onNodeWithTag(PlannerTestTags.CATEGORY_LIST).assertExists()
         val created = categories.categories.last()
-        assertEquals(Triple("Cooking", "soup_kitchen", "mocha"), Triple(created.name, created.iconKey, created.colorKey))
+        assertEquals(Triple("Cooking", "soup_kitchen", "#5D4A44"), Triple(created.name, created.iconKey, created.colorKey))
     }
 
     @Test
@@ -502,13 +582,13 @@ class CategoryManagementAcceptanceTest {
         rule.onNodeWithTag(PlannerTestTags.CATEGORY_LIST).assertExists()
 
         openEdit(TestCategories.EVENTS.id)
-        pick(CategoryText.colorName(CategoryColor.ROSE))
+        pick(CategoryColor.PINK)
         rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
         rule.waitForIdle()
         inDialog(PlannerText.DISCARD_TITLE).assertExists()
         inDialog(PlannerText.KEEP_EDITING).performClick()
         rule.waitForIdle()
-        assertChosen(CategoryIcon.EVENT, CategoryColor.ROSE)
+        assertChosen(CategoryIcon.EVENT, CategoryColor.PINK)
         rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
         rule.waitForIdle()
         inDialog(PlannerText.DISCARD).performClick()

@@ -124,6 +124,8 @@ paths:
             examples:
               request:
                 externalValue: ../examples/auth/Register.json
+              withName:
+                externalValue: ../examples/auth/RegisterWithName.json
       responses:
         '202':
           $ref: '#/components/responses/Accepted'
@@ -361,7 +363,7 @@ paths:
       operationId: account
       tags: [auth]
       summary: Read the signed-in account
-      description: Read the verified email and stable account ID for this session.
+      description: Read the verified email, the name and the stable account ID for this session.
       security:
         - bearerAuth: []
       responses:
@@ -508,6 +510,38 @@ paths:
           $ref: '#/components/responses/RateLimited'
         default:
           $ref: '#/components/responses/UnexpectedError'
+  /v1/account:
+    patch:
+      operationId: updateAccount
+      tags: [auth]
+      summary: Change the account name
+      description: >-
+        Set the name shown for this account. Any stored name is replaced; the email and the sign-in methods do not change.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAccount'
+            examples:
+              request:
+                externalValue: ../examples/auth/UpdateAccount.json
+      responses:
+        '200':
+          $ref: '#/components/responses/Account'
+        '400':
+          $ref: '#/components/responses/Invalid'
+        '401':
+          $ref: '#/components/responses/SessionRevoked'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/UnexpectedError'
   /v1/account/identities/google:
     post:
       operationId: linkGoogle
@@ -646,7 +680,8 @@ paths:
           in: header
           required: true
           description: >-
-            The client's sync protocol version. Below the supported minimum the answer is 426
+            The client's sync protocol version. Below the server's minimum, or after
+            authentication below the account's own minimum, the answer is 426
             `client_upgrade_required`; above the maximum it is 400 `unsupported_protocol`;
             missing or not an integer it is 400 `invalid`.
           schema:
@@ -674,6 +709,9 @@ paths:
               request:
                 summary: An update, a generated create, a null-base delete and a series group
                 externalValue: ../examples/sync-push-request.json
+              outcomeGoal:
+                summary: Protocol 2, an outcome goal, a goal status with dates and a custom category color
+                externalValue: ../examples/sync-push-outcome-goal-request.json
       responses:
         '200':
           description: >-
@@ -738,7 +776,8 @@ paths:
           in: header
           required: true
           description: >-
-            The client's sync protocol version. Below the supported minimum the answer is 426
+            The client's sync protocol version. Below the server's minimum, or after
+            authentication below the account's own minimum, the answer is 426
             `client_upgrade_required`; above the maximum it is 400 `unsupported_protocol`;
             missing or not an integer it is 400 `invalid`.
           schema:
@@ -832,7 +871,8 @@ paths:
           in: header
           required: true
           description: >-
-            The client's sync protocol version. Below the supported minimum the answer is 426
+            The client's sync protocol version. Below the server's minimum, or after
+            authentication below the account's own minimum, the answer is 426
             `client_upgrade_required`; above the maximum it is 400 `unsupported_protocol`;
             missing or not an integer it is 400 `invalid`.
           schema:
@@ -1170,9 +1210,10 @@ components:
       in: header
       required: true
       description: >-
-        The client's sync protocol version, checked first. Below the supported minimum the answer
-        is 426 `client_upgrade_required`; above the maximum 400 `unsupported_protocol`; missing or
-        not an integer 400 `invalid`.
+        The client's sync protocol version, checked first. Below the server's minimum, or after
+        authentication below the account's own minimum, the answer is 426
+        `client_upgrade_required`; above the maximum 400 `unsupported_protocol`; missing or not an
+        integer 400 `invalid`.
       schema:
         type: integer
     MigrationUploadId:
@@ -1555,8 +1596,12 @@ components:
               externalValue: ../examples/sync-push-idempotency-mismatch.json
     SyncUpgradeRequired:
       description: >-
-        `client_upgrade_required` when the protocol is below the supported minimum. Keep the
-        outbox and show "Update Dayflow to sync".
+        `client_upgrade_required` when the protocol is below the server's minimum, or below the
+        account's own minimum. An account needs protocol 2 from the first commit that stores an
+        outcome goal, a goal status, description, plan or date, or a custom category color; it
+        never goes back. The account check runs after authentication and before the data
+        generation, the cursor and any stored answer, so `Dayflow-Sync-Protocol-Min` may still be
+        1 here. Keep the outbox and show "Update Dayflow to sync".
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -1693,7 +1738,7 @@ components:
           summary: A generated request ID
           externalValue: ../examples/headers/request-id.json
     SyncProtocolMin:
-      description: The lowest `Dayflow-Sync-Protocol` the server supports, on every `/v1/sync` and `/v1/migration` response.
+      description: The lowest `Dayflow-Sync-Protocol` the server supports, on every `/v1/sync` and `/v1/migration` response. An account may need a higher one (426).
       required: true
       schema:
         $ref: '#/components/schemas/DecimalInteger'
@@ -1825,6 +1870,22 @@ components:
       format: email
       maxLength: 254
       description: Email address. Trim surrounding whitespace and lowercase before validation. Dots are significant.
+    DisplayName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      pattern: '^[^\p{Cc}\p{Cs}]+$'
+      description: >-
+        The name shown for the account. Runs of whitespace become one space and the ends are
+        trimmed before validation. Count Unicode code points; no control characters. It is never
+        unique and never identifies an account.
+    UpdateAccount:
+      type: object
+      required: [displayName]
+      additionalProperties: false
+      properties:
+        displayName:
+          $ref: '#/components/schemas/DisplayName'
     Password:
       type: string
       minLength: 12
@@ -1852,6 +1913,8 @@ components:
           $ref: '#/components/schemas/Address'
         password:
           $ref: '#/components/schemas/Password'
+        displayName:
+          $ref: '#/components/schemas/DisplayName'
     VerifyEmail:
       type: object
       required: [email, password, code, installationId]
@@ -1919,7 +1982,7 @@ components:
           format: uuid
     Account:
       type: object
-      required: [accountId, email]
+      required: [accountId, email, displayName]
       additionalProperties: false
       properties:
         accountId:
@@ -1927,6 +1990,11 @@ components:
           format: uuid
         email:
           $ref: '#/components/schemas/Address'
+        displayName:
+          description: The account name, or null while none is stored.
+          oneOf:
+            - $ref: '#/components/schemas/DisplayName'
+            - type: 'null'
     Device:
       type: object
       required: [installationId, current]
@@ -2087,7 +2155,10 @@ components:
       description: >-
         Captured and create-only columns by name, in wire format: dates `YYYY-MM-DD`, instants
         `YYYY-MM-DDTHH:mm:ss.sssZ`, `reminder_at` as wall-clock `YYYY-MM-DDTHH:mm`, times `HH:mm`,
-        amounts in integer hundredths.
+        amounts in integer hundredths. Protocol 2 adds the goal columns `status` (`active`,
+        `paused`, `achieved`), `description`, `plan`, `start_date` and `target_date`, the goal
+        kind `outcome` (`target_hundredths` 0, `unit` null) and category colors `#RRGGBB` in
+        upper-case hexadecimal. A goal without those columns takes `active` and null.
     SyncPushRequest:
       type: object
       additionalProperties: false
@@ -2125,7 +2196,7 @@ components:
           type: string
           minLength: 1
           maxLength: 64
-          description: '`create`, `update` or `delete` in protocol 1.'
+          description: '`create`, `update` or `delete` in protocols 1 and 2.'
         id:
           type: string
           minLength: 1

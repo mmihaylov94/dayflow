@@ -1,6 +1,6 @@
 package app.dayflow.sync
 
-import app.dayflow.account.BindingState
+import app.dayflow.backup.UnsavedWork
 import app.dayflow.data.DataEpoch
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.DataSupersededException
@@ -12,6 +12,7 @@ import app.dayflow.sync.bootstrap.BootstrapReason
 import app.dayflow.sync.bootstrap.Bootstrapper
 import app.dayflow.sync.bootstrap.RoomBootstrapper
 import app.dayflow.sync.conflict.RoomConflictStore
+import app.dayflow.sync.migration.Initialization
 import app.dayflow.sync.migration.MigrationOutcome
 import app.dayflow.sync.migration.MigrationRunner
 import app.dayflow.sync.restore.RestoreProgress
@@ -48,12 +49,13 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Why a run was asked for. */
-enum class SyncTrigger { START, FOREGROUND, EDIT, PERIODIC, MANUAL, RETRY, PROBE, APP_UPDATE }
+/** Why a run was asked for. [RECONNECT]: the network is back after a run that failed without one. */
+enum class SyncTrigger { START, FOREGROUND, EDIT, PERIODIC, MANUAL, RETRY, RECONNECT, PROBE, APP_UPDATE }
 
 /**
- * [NOT_BOUND]: there is no session, or its account is not ready to sync. [OFFLINE]: the run failed or has to wait, and a
- * retry is planned. [BLOCKED]: retrying alone will not help. [CANCELLED]: [SyncEngine.shutDown] refused or ended it.
+ * [NOT_BOUND]: there is no session, nobody has said whose this device's data is, or its migration waits for the user. [OFFLINE]:
+ * the run failed or has to wait, and a retry is planned. [BLOCKED]: retrying alone will not help, also where the data is
+ * another account's. [CANCELLED]: [SyncEngine.shutDown] refused or ended it.
  */
 enum class RunOutcome { COMPLETED, NOT_BOUND, OFFLINE, BLOCKED, CANCELLED }
 
@@ -105,6 +107,8 @@ internal class RoomSyncEngine(
     private val random: () -> Double = Random::nextDouble,
     /** Null where no device data can be migrated. A migration in progress then only waits. */
     private val migration: MigrationRunner? = null,
+    /** Begins such a migration, as [app.dayflow.sync.migration.Initializer.begin] does. Null as for [migration]. */
+    private val initialize: (suspend (SyncSession) -> Initialization)? = null,
     /** Null where nothing can be restored into the account. A restore in progress then only waits. */
     private val restore: RestoreRunner? = null,
 ) : SyncEngine, SyncLock {
@@ -157,10 +161,11 @@ internal class RoomSyncEngine(
         /** The higher, the more a run may try that others must leave ([SyncRuntime.refusal], [SyncRuntime.retriesParked]). */
         private fun reach(trigger: SyncTrigger): Int = when (trigger) {
             SyncTrigger.EDIT, SyncTrigger.PERIODIC, SyncTrigger.RETRY -> 0
-            SyncTrigger.START, SyncTrigger.FOREGROUND -> 1
-            SyncTrigger.PROBE -> 2
-            SyncTrigger.APP_UPDATE -> 3
-            SyncTrigger.MANUAL -> 4
+            SyncTrigger.RECONNECT -> 1
+            SyncTrigger.START, SyncTrigger.FOREGROUND -> 2
+            SyncTrigger.PROBE -> 3
+            SyncTrigger.APP_UPDATE -> 4
+            SyncTrigger.MANUAL -> 5
         }
     }
 
@@ -219,20 +224,25 @@ internal class RoomSyncEngine(
         val session = sessions.current()
         val step = bind(session)
         seenSession.value = SeenSession(session?.accountId)
-        if (session == null || step == BindingStep.NOT_SIGNED_IN || step == BindingStep.NOT_FRESH) return RunOutcome.NOT_BOUND
-        if (step == BindingStep.WAITING || step == BindingStep.MIGRATE && migration == null) return RunOutcome.NOT_BOUND
+        // Before anything is scheduled, looked up or sent: whose the data is.
+        if (session == null || step == BindingStep.NOT_SIGNED_IN || step == BindingStep.QUESTION) return RunOutcome.NOT_BOUND
+        if (step == BindingStep.FOREIGN) return RunOutcome.BLOCKED
+        val isOwn = step == BindingStep.INITIALIZE || step == BindingStep.MIGRATE
+        if (isOwn && migration == null || step == BindingStep.INITIALIZE && initialize == null) return RunOutcome.NOT_BOUND
         // Nothing is sent for an account that this database does not belong to.
-        if (database.syncDao().findBinding()?.accountId != session.accountId) return RunOutcome.BLOCKED
+        if (step != BindingStep.INITIALIZE && database.syncDao().findBinding()?.accountId != session.accountId) return RunOutcome.BLOCKED
 
-        // Also before a refusal: a blocked protocol is looked at again by the periodic run.
+        // Also before a refusal: a blocked protocol is looked at again by the periodic run. And before the first look at the
+        // account, so that a device whose data is not there yet tries again without an open app.
         if (!isScheduled) {
             app.scheduler.start()
             isScheduled = true
         }
         val stored = parts.runtime.read()
         stored.refusal(trigger, session.token == refusedToken, app.appVersion, now())?.let { refused ->
-            // The clock may have been a little behind the platform's timer. The planned retry is used up, so plan it again.
-            if (refused == RunOutcome.OFFLINE && trigger == SyncTrigger.RETRY) planRetry(stored)
+            // The clock may have been a little behind the platform's timer, or the network is back before the server's Retry-After
+            // is over. The planned retry is used up, so plan it again.
+            if (refused == RunOutcome.OFFLINE && (trigger == SyncTrigger.RETRY || trigger == SyncTrigger.RECONNECT)) planRetry(stored)
             return refused
         }
         // Nothing is sent or fetched while one is in progress: the restore decides what of it still counts.
@@ -241,7 +251,8 @@ internal class RoomSyncEngine(
         isRunning.value = true
         hasStarted.value = true
         if (isRestoring) restore(checkNotNull(restore), session)?.let { return it }
-        if (step == BindingStep.MIGRATE) migrate(checkNotNull(migration), session)?.let { return it }
+        if (step == BindingStep.INITIALIZE) begin(checkNotNull(initialize), session)?.let { return it }
+        if (isOwn) migrate(checkNotNull(migration), session)?.let { return it }
         val first = when {
             step == BindingStep.BOOTSTRAP -> BootstrapReason.FIRST
             // A restore has brought the whole account.
@@ -269,6 +280,14 @@ internal class RoomSyncEngine(
         Verdict.Reset, is Verdict.Smaller -> retry(Verdict.Retry(SyncFailure.SERVER))
     }
 
+    /** Prepares this device's data for its account. Null when the run goes on with the migration. */
+    private suspend fun begin(initialize: suspend (SyncSession) -> Initialization, session: SyncSession): RunOutcome? = when (val outcome = initialize(session)) {
+        Initialization.Begun -> null
+        Initialization.Stopped -> RunOutcome.BLOCKED
+        Initialization.LocalFailure -> retry(Verdict.Retry(SyncFailure.LOCAL))
+        is Initialization.Refused -> onRefused(outcome.reply, session)
+    }
+
     /** Works on the migration of this device's data. Null when the device belongs to the account now and the run goes on. */
     private suspend fun migrate(migration: MigrationRunner, session: SyncSession): RunOutcome? {
         var restarts = 0
@@ -282,7 +301,7 @@ internal class RoomSyncEngine(
             return when (outcome) {
                 is MigrationOutcome.Bound -> null.also { if (outcome.remindersChanged) app.reconcileReminders() }
                 MigrationOutcome.Waiting -> RunOutcome.NOT_BOUND
-                MigrationOutcome.Unsaved -> retry(Verdict.Retry(SyncFailure.LOCAL))
+                MigrationOutcome.Unsaved, MigrationOutcome.GivenUp -> retry(Verdict.Retry(SyncFailure.LOCAL))
                 MigrationOutcome.WrongAccount -> stop(SyncBlock.ACCOUNT, session)
                 is MigrationOutcome.Failed -> onRefused(outcome.reply, session)
             }
@@ -345,19 +364,19 @@ internal class RoomSyncEngine(
     }
 
     private suspend fun retry(verdict: Verdict.Retry): RunOutcome {
-        parts.runtime.update { it.afterFailure(verdict, now(), random()) }
+        val isOffline = verdict.failure == SyncFailure.NO_ANSWER && !app.scheduler.hasNetwork
+        parts.runtime.update { it.afterFailure(verdict, now(), random(), isOffline) }
         planRetry(parts.runtime.read())
         return RunOutcome.OFFLINE
     }
 
     private fun planRetry(runtime: SyncRuntime) = app.scheduler.retryAt(Instant.fromEpochMilliseconds(runtime.notBefore))
 
-    /** A fault of this device. Every transaction was rolled back or is complete, so the next run can go on from there. */
+    /** A fault of this device. Every transaction was rolled back or is complete, so the next run can go on from there, bound or not. */
     private suspend fun failUnexpectedly(cause: Exception): RunOutcome {
         app.onFailure(cause::class.simpleName.orEmpty())
         return try {
-            val state = database.syncDao().findBinding()?.bindingState ?: BindingState.NONE.id
-            if (state == BindingState.NONE.id) RunOutcome.NOT_BOUND else retry(Verdict.Retry(SyncFailure.LOCAL))
+            retry(Verdict.Retry(SyncFailure.LOCAL))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -377,13 +396,14 @@ internal class RoomSyncEngine(
     }
 }
 
-/** The production parts on [database]. Tests replace [bootstrapper] or [api]. */
+/** The production parts on [database]. Tests replace [bootstrapper] or [api], and have no [unsaved] work where they have no screens. */
 internal fun syncParts(
     database: DayflowDatabase,
     epoch: DataEpochCounter,
     clock: Clock,
     api: SyncApi,
     bootstrapper: Bootstrapper? = null,
+    unsaved: UnsavedWork? = null,
 ): SyncParts {
     val writer = PlannerWriter(database, epoch)
     val conflicts = RoomConflictStore(database)
@@ -395,7 +415,7 @@ internal fun syncParts(
         results = RoomResultApplier(database, writer, rows, conflicts, runtime, clock),
         stager = RoomPullStager(database, epoch, api),
         applier = RoomPullApplier(database, epoch, rows, runtime, clock),
-        bootstrapper = bootstrapper ?: RoomBootstrapper(database, epoch, api, rows, conflicts, runtime, clock),
+        bootstrapper = bootstrapper ?: RoomBootstrapper(database, epoch, api, rows, conflicts, runtime, clock, unsaved = unsaved),
         conflicts = conflicts,
         runtime = runtime,
         state = database.syncStateDao(),

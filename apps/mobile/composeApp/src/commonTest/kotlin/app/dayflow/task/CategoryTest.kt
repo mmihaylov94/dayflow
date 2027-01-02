@@ -42,7 +42,7 @@ class CategoryTest {
         assertEquals(CategoryIcon.DEFAULT, TestCategories.all.categoryIcon(unknown))
         assertEquals(Int.MAX_VALUE, TestCategories.all.categoryPositions()(unknown))
         assertEquals(2, TestCategories.all.categoryPositions()(TestCategories.FITNESS.id))
-        assertEquals(CategoryColor.DEFAULT, TestCategories.all.categoryColor(unknown))
+        assertEquals(CategoryPaint.DEFAULT, TestCategories.all.categoryPaint(unknown))
     }
 
     /** V2.1 (D-188): exactly 32 unique color keys in picker order; the eight original keys are unchanged; Plum is the default. */
@@ -115,17 +115,19 @@ class CategoryTest {
         assertEquals(CategoryIcon.LABEL, CategoryIcon.fromKey("sparkles"))
     }
 
-    /** AC3.10: a stored key that is not one of the eight (exact, case-sensitive) renders as Plum and is kept as is. */
+    /** AC3.10: a stored key that is neither a name (exact, case-sensitive) nor a custom color renders as Plum and is kept as is. */
     @Test
     fun unknownColorKeysRenderAsPlumAndAreKept() {
-        listOf("", "PLUM", "Blue", "teal ", "magenta").forEach { key ->
+        listOf("", "PLUM", "Blue", "teal ", "magenta", "#3ab", "#3a7bd5", "3A7BD5", "#3A7BD5FF").forEach { key ->
             assertEquals(CategoryColor.DEFAULT, CategoryColor.fromKey(key), "key=\"$key\"")
             assertEquals(null, CategoryColor.knownOrNull(key), "key=\"$key\"")
             val category = Category(CategoryId("x"), "X", CategoryIcon.LABEL, 0, colorKey = key)
-            assertEquals(CategoryColor.PLUM, category.color)
+            assertEquals(CategoryColor.PLUM.paint, category.paint)
             assertEquals(key, category.colorKey)
         }
         val coral = TestCategories.FITNESS.copy(colorKey = "coral")
-        assertEquals(CategoryColor.CORAL, listOf(coral).categoryColor(coral.id))
+        assertEquals(CategoryColor.CORAL.paint, listOf(coral).categoryPaint(coral.id))
+        val custom = coral.copy(colorKey = "#3A7BD5")
+        assertEquals(CategoryPaint.Custom(0x3A7BD5), listOf(custom).categoryPaint(custom.id))
     }
 }

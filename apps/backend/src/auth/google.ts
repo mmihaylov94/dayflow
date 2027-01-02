@@ -10,6 +10,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { PRISMA_CLIENT } from '../database/prisma.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { GoogleNonce, GoogleSignIn, NonceRequest } from './contract.js';
+import { googleDisplayName } from './display-name.js';
 import { keyedDigest, MINUTE } from './storage.js';
 
 type Purpose = NonceRequest['purpose'];
@@ -24,6 +25,8 @@ const claims = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   email_verified: z.literal(true),
   hd: z.hostname().optional(),
+  // Shown only, so an unusable value is ignored and never fails the proof.
+  name: z.unknown().optional(),
   iat: z.int().nonnegative(),
   exp: z.int().positive(),
 });
@@ -109,9 +112,9 @@ export class GoogleService {
     });
     const parsed = claims.safeParse(payload);
     if (consumed.count !== 1 || !parsed.success) throw new ProblemException('invalid_credentials');
-    const { sub, email, hd, exp, iat } = parsed.data;
+    const { sub, email, hd, name, exp, iat } = parsed.data;
     const seconds = Math.floor(this.clock.now().getTime() / 1000);
     if (iat > seconds || exp <= seconds) throw new ProblemException('invalid_credentials');
-    return { sub, email, authoritative: email.endsWith('@gmail.com') || hd !== undefined };
+    return { sub, email, name: googleDisplayName(name), authoritative: email.endsWith('@gmail.com') || hd !== undefined };
   }
 }

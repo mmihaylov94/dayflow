@@ -27,6 +27,7 @@ import {
   SYNC_PROTOCOL,
   TOKEN,
   WorkBudget,
+  requireAccountProtocol,
 } from '../../src/sync/protocol.js';
 import { checkWireValue, ENTITY_WIRE, toEntity, toWireRow, toWireTombstone, WIRE_ENTITIES, wireColumns } from '../../src/sync/wire.js';
 
@@ -40,12 +41,13 @@ function problem(action: () => void): ProblemException {
   assert.fail('expected a ProblemException');
 }
 
-test('protocol 1 is the only supported version and the header is strictly parsed (AC-SY7)', () => {
-  assert.deepEqual(SYNC_PROTOCOL, { min: 1, max: 1 });
-  checkProtocol('1');
+test('protocols 1 and 2 are supported and the header is strictly parsed (AC-SY7, D-219)', () => {
+  assert.deepEqual(SYNC_PROTOCOL, { min: 1, max: 2 });
+  assert.equal(checkProtocol('1'), 1);
+  assert.equal(checkProtocol(' 2 '), 2);
   assert.equal(problem(() => checkProtocol('0')).code, 'client_upgrade_required');
   assert.equal(problem(() => checkProtocol('-3')).code, 'client_upgrade_required');
-  assert.equal(problem(() => checkProtocol('2')).code, 'unsupported_protocol');
+  assert.equal(problem(() => checkProtocol('3')).code, 'unsupported_protocol');
   assert.equal(problem(() => checkProtocol('999999999')).code, 'unsupported_protocol');
   assert.equal(problem(() => checkProtocol('9999999999')).code, 'unsupported_protocol');
   assert.equal(problem(() => checkProtocol('9'.repeat(40))).code, 'unsupported_protocol');
@@ -53,6 +55,13 @@ test('protocol 1 is the only supported version and the header is strictly parsed
   for (const bad of [undefined, '', 'one', '1.5', '1e0', '0x1', '1 2']) {
     assert.equal(problem(() => checkProtocol(bad)).code, 'invalid', String(bad));
   }
+});
+
+test('D-219: a protocol below the account minimum needs an upgrade', () => {
+  requireAccountProtocol(1, { minProtocol: 1 });
+  requireAccountProtocol(2, { minProtocol: 1 });
+  requireAccountProtocol(2, { minProtocol: 2 });
+  assert.equal(problem(() => requireAccountProtocol(1, { minProtocol: 2 })).code, 'client_upgrade_required');
 });
 
 test('the data generation header must be an integer of at least 1', () => {

@@ -22,6 +22,8 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 type Purpose = 'verification' | 'reset';
+/** The one operation outside `/v1/auth`: `PATCH /v1/account`. */
+const RENAME = 'rename';
 
 class CapturedMail {
   readonly messages: { email: string; purpose: Purpose; code: string | null }[] = [];
@@ -89,8 +91,8 @@ export async function runAuthScenarios(url: string, schema: string, context: Tes
     // Assert responses against OpenAPI, including errors and empty responses. Never compare a
     // raw response, code or token in an assertion that could echo the secret on failure.
     async function request(route: string, body?: object, token?: string, forwarded?: string) {
-      const path = '/v1/auth/' + route;
-      const method = route === 'devices' || route === 'account' ? 'GET' : 'POST';
+      const path = route === RENAME ? '/v1/account' : '/v1/auth/' + route;
+      const method = route === RENAME ? 'PATCH' : route === 'devices' || route === 'account' ? 'GET' : 'POST';
       const headers = new Headers();
       if (token) headers.set('Authorization', 'Bearer ' + token);
       if (body) headers.set('Content-Type', 'application/json');
@@ -382,6 +384,44 @@ export async function runAuthScenarios(url: string, schema: string, context: Tes
       await expect(429, 'password/change', wrong, token, 'rate_limited');
       time += 15 * MINUTE + 1;
       await signIn(email);
+    });
+
+    await scenario('D-226: the registered name reaches the account, PATCH replaces it, and it never identifies anyone', async () => {
+      const email = invite();
+      const installationId = randomUUID();
+      const verify = async () => (await expect(200, 'verify-email', { email, installationId, password, code: mailbox.latest(email) })) as Session;
+      await expect(202, 'register', { email, password, displayName: 'Dropped name' });
+      await expect(202, 'register', { email, password, displayName: '  Ada \t Example\n' });
+      const { token, accountId } = await verify();
+      assert.deepEqual(await expect(200, 'account', undefined, token), { accountId, email, displayName: 'Ada Example' });
+      assert.deepEqual(await expect(200, RENAME, { displayName: ' \u00a0Grace  Example ' }, token), { accountId, email, displayName: 'Grace Example' });
+      const long = '\u{1F33F}'.repeat(100);
+      assert.deepEqual(await expect(200, RENAME, { displayName: long }, token), { accountId, email, displayName: long });
+      for (const displayName of ['', ' \n ', long + 'x', 'a\u0007b', 'a\u0000b', 'a\ud800', null, 7]) {
+        await expect(400, RENAME, { displayName }, token, 'invalid');
+      }
+      await expect(400, RENAME, {}, token, 'invalid');
+      await expect(400, RENAME, { displayName: 'Ada', email }, token, 'invalid');
+      await expect(401, RENAME, { displayName: 'Ada' }, undefined, 'session_revoked');
+      assert.equal(((await expect(200, 'account', undefined, token)) as Account).displayName, long);
+
+      // 3.0.0 sends no name. Two accounts may share one, and it opens neither.
+      const other = await activate(invite());
+      assert.equal(((await expect(200, 'account', undefined, other.token)) as Account).displayName, null);
+      await expect(200, RENAME, { displayName: 'Ada Example' }, other.token);
+      await expect(200, RENAME, { displayName: 'Ada Example' }, token);
+      await expect(400, 'sign-in', { email: 'Ada Example', installationId, password }, undefined, 'invalid');
+
+      // A later registration without a name clears the earlier pending one.
+      const plain = invite();
+      await expect(202, 'register', { email: plain, password, displayName: 'Someone else' });
+      const unnamed = await activate(plain);
+      assert.equal(((await expect(200, 'account', undefined, unnamed.token)) as Account).displayName, null);
+
+      const replies = await Promise.all(Array.from({ length: 121 }, () => request(RENAME, { displayName: 'Ada Example' }, token)));
+      assert.ok(replies.some((reply) => reply.code === 'rate_limited'), 'the name change has no rate limit');
+      time += MINUTE + 1;
+      assert.ok(!log.text().includes('Ada Example') && !log.text().includes('Someone else'), 'a name reached the logs');
     });
 
     await scenario('socket IP limits ignore forged forwarding headers and reset after one minute', async () => {

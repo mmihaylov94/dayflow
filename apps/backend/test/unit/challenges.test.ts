@@ -51,6 +51,7 @@ const existing: EmailChallenge = {
   googleSub: null,
   googleEmail: null,
   googleInstallationId: null,
+  googleName: null,
   codeHash: 'pending-proof',
   expiresAt: new Date(now.getTime() + MINUTE),
   attempts: 2,

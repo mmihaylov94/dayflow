@@ -1,6 +1,7 @@
 package app.dayflow.sync.wire
 
 import app.dayflow.goals.GoalKind
+import app.dayflow.goals.GoalStatus
 import app.dayflow.lists.ListKind
 import app.dayflow.sync.SyncEntity
 import app.dayflow.task.RepeatRule
@@ -17,8 +18,9 @@ internal class UnconvertibleValueException(val entity: SyncEntity, val column: S
     IllegalArgumentException("${entity.wire}.$column cannot be converted")
 
 /**
- * The [ColumnCodec] of protocol 1. [COLUMNS] lists every captured and create-only column of `SyncSchema`; a test compares
- * the two. An icon or a color is plain text, because the app stores and shows keys it does not know. The vocabularies whose
+ * The [ColumnCodec] of protocol 2. [COLUMNS] lists every captured and create-only column of `SyncSchema`; a test compares
+ * the two. An icon or a color is plain text, because the app stores and shows keys it does not know: the
+ * server keeps an unknown color of an uploaded backup, and refusing it here would stop every later pull. The vocabularies whose
  * unknown values the app cannot read are checked.
  */
 internal object WireColumnCodec : ColumnCodec {
@@ -105,6 +107,7 @@ private val PRIORITY = text { TaskPriority.fromId(it) != null }
 private val CONTENT_MODE = text { TaskContentMode.fromId(it) != null }
 private val REPEAT_RULE = text { RepeatRule.fromId(it) != null }
 private val GOAL_KIND = text { GoalKind.fromId(it) != null }
+private val GOAL_STATUS = text { GoalStatus.fromId(it) != null }
 
 /** The former `shopping` kind, which a restored backup can still hold, reads as a checklist here and is sent as one. */
 private val LIST_KIND = Format(
@@ -126,6 +129,11 @@ private val COLUMNS: Map<SyncEntity, Map<String, Column>> = mapOf(
         "target_hundredths" to required(AMOUNT),
         "current_hundredths" to required(AMOUNT),
         "unit" to optional(TEXT),
+        "status" to required(GOAL_STATUS),
+        "description" to optional(TEXT),
+        "plan" to optional(TEXT),
+        "start_date" to optional(DATE),
+        "target_date" to optional(DATE),
         "created_at" to required(INSTANT),
     ),
     SyncEntity.LIST to mapOf(

@@ -7,7 +7,6 @@ import app.dayflow.account.AuthResult
 import app.dayflow.account.LogoutProblem
 import app.dayflow.account.LogoutState
 import app.dayflow.account.LogoutStep
-import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WaitingChanges
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.rawRows
@@ -39,7 +38,7 @@ class LogoutDuringRestoreTest {
         process.await("signed in") { uiState.status is AccountStatus.SignedIn }
         process.ui { logOut() }
         process.await("the restore is named") {
-            uiState.logout == LogoutState(LogoutStep.UNFINISHED, removesData = true, unfinished = UnfinishedWork.RESTORE)
+            uiState.logout == LogoutState(LogoutStep.UNFINISHED, removesData = true)
         }
     }
 

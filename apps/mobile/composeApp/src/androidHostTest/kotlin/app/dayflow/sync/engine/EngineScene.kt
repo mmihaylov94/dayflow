@@ -98,6 +98,9 @@ internal class RecordingScheduler : SyncScheduler {
     val calls = CopyOnWriteArrayList<String>()
     val retries = CopyOnWriteArrayList<Instant>()
 
+    @Volatile
+    override var hasNetwork = true
+
     override fun start() {
         calls += "start"
     }
@@ -126,7 +129,7 @@ private suspend fun storedBindingStep(database: DayflowDatabase, session: SyncSe
     else -> when (database.syncDao().findBinding()?.bindingState) {
         BindingState.BOUND.id -> BindingStep.READY
         BindingState.MIGRATING.id -> BindingStep.BOOTSTRAP
-        else -> BindingStep.NOT_FRESH
+        else -> BindingStep.QUESTION
     }
 }
 

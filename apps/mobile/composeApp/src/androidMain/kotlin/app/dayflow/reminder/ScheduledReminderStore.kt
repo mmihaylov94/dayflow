@@ -10,7 +10,8 @@ import kotlinx.datetime.LocalDateTime
  * - **scheduled**: per task, the reminder value whose alarm the last check set or kept (a passed value stays here
  *   until it is delivered, cancelled or more than 24 hours late, so a later boot or time change can still deliver it);
  * - **delivered**: per task, the reminder value last posted, so one value never fires twice (for example after a
- *   westward time-zone change).
+ *   westward time-zone change);
+ * - **sign-in**: whether the notification that reminders are paused was posted in this pause, so it comes only once.
  *
  * Values are the stored reminder text, `yyyy-MM-ddTHH:mm`. Writes use `commit()`: callers are off the main thread, and
  * a delivered mark must survive the process ending right after the post. Only [ReminderReconciler] uses it, under its
@@ -19,6 +20,13 @@ import kotlinx.datetime.LocalDateTime
 class ScheduledReminderStore(context: Context) {
     private val scheduledPrefs = context.getSharedPreferences(SCHEDULED_FILE, Context.MODE_PRIVATE)
     private val deliveredPrefs = context.getSharedPreferences(DELIVERED_FILE, Context.MODE_PRIVATE)
+    private val signInPrefs = context.getSharedPreferences(SIGN_IN_FILE, Context.MODE_PRIVATE)
+
+    var isSignInPosted: Boolean
+        get() = signInPrefs.getBoolean(POSTED, false)
+        set(value) {
+            signInPrefs.edit().putBoolean(POSTED, value).commit()
+        }
 
     fun scheduled(): Map<TaskId, LocalDateTime> = scheduledPrefs.readAll()
 
@@ -38,8 +46,8 @@ class ScheduledReminderStore(context: Context) {
         scheduledPrefs.edit().remove(taskId.value).commit()
     }
 
-    /** Forgets both records. Throws when that could not be stored. */
-    fun clear() = listOf(scheduledPrefs, deliveredPrefs).forEach { prefs ->
+    /** Forgets every record. Throws when that could not be stored. */
+    fun clear() = listOf(scheduledPrefs, deliveredPrefs, signInPrefs).forEach { prefs ->
         check(prefs.edit().clear().commit()) { "The reminder record could not be cleared" }
     }
 
@@ -62,5 +70,7 @@ class ScheduledReminderStore(context: Context) {
     private companion object {
         const val SCHEDULED_FILE = "app.dayflow.reminders.scheduled"
         const val DELIVERED_FILE = "app.dayflow.reminders.delivered"
+        const val SIGN_IN_FILE = "app.dayflow.reminders.sign-in"
+        const val POSTED = "posted"
     }
 }

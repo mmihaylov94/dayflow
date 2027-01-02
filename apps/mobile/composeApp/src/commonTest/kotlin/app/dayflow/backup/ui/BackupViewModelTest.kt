@@ -7,6 +7,7 @@ import app.dayflow.backup.BackupFileResult
 import app.dayflow.backup.BackupMetadata
 import app.dayflow.backup.BackupProblem
 import app.dayflow.backup.BackupSummary
+import app.dayflow.backup.DiscardedFile
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ExportOutcome
 import app.dayflow.backup.LoadOutcome
@@ -58,6 +59,14 @@ internal class FakeBackupActions(val coordinator: RestoreCoordinator, val epoch:
         calls += "export ${target.value}"
         if (ignoresCancellation) withContext(NonCancellable) { exportGate?.await() } else exportGate?.await()
         return exportOutcome
+    }
+
+    /** What [discard] finds. */
+    var discarded = DiscardedFile.DELETED
+
+    override suspend fun discard(target: BackupFileHandle): DiscardedFile {
+        calls += "discard ${target.value}"
+        return discarded
     }
 
     override suspend fun load(source: BackupFileHandle): LoadOutcome {
@@ -370,7 +379,7 @@ class BackupViewModelTest {
         runCurrent()
         vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://out"), request))
         runCurrent()
-        assertEquals(emptyList(), actions.calls)
+        assertEquals(listOf("discard content://out"), actions.calls)
         assertEquals(BackupUiState() to ExportRun(), vm.uiState to vm.exportRun)
     }
 
@@ -449,7 +458,7 @@ class BackupViewModelTest {
             vm.onFileResult(BackupFileResult.ExportTarget(++resultId, handle, request))
             runCurrent()
             assertEquals(before to ExportRun(), vm.uiState to vm.exportRun)
-            assertEquals(emptyList(), actions.calls)
+            assertEquals(listOfNotNull(handle?.let { "discard ${it.value}" }), actions.calls, "whoever signs in next gets no backup of it")
         }
     }
 
@@ -468,20 +477,47 @@ class BackupViewModelTest {
         vm.onPickerLaunched(second)
         vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://first"), first))
         runCurrent()
-        assertEquals(emptyList(), actions.calls)
+        assertEquals(listOf("discard content://first"), actions.calls)
         assertEquals(BackupPickerKind.Export, vm.uiState.awaiting)
         vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://second"), second))
         runCurrent()
-        assertEquals(listOf("export content://second"), actions.calls)
+        assertEquals(listOf("discard content://first", "export content://second"), actions.calls)
     }
 
     @Test
-    fun aSaveScreenOfAnEarlierProcessSavesNothing() = runTest {
+    fun aSaveScreenOfAnEarlierProcessSavesNothingAndLeavesNoEmptyFile() = runTest {
         val vm = vm()
         vm.onFileResult(BackupFileResult.ExportTarget(++resultId, BackupFileHandle("content://earlier"), 1))
         runCurrent()
         assertEquals(BackupUiState() to ExportRun(), vm.uiState to vm.exportRun)
-        assertEquals(emptyList(), actions.calls)
+        assertEquals(listOf("discard content://earlier"), actions.calls)
+    }
+
+    /** What the system had just made for it would look like a backup. */
+    @Test
+    fun aFileThatNobodyWaitsForIsDiscardedAndThatIsToldOnce() {
+        val texts = mapOf(
+            DiscardedFile.DELETED to "No backup was saved. Export it again.",
+            DiscardedFile.EMPTY to "No backup was saved. If the file you chose is empty, you can delete it.",
+            DiscardedFile.KEPT to "No backup was saved. The file you chose wasn't changed.",
+        )
+        assertEquals(DiscardedFile.entries.toSet(), texts.keys)
+        for ((found, text) in texts) runTest {
+            val actions = FakeBackupActions(coordinator, epoch).apply { discarded = found }
+            val vm = BackupViewModel(actions, clock, { TimeZone.UTC }, coordinator, coroutineScope = backgroundScope)
+            val answer = BackupFileResult.ExportTarget(1, BackupFileHandle("content://late"), 1)
+            vm.onFileResult(answer)
+            runCurrent()
+            assertEquals(text, BackupText.discarded(vm.discarded!!))
+            vm.onDiscardedTold()
+            vm.onFileResult(answer)
+            vm.onFileResult(BackupFileResult.ExportTarget(2, null, 1))
+            vm.onFileResult(BackupFileResult.ImportSource(3, BackupFileHandle("content://backup")))
+            vm.onFileResult(BackupFileResult.ExportTarget(4, BackupFileHandle("content://taken"), -1), isTaken = true)
+            runCurrent()
+            assertEquals(null, vm.discarded, "nor is a file that somebody uses, or that was to be read")
+            assertEquals(listOf("discard content://late"), actions.calls)
+        }
     }
 
     @Test
@@ -566,7 +602,7 @@ class BackupViewModelTest {
         vm.onFileResult(answer)
         runCurrent()
         assertEquals(BackupPhase.Idle, vm.uiState.phase, "a repeated answer is handled once")
-        assertEquals(listOf("load content://backup"), actions.calls)
+        assertEquals(listOf("discard content://wrong-kind", "load content://backup"), actions.calls)
     }
 
     @Test

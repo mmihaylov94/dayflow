@@ -16,6 +16,7 @@ import app.dayflow.backup.ReminderBackupPlatform
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.RestoreOutcome
 import app.dayflow.backup.RestoreState
+import app.dayflow.backup.Sha256BackupDigest
 import app.dayflow.data.DataEpoch
 import app.dayflow.data.DataSupersededException
 import app.dayflow.data.RoomBackupStore
@@ -35,8 +36,8 @@ import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.SyncSession
 import app.dayflow.sync.bootstrap.BootstrapReason
 import app.dayflow.sync.bootstrap.PlannerGate
+import app.dayflow.sync.bootstrap.isPlannerReady
 import app.dayflow.sync.conflict.ConflictKind
-import app.dayflow.sync.migration.CancelOutcome
 import app.dayflow.sync.migration.MigrationScene
 import app.dayflow.sync.migration.SyncNotice
 import app.dayflow.sync.migration.migration
@@ -60,7 +61,12 @@ import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -79,7 +85,7 @@ class RestoreRunnerTest {
         val file = backup()
         process.edit(
             "UPDATE tasks SET title = 'Given up' WHERE id = 'a-planned'", "DELETE FROM task_checklist_items WHERE task_id = 'a-planned'",
-            "INSERT INTO goals SELECT 'later-goal', name, kind, target_hundredths, current_hundredths, unit, created_at, updated_at FROM goals WHERE id = 'a-run'",
+            "INSERT INTO goals (id, name, kind, target_hundredths, current_hundredths, unit, created_at, updated_at) SELECT 'later-goal', name, kind, target_hundredths, current_hundredths, unit, created_at, updated_at FROM goals WHERE id = 'a-run'",
         )
         assertEquals(RunOutcome.COMPLETED, process.run())
         process.edit("UPDATE tasks SET notes = 'Given up too' WHERE id = 'a-backlog'")
@@ -224,7 +230,12 @@ class RestoreRunnerTest {
     private fun MigrationScene.reminders(): BackupPlatform {
         val context = databases.context
         val tasks = TaskRepository(database, clock, epoch = process.epoch)
-        val notifications = ReminderNotifications(context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders") { Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(it))) }
+        val notifications = ReminderNotifications(
+            context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders",
+            openTaskIntent = { Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(it))) },
+            signInTitle = "Sign in to get reminders",
+            openAppIntent = { Intent(Intent.ACTION_MAIN) },
+        )
         val reconciler = ReminderReconciler(
             tasks, { null }, ScheduledReminderStore(context), ReminderAlarms(context), notifications, clock, { TimeZone.UTC },
             pending = RoomBackupStore(database, epoch = process.epoch), journal = InMemoryRestoreJournal(), notice = InMemoryPostRestoreNotice(),
@@ -604,7 +615,7 @@ class RestoreRunnerTest {
     /** A21. */
     @Test
     fun filesOfEveryFormatCanBeRestored() {
-        for (name in listOf("provisional-v1-populated", "backup-v2-populated", "backup-v3-populated")) databases.restoring {
+        for (name in listOf("provisional-v1-populated", "backup-v2-populated", "backup-v3-populated", "backup-v4-populated")) databases.restoring {
             documents.files[BACKUP] = checkNotNull(javaClass.classLoader?.getResourceAsStream("backup/$name.json")).use { it.readBytes() }
             startRestore()
             assertEquals(RunOutcome.COMPLETED, process.run(), name)
@@ -612,6 +623,36 @@ class RestoreRunnerTest {
             assertNull(value("tasks", "a-planned", "id"))
             assertTrue(database.rawRows("SELECT 1 FROM tasks").isNotEmpty())
         }
+    }
+
+    /**
+     * What version 3.0.0 confirmed is finished by this one: its copy is a file of format 3, and its document, whose goals
+     * have none of the later columns, is sent as 3.0.0 wrote it.
+     */
+    @Test
+    fun aRestoreThatVersion300LeftIsFinished() = databases.restoring {
+        documents.files[BACKUP] = checkNotNull(javaClass.classLoader?.getResourceAsStream("backup/backup-v3-populated.json")).use { it.readBytes() }
+        startWaitingRestore()
+        val later = setOf("status", "description", "plan", "start_date", "target_date")
+        val written = Json.parseToJsonElement(copy("upload").readText()).jsonObject
+        val sections = written.getValue("sections").jsonObject
+        val goals = sections.getValue("goal").jsonArray.map { it.jsonObject }
+        assertTrue(goals.isNotEmpty() && goals.all { it.getValue("values").jsonObject.keys.containsAll(later) })
+        val old = JsonArray(goals.map { JsonObject(it + ("values" to JsonObject(it.getValue("values").jsonObject - later))) })
+        val document = JsonObject(written + ("sections" to JsonObject(sections + ("goal" to old))))
+        val bytes = document.toString().encodeToByteArray()
+        copy("upload").writeBytes(bytes)
+        database.exec("UPDATE sync_replace_journal SET upload_sha256 = '${Sha256BackupDigest.sha256Hex(bytes)}', upload_size = ${bytes.size}")
+
+        restart()
+        goOnline()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertRestored()
+        assertEquals(document, uploads.documents.last(), "not made again")
+        assertEquals(
+            listOf(listOf<String?>("active", null, null, null, null)),
+            database.rawRows("SELECT DISTINCT status, description, plan, start_date, target_date FROM goals"),
+        )
     }
 
     /** A21: the write waited while the data was replaced, and what it was about is gone. */
@@ -663,7 +704,7 @@ class RestoreRunnerTest {
     @Test
     fun anUnfinishedSetUpIsNamedWithoutASession() = databases.migration {
         backup()
-        process.confirm()
+        process.prepare()
         credentials.credential = StoredCredential.None
         assertEquals(PrepareOutcome.Unfinished(UnfinishedWork.SETUP), process.restore.prepare(BackupFileHandle(BACKUP)))
         assertEquals(emptyList(), copies.list().orEmpty().toList())

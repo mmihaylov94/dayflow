@@ -98,6 +98,29 @@ class TwoVersionsTest {
         assertSettles()
     }
 
+    /** The two dates of an outcome are one value: keeping mine sends both, also the one that nobody changed. */
+    @Test
+    fun theDatesOfAnOutcomeAreKeptTogether() = databases.resolving {
+        val outcome = key(SyncEntity.GOAL, 98)
+        account.commit(
+            live(
+                outcome, 0, "name" to "Find a job", "kind" to "outcome", "target_hundredths" to 0, "current_hundredths" to 0, "unit" to null,
+                "start_date" to "2027-01-04",
+            ),
+        )
+        scene.pull()
+        account.edit(outcome, "start_date" to "2027-01-05")
+        planner.edit(outcome, "target_date" to "2027-03-01", "status" to "paused")
+        scene.push()
+        assertEquals("dates", entry().unit)
+        done(ConflictAction.KEEP_MINE)
+        assertSettles()
+        assertEquals(
+            listOf("2027-01-04", "2027-03-01", "paused").map(::json),
+            listOf("start_date", "target_date", "status").map { scene.onServer(outcome, it) },
+        )
+    }
+
     /** A name the user keeps is numbered when another category has it by now, as in a pull. */
     @Test
     fun aKeptNameThatIsTakenIsNumbered() = databases.resolving {

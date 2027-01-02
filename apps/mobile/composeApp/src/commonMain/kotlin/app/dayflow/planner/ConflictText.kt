@@ -7,7 +7,7 @@ import app.dayflow.goals.GoalKind
 import app.dayflow.goals.ui.GoalConflict
 import app.dayflow.goals.ui.GoalsText
 import app.dayflow.task.Category
-import app.dayflow.task.CategoryColor
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.EditUnit
 import app.dayflow.task.EditorConflict
 import app.dayflow.task.MergeRule
@@ -89,6 +89,10 @@ object ConflictText {
         EditUnit.COLOR -> "Color"
         EditUnit.MEASURE -> "Type and target"
         EditUnit.CURRENT -> "Current value"
+        EditUnit.STATUS -> "Status"
+        EditUnit.DESCRIPTION -> "Description"
+        EditUnit.DATES -> "Dates"
+        EditUnit.PLAN -> "Plan"
     }
 
     fun subtask(title: String) = "Subtask “$title”"
@@ -175,14 +179,20 @@ class ConflictFormat(
     }
 }
 
-internal fun goalConflictRows(conflict: GoalConflict): List<ConflictRow> {
+internal fun goalConflictRows(conflict: GoalConflict, dates: TaskDateFormat): List<ConflictRow> {
+    fun day(date: LocalDate?) = date?.let { dates.weekdayDayMonth(it, withYear = true) } ?: GoalsText.NOT_SET
     fun value(ref: UnitRef, goal: Goal): ConflictValue = ConflictValue(
         when (ref.unit) {
             EditUnit.NAME -> goal.name
             EditUnit.MEASURE -> when (goal.kind) {
                 GoalKind.LINKED_TASKS -> "Completed tasks · ${goal.target.format()}"
                 GoalKind.NUMERIC -> listOfNotNull("${GoalsText.KIND_NUMERIC_LINE} · ${goal.target.format()}", goal.unit).joinToString(" ")
+                GoalKind.OUTCOME -> GoalsText.OUTCOME
             }
+            EditUnit.STATUS -> GoalsText.statusName(goal.status)
+            EditUnit.DESCRIPTION -> goal.description ?: ConflictText.NONE
+            EditUnit.PLAN -> goal.plan ?: ConflictText.NONE
+            EditUnit.DATES -> "${GoalsText.START_DATE}: ${day(goal.startDate)}\n${GoalsText.TARGET_DATE}: ${day(goal.targetDate)}"
             else -> goal.current.format()
         },
     )
@@ -195,9 +205,9 @@ internal fun categoryConflictRows(conflict: CategoryConflict): List<ConflictRow>
     fun value(ref: UnitRef, category: Category): ConflictValue = when (ref.unit) {
         EditUnit.NAME -> ConflictValue(category.name)
         // Each shows as this side would have it, so an icon has its color and a color its icon.
-        EditUnit.ICON -> ConflictValue(CategoryText.iconName(category.icon)) { CategoryGlyph(category.icon, category.color) }
-        else -> ConflictValue(CategoryColor.knownOrNull(category.colorKey)?.let(CategoryText::colorName) ?: "Saved color") {
-            CategoryGlyph(category.icon, category.color)
+        EditUnit.ICON -> ConflictValue(CategoryText.iconName(category.icon)) { CategoryGlyph(category.icon, category.paint) }
+        else -> ConflictValue(CategoryPaint.knownOrNull(category.colorKey)?.let(CategoryText::colorName) ?: "Saved color") {
+            CategoryGlyph(category.icon, category.paint)
         }
     }
     return conflict.question.units.map {

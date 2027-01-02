@@ -20,6 +20,7 @@ import app.dayflow.sync.rules.freeCategoryName
 import app.dayflow.sync.rules.mergeUnit
 import app.dayflow.sync.rules.replacementOf
 import app.dayflow.sync.wire.Tombstone
+import app.dayflow.sync.wire.completed
 import app.dayflow.task.categoryNameKey
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -167,7 +168,7 @@ internal class RowPlan(
         if (gone.isEmpty()) return row
         if (gone.any { it.kind == CREATE } && rest.none { it.kind == CREATE }) return null
         if (row == null && rest.any { it.kind == DELETE }) return null
-        val base = row ?: gone.lastOrNull { it.kind == DELETE }?.let { StoredRow(local.image(it.seq), 0) } ?: return null
+        val base = row ?: gone.lastOrNull { it.kind == DELETE }?.let { StoredRow(completed(key.entity, local.image(it.seq)), 0) } ?: return null
         val changes = gone.filter { it.kind == UPDATE }.mapNotNull { it.columnName }.distinct().associateWith { column ->
             val stays = rest.lastOrNull { it.columnName == column }
             if (stays != null) stays.toValue else all.first { it.columnName == column }.fromValue

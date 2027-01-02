@@ -282,6 +282,19 @@ class WeeklyPlannerViewModel(
      */
     private var searchShown: List<Task>? = null
 
+    /** The tasks of the goal whose details show ([showGoalTasks]), which count as shown in the same way. */
+    private var goalShown: List<Task> = emptyList()
+
+    /**
+     * The goal form on the Goals screen holds changes. A task from a reminder then opens over it instead of leaving Goals,
+     * because leaving Goals gives the form up. Told by the root.
+     */
+    internal var hasGoalFormBehind: Boolean = false
+
+    /** The goal that a restored editor was opened from, for the root to open again ([onGoalOpened]). */
+    internal var goalToOpen: GoalId? by mutableStateOf(null)
+        private set
+
     /** The last stored Show completed value and collapsed set (V2 section 3); the UI shows them plus pending writes. */
     private var storedShowCompleted = true
     private var storedCollapsed: Set<CategoryId> = emptySet()
@@ -1039,11 +1052,15 @@ class WeeklyPlannerViewModel(
 
     fun showNextWeek() = selectWeek { uiState.selectedWeek.next() }
 
-    /** The account's data has arrived in a planner that was closed: it opens on Weekly, wherever it was left before (V3-16). */
-    fun showPlannerStart() {
-        setDestination(PlannerDestination.Week)
-        syncToday()
-        showCurrentWeek()
+    /** Shows Goals for its kept form, once the kept task is open: that one, and a task's details, stay on top of it. */
+    internal suspend fun showGoalForm() {
+        draftReady.await()
+        setDestination(PlannerDestination.Goals, keepsDetail = true)
+    }
+
+    /** The root has opened [goalToOpen], or something else is open there already. */
+    internal fun onGoalOpened() {
+        goalToOpen = null
     }
 
     internal fun showCurrentWeek() = selectWeek { current -> current }
@@ -1251,6 +1268,16 @@ class WeeklyPlannerViewModel(
         if (uiState.editor != null || uiState.detail != null) return
         val week = if (uiState.destination == PlannerDestination.Inbox) null else uiState.selectedWeek
         openEditor(EditorTarget.New, EditorFields("", category, "", week), requestsTitleFocus = true)
+    }
+
+    /**
+     * A goal's "Create task" (D-228): the normal editor with [goal] chosen, the current week set and no category. Saving returns
+     * to the goal. Ignored while an editor or details page is open.
+     */
+    fun startTaskForGoal(goal: GoalId) {
+        if (uiState.editor != null || uiState.detail != null) return
+        openEditor(EditorTarget.New, EditorFields("", null, "", uiState.currentWeek, goalId = goal), requestsTitleFocus = true)
+        updateEditor { it.copy(clearedCategory = NO_CATEGORY) }
     }
 
     /**
@@ -2430,6 +2457,7 @@ class WeeklyPlannerViewModel(
             is PlannerMessage.CompletionFailed ->
                 changeCompletion(message.taskId, message.title, message.completed, message.choice)
             is PlannerMessage.TaskMissing -> Unit
+            is PlannerMessage.TaskCreated -> Unit
             // Skipped while an editor is open (on any task) or while the task's delete is already pending again. While
             // its completion is pending, nothing is deleted now; the Retry is offered again when the completion ends.
             is PlannerMessage.DeletionFailed -> when {
@@ -2790,6 +2818,7 @@ class WeeklyPlannerViewModel(
             ?: uiState.review.loadedTasks.firstOrNull { it.id == id }
             ?: (uiState.history as? HistoryState.Loaded)?.entries?.firstOrNull { it.task.id == id }?.task
             ?: searchShown?.firstOrNull { it.id == id }
+            ?: goalShown.firstOrNull { it.id == id }
     }
 
     /**
@@ -2800,6 +2829,11 @@ class WeeklyPlannerViewModel(
     fun showSearchResults(tasks: List<Task>?) {
         searchShown = tasks
         releaseDeletedNoLongerShown()
+    }
+
+    /** The tasks of the goal whose details show, pushed by the root; none when it closes. They join [shownTask]. */
+    fun showGoalTasks(tasks: List<Task>) {
+        goalShown = tasks
     }
 
     /**
@@ -2855,10 +2889,10 @@ class WeeklyPlannerViewModel(
      * history is observed only while it shows. The week picker, the details page, the category chooser and the week
      * chooser close (a running move keeps its chooser).
      */
-    private fun setDestination(destination: PlannerDestination) {
+    private fun setDestination(destination: PlannerDestination, keepsDetail: Boolean = false) {
         val old = uiState.destination
         if (uiState.weekPicker != null) uiState = uiState.copy(weekPicker = null)
-        if (uiState.detail != null) uiState = uiState.withDetailClosed()
+        if (uiState.detail != null && !keepsDetail) uiState = uiState.withDetailClosed()
         if (destination == old) return
         // A pending "{title} completed" belongs to the list being left; it is never spoken on return (N2).
         if (uiState.hiddenCompletion != null) uiState = uiState.copy(hiddenCompletion = null)
@@ -3147,13 +3181,16 @@ class WeeklyPlannerViewModel(
 
     /**
      * Shows [task] where it lives, then opens its details page (a reminder tap, D-64): its week on the weekly planner, or
-     * the Backlog; that tab is the page's origin. Any editor, details page, sheet or list dialog closes first.
+     * the Backlog; that tab is the page's origin. Any editor, details page, sheet or list dialog closes first. Over a goal form
+     * with changes it opens in place ([hasGoalFormBehind]).
      */
     private fun showInDetail(task: Task) {
         uiState = uiState.withEditorClosed().withDetailClosed()
             .copy(deleteConfirmation = null, isCategoryChooserOpen = false, subtaskChoice = null)
         val week = task.weekStart
-        if (week == null) {
+        if (hasGoalFormBehind && uiState.destination == PlannerDestination.Goals) {
+            return openDetail(task)
+        } else if (week == null) {
             setDestination(PlannerDestination.Inbox)
         } else {
             setDestination(PlannerDestination.Week)
@@ -3467,6 +3504,9 @@ class WeeklyPlannerViewModel(
         val week = saved.weekStart
         val onWeek = uiState.destination == PlannerDestination.Week
         when {
+            // A goal's "Create task": back to the goal, which lists it (D-228).
+            uiState.destination == PlannerDestination.Goals && uiState.editor?.target == EditorTarget.New ->
+                uiState = uiState.withEditorClosed().copy(message = PlannerMessage.TaskCreated(nextMessageId()))
             week == null ->
                 if (weekChanged && uiState.destination != PlannerDestination.Inbox) {
                     val message = PlannerMessage.SavedToInbox(nextMessageId(), saved.id)
@@ -3902,7 +3942,7 @@ class WeeklyPlannerViewModel(
             openEditor(
                 target = EditorTarget.New,
                 fields = fields,
-                initial = EditorFields("", draft.initialCategory, "", draft.initialWeekStart),
+                initial = EditorFields("", draft.initialCategory.chosenOrNull(), "", draft.initialWeekStart),
                 newTaskId = draft.newTaskId,
                 moreExpanded = draft.moreExpanded,
                 fromDetail = toParent,
@@ -3911,6 +3951,7 @@ class WeeklyPlannerViewModel(
                 removedSubtasks = draft.removedItems,
                 conversion = draft.conversion,
             )
+            if (draft.category == NO_CATEGORY) updateEditor { it.copy(clearedCategory = NO_CATEGORY) }
             conflictEdit = draft.conflict
             return
         }
@@ -3999,6 +4040,7 @@ class WeeklyPlannerViewModel(
             EditorReturn.DETAIL, null -> tabDestination
         }
         setDestination(destination)
+        if (origin == EditorReturn.GOALS) goalToOpen = draft.goalId
         val listId = draft.listId
         if (origin == EditorReturn.LIST_DETAIL && listId != null) {
             uiState = uiState.copy(listOpenRequest = ListOpenRequest(nextRequestId(), listId))
@@ -4008,7 +4050,7 @@ class WeeklyPlannerViewModel(
     private fun draftFields(draft: EditorDraft, task: Task?): EditorFields =
         EditorFields(
             title = draft.title,
-            category = draft.category,
+            category = draft.category.chosenOrNull(),
             notes = draft.notes,
             week = draft.weekStart,
             dueDate = draft.dueDate,
@@ -4091,9 +4133,15 @@ private fun EditorDraft.typed(): EditorDraft = copy(
 /** A save or delete is waiting for storage; the editor ignores edits, closing and further writes meanwhile. */
 private val TaskEditorState.isBusy: Boolean get() = isSaving || isDeleting
 
+/** What the draft of a task without a category holds in its place: a goal's new task starts without one (D-228). Never stored with a task. */
+internal val NO_CATEGORY = CategoryId("none")
+
+private fun CategoryId.chosenOrNull(): CategoryId? = takeUnless { it == NO_CATEGORY }
+
 /**
- * Whether [this] destination draws the open-subtasks dialog ([WeeklyPlannerUiState.subtaskChoice]): Weekly, Backlog and
- * Search (V2 section 3).
+ * Whether [this] destination draws the open-subtasks dialog ([WeeklyPlannerUiState.subtaskChoice]): Weekly, Backlog,
+ * Search (V2 section 3) and Goals.
  */
 private val PlannerDestination.drawsSubtaskChoice: Boolean
-    get() = this == PlannerDestination.Week || this == PlannerDestination.Inbox || this == PlannerDestination.Search
+    get() = this == PlannerDestination.Week || this == PlannerDestination.Inbox || this == PlannerDestination.Search ||
+        this == PlannerDestination.Goals

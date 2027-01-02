@@ -10,3 +10,4 @@ breaking 20261219210000_google_mailbox
 compatible 20261220010000_planner
 compatible 20261220120000_sync_push
 compatible 20261223120000_migration_upload
+compatible 20270101120000_outcome_goals_account_names

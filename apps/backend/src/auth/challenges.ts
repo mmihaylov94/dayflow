@@ -13,9 +13,11 @@ interface GoogleAttempt {
   attemptHash: string;
   installationId: string;
   sub: string;
+  /** The display name of the verified token, kept until the mailbox is proven. */
+  name: string | null;
 }
 
-const noGoogle = { googleAttemptHash: null, googleEmail: null, googleSub: null, googleInstallationId: null };
+const noGoogle = { googleAttemptHash: null, googleEmail: null, googleSub: null, googleInstallationId: null, googleName: null };
 
 /** Every operation runs under the normalized email's transaction lock. */
 @Injectable()
@@ -65,6 +67,7 @@ export class Challenges {
         googleEmail: email,
         googleSub: google.sub,
         googleInstallationId: google.installationId,
+        googleName: google.name,
       } : noGoogle),
       codeHash: issue ? codeHash : null,
       expiresAt: new Date(now.getTime() + 10 * MINUTE),
@@ -78,7 +81,7 @@ export class Challenges {
     // rolling limits. Skip rows currently being updated by other transactions.
     if (purpose === 'verification') {
       await tx.$executeRaw`UPDATE email_challenges SET code_hash = NULL,
-        google_attempt_hash = NULL, google_email = NULL, google_sub = NULL, google_installation_id = NULL
+        google_attempt_hash = NULL, google_email = NULL, google_sub = NULL, google_installation_id = NULL, google_name = NULL
         WHERE (email_key, purpose) IN
           (SELECT email_key, purpose FROM email_challenges WHERE google_attempt_hash IS NOT NULL
            AND expires_at <= ${now} ORDER BY expires_at LIMIT 32 FOR UPDATE SKIP LOCKED)`;
@@ -90,7 +93,7 @@ export class Challenges {
     return issue ? code : null;
   }
 
-  async consume(tx: Tx, email: string, purpose: Purpose, code: string, proofValid: boolean, google?: GoogleAttempt): Promise<Proof> {
+  async consume(tx: Tx, email: string, purpose: Purpose, code: string, proofValid: boolean, google?: Omit<GoogleAttempt, 'name'>): Promise<Proof> {
     const where = { emailKey_purpose: this.key(email, purpose) };
     const row = await tx.emailChallenge.findUnique({ where });
     const now = this.clock.now();

@@ -111,6 +111,9 @@ class RestoreCoordinator(val dataEpoch: StateFlow<Long>, private val clock: Cloc
     /** Has every open editor store its draft, and says what came of it: of several, the answer that needs the most care. */
     suspend fun flushDraft(): DraftFlush = editors.value.maxOfOrNull { it.store() } ?: DraftFlush.NOTHING
 
+    /** As [flushDraft], for a planner that is taken down ([OpenEditor.keep]). */
+    internal suspend fun keepDrafts(): DraftFlush = editors.value.maxOfOrNull { it.keep() } ?: DraftFlush.NOTHING
+
     /** Whether an editor holds something that is only on the screen. For any thread; it waits for nothing. */
     val hasUnstoredText: Boolean get() = editors.value.any { it.hasUnstoredText }
 

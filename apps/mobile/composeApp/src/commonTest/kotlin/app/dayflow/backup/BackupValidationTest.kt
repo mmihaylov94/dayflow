@@ -291,6 +291,36 @@ class BackupValidationTest {
         assertValid(base.copy(goals = base.goals + goal("g9", kind = "numeric", target = 99_999_999_999, current = 1)))
     }
 
+    /** An outcome has no amounts, a known status and dates that fit; no other kind has any of its details. */
+    @Test
+    fun anOutcomeMustHaveWhatOnlyAnOutcomeHas() {
+        val base = populatedSnapshot()
+        val outcome = goal("g9", kind = "outcome", target = 0)
+        for ((start, target) in listOf(null to null, "2027-01-04" to null, null to "2027-01-04", "2027-01-04" to "2027-01-04", "2027-01-04" to "2027-01-05")) {
+            assertValid(base.copy(goals = base.goals + outcome.copy(startDate = start, targetDate = target)))
+        }
+        for (status in listOf("active", "paused", "achieved")) assertValid(base.copy(goals = base.goals + outcome.copy(status = status)))
+        // Like a task's notes, a text is kept as it is.
+        assertValid(base.copy(goals = base.goals + outcome.copy(description = " ", plan = "x".repeat(10_001))))
+        listOf(
+            outcome.copy(targetHundredths = 100),
+            outcome.copy(unit = "km"),
+            outcome.copy(currentHundredths = -1),
+            outcome.copy(status = "late"),
+            outcome.copy(startDate = "2027-01-05", targetDate = "2027-01-04"),
+            outcome.copy(startDate = "2027-02-30"),
+            outcome.copy(targetDate = "soon"),
+            goal("g9").copy(status = "paused"),
+            goal("g9").copy(description = "Text"),
+            goal("g9", kind = "numeric").copy(plan = "Text"),
+            goal("g9", kind = "numeric").copy(startDate = "2027-01-04"),
+            goal("g9").copy(targetDate = "2027-01-04"),
+        ).forEach { bad ->
+            val problem = problemOf(base.copy(goals = base.goals + bad))
+            assertEquals("goals", assertIs<BackupProblem.InvalidContent>(problem).section, bad.toString())
+        }
+    }
+
     @Test
     fun draftItemsNeedADraftRow() {
         val base = populatedSnapshot()

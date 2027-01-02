@@ -2,27 +2,29 @@ package app.dayflow.planner
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -38,54 +40,38 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.CATEGORY_NAME_MAX_CODE_POINTS
-import app.dayflow.task.CategoryColor
-import app.dayflow.task.CategoryIcon
 import app.dayflow.task.countCodePoints
 import app.dayflow.theme.CategoryGlyph
-import app.dayflow.theme.categoryTint
+import app.dayflow.theme.categorySwatch
 import app.dayflow.theme.isDayflowDark
-import app.dayflow.theme.swatchCheckColor
 import kotlinx.coroutines.delay
-
-/** A swatch or icon cell: the 48 dp touch target both grids use. */
-private val ChoiceCell = 48.dp
-
-/** The gap between grid cells, both ways. */
-private val ChoiceGap = 4.dp
-
-/**
- * The columns of the color and icon grids for [contentWidth] (V2.1, D-187): as many 48 dp cells with 4 dp gaps as fit,
- * from 4 (a narrow window or large display size) to 8 (a tablet), so the two grids line up.
- */
-internal fun categoryChoiceColumns(contentWidth: Dp): Int =
-    ((contentWidth + ChoiceGap) / (ChoiceCell + ChoiceGap)).toInt().coerceIn(4, 8)
 
 /**
  * The full-screen Create category / Edit category editor (V2.1, D-187), built like the goal and task editors: the plum
@@ -93,14 +79,12 @@ internal fun categoryChoiceColumns(contentWidth: Dp): Int =
  * top right ([onDelete], the usual delete flow, its dialogs shown over the editor), one scrolling column, and Cancel with
  * Create or Save ([EditorActions], "Saving…" while it writes) pinned at the bottom above the navigation bar or the
  * keyboard. The column, top to bottom: the live preview (the icon in its color beside the trimmed name, decorative
- * because the choices are announced); the "Name" field (sentence capitalization; Done hides the keyboard, it does not
- * save) whose supporting text is the "n/40" counter or the error as a polite live region; "Color", the 32 named swatches;
- * and "Icon", the 96 icons under their group headings, drawn in the shown color. Both grids are single-select radio
- * groups ([categoryChoiceColumns] columns). A stored color key that is not in the vocabulary selects no swatch, shows
- * "None selected" and a help line, and previews as Plum (AC3.10); an unknown icon key selects no icon and previews as
- * Label. While it saves or a delete runs ([isDeleting]) every control is disabled. The top bar's Back and Cancel call
- * [onRequestClose]; system Back calls [onBack] (the ViewModel's ordered back). The Name field takes focus once, on
- * Create only.
+ * because the rows below say the same); the "Name" field (sentence capitalization; Done hides the keyboard, it does not
+ * save) whose supporting text is the "n/40" counter or the error as a polite live region; and the "Icon" and "Color" rows
+ * with the current value, which open [CategoryIconDialog] and [CategoryColorDialog] (D-220). A stored icon or color key the
+ * app does not know reads "Shown as Label" or "Shown as Plum" and is kept until another is applied (AC3.10). While it saves or
+ * a delete runs ([isDeleting]) every control is disabled. The top bar's Back and Cancel call [onRequestClose]; system Back
+ * calls [onBack] (the ViewModel's ordered back). The Name field takes focus once, on Create only.
  */
 @Composable
 internal fun CategoryEditorScreen(
@@ -110,8 +94,7 @@ internal fun CategoryEditorScreen(
     backHandler: PlatformBackHandler,
     onBack: () -> Unit,
     onNameChange: (String) -> Unit,
-    onSelectIcon: (CategoryIcon) -> Unit,
-    onSelectColor: (CategoryColor) -> Unit,
+    pickers: CategoryPickerActions,
     onSave: () -> Unit,
     onRequestClose: () -> Unit,
     onDelete: () -> Unit,
@@ -155,7 +138,7 @@ internal fun CategoryEditorScreen(
                 .consumeWindowInsets(innerPadding)
                 .verticalScroll(rememberScrollState()),
         ) {
-            BoxWithConstraints(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .wrapContentWidth()
@@ -163,15 +146,38 @@ internal fun CategoryEditorScreen(
                     .fillMaxWidth()
                     .padding(16.dp),
             ) {
-                val columns = categoryChoiceColumns(maxWidth)
-                Column {
-                    CategoryPreview(editor)
-                    CategoryNameField(editor, enabled, onNameChange)
-                    ColorChoices(editor, enabled, columns, onSelectColor)
-                    IconChoices(editor, enabled, columns, onSelectIcon)
+                CategoryPreview(editor)
+                CategoryNameField(editor, enabled, onNameChange)
+                Spacer(Modifier.height(12.dp))
+                PickerRow(
+                    label = CategoryText.ICON,
+                    value = CategoryText.shownIconName(editor.icon),
+                    tag = PlannerTestTags.CATEGORY_ICON_ROW,
+                    enabled = enabled,
+                    onOpen = pickers::openIconPicker,
+                ) { CategoryGlyph(editor.shownIcon, editor.shownColor) }
+                Spacer(Modifier.height(12.dp))
+                PickerRow(
+                    label = CategoryText.COLOR,
+                    value = CategoryText.shownColorName(editor.color),
+                    tag = PlannerTestTags.CATEGORY_COLOR_ROW,
+                    enabled = enabled,
+                    onOpen = pickers::openColorPicker,
+                ) {
+                    Box(
+                        Modifier
+                            .size(24.dp)
+                            .background(categorySwatch(editor.shownColor, isDayflowDark()), CircleShape)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    )
                 }
             }
         }
+    }
+    when (val picker = editor.picker) {
+        null -> Unit
+        is CategoryPicker.Icons -> CategoryIconDialog(picker, editor.shownColor, pickers)
+        is CategoryPicker.Colors -> CategoryColorDialog(picker, editor.shownIcon, pickers)
     }
 }
 
@@ -193,14 +199,15 @@ internal fun CategoryDiscardDialog(onDiscard: () -> Unit, onKeepEditing: () -> U
 
 /**
  * The "Name" field: single line, sentence capitalization, IME Done hides the keyboard (Save is pinned below and the
- * choices follow, D-187). The supporting text is the "n/40" counter or the error, a polite live region. It takes focus
+ * rows follow, D-187). The supporting text is the "n/40" counter or the error, a polite live region. It takes focus
  * once on Create (kept across rotation, so it is not taken again).
  */
 @Composable
 private fun CategoryNameField(editor: CategoryEditorState, enabled: Boolean, onNameChange: (String) -> Unit) {
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    var focusTaken by rememberSaveable { mutableStateOf(false) }
+    // An editor that returns after process death with an open dialog leaves the keyboard closed behind it.
+    var focusTaken by rememberSaveable { mutableStateOf(editor.picker != null) }
     if (editor.id == null && !focusTaken) {
         LaunchedEffect(Unit) {
             delay(1)
@@ -261,129 +268,60 @@ private fun CategoryPreview(editor: CategoryEditorState) {
     }
 }
 
-/** A choice heading ("Color", "Icon"), with an optional [detail] beside it that is not announced. */
-@Composable
-private fun ChoiceHeading(text: String, detail: String? = null) {
-    Row(Modifier.padding(top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-        Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-        if (detail != null) {
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp).clearAndSetSemantics {},
-            )
-        }
-    }
-}
-
 /**
- * [items] in rows of [columns] weighted cells (at least 48 dp each) with 4 dp gaps both ways; the last row is padded
- * with spacers so every cell has the same width. Plain rows, not a lazy grid: the editor's one column scrolls.
+ * One choice of the editor: its [label], the chosen value as a picture and a name, and a chevron. TalkBack reads both texts. It
+ * opens a dialog, so a text field behind it gives up the keyboard first.
  */
 @Composable
-private fun <T> ChoiceGrid(items: List<T>, columns: Int, modifier: Modifier = Modifier, cell: @Composable (T, Modifier) -> Unit) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ChoiceGap)) {
-        items.chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ChoiceGap)) {
-                row.forEach { item -> cell(item, Modifier.weight(1f).heightIn(min = ChoiceCell)) }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+private fun PickerRow(label: String, value: String, tag: String, enabled: Boolean, onOpen: () -> Unit, picture: @Composable () -> Unit) {
+    val focusManager = LocalFocusManager.current
+    val interactions = remember { MutableInteractionSource() }
+    val hasFocus by interactions.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(shape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .testTag(tag)
+            .clickable(interactions, LocalIndication.current, enabled, role = Role.Button) {
+                if (!hasFocus) focusManager.clearFocus()
+                onOpen()
             }
-        }
-    }
-}
-
-/**
- * The 32 swatches, single select: each a 48 dp radio named by [CategoryText.colorName] (tagged
- * [PlannerTestTags.categoryColorSwatch]), a 32 dp dot in its tint, with a check and a 40 dp ring when selected. None is
- * selected while [CategoryEditorState.color] is null; the heading then reads "None selected" and a help line follows.
- */
-@Composable
-private fun ColorChoices(editor: CategoryEditorState, enabled: Boolean, columns: Int, onSelect: (CategoryColor) -> Unit) {
-    val dark = isDayflowDark()
-    ChoiceHeading(CategoryText.COLOR, editor.color?.let(CategoryText::colorName) ?: CategoryText.NO_COLOR_SELECTED)
-    ChoiceGrid(CategoryColor.entries, columns, Modifier.selectableGroup()) { color, cellModifier ->
-        val selected = editor.color == color
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = cellModifier
-                .clip(RoundedCornerShape(12.dp))
-                .testTag(PlannerTestTags.categoryColorSwatch(color.key))
-                .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(color) })
-                .semantics { contentDescription = CategoryText.colorName(color) },
+            .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(32.dp).background(categoryTint(color, dark), CircleShape),
-                ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = PlannerIcons.Check,
-                            contentDescription = null,
-                            tint = swatchCheckColor(dark),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            }
+            picture()
+            Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
         }
-    }
-    if (editor.id != null && editor.color == null) {
-        Text(
-            text = CategoryText.UNKNOWN_COLOR_HELP,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        Icon(PlannerIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
+private class ReopenedEditor(val saved: String?)
+
+private fun reopenedEditorSaver(viewModel: CategoriesViewModel) = Saver<ReopenedEditor, String>(
+    save = { viewModel.savedEditor().orEmpty() },
+    restore = { ReopenedEditor(it.ifEmpty { null }) },
+)
+
 /**
- * The 96 icons, single select, under their group headings ([CategoryText.groupName]: subtle, `labelMedium`, announced as
- * headings): each a 48 dp radio named by [CategoryText.iconName] (tagged [PlannerTestTags.categoryIconOption]) and drawn
- * in the shown color, with the neutral fill and a 2 dp ring when selected. One radio group across every heading.
+ * Ties the editor to the app, always composed: after process death the editor returns with everything typed and picked and with
+ * its open dialog, and [onOpenCategories] shows the screen it belongs to.
  */
 @Composable
-private fun IconChoices(editor: CategoryEditorState, enabled: Boolean, columns: Int, onSelect: (CategoryIcon) -> Unit) {
-    Spacer(Modifier.size(12.dp))
-    ChoiceHeading(CategoryText.ICON)
-    Column(Modifier.fillMaxWidth().selectableGroup()) {
-        CategoryIcon.entries.groupBy { it.group }.forEach { (group, icons) ->
-            Text(
-                text = CategoryText.groupName(group),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
-            )
-            ChoiceGrid(icons, columns) { icon, cellModifier ->
-                val selected = editor.icon == icon
-                val shape = RoundedCornerShape(12.dp)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = cellModifier
-                        .clip(shape)
-                        .then(
-                            if (selected) {
-                                Modifier
-                                    .background(MaterialTheme.colorScheme.surfaceVariant, shape)
-                                    .border(2.dp, MaterialTheme.colorScheme.onSurface, shape)
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .testTag(PlannerTestTags.categoryIconOption(icon.key))
-                        .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(icon) })
-                        .semantics { contentDescription = CategoryText.iconName(icon) },
-                ) {
-                    CategoryGlyph(icon, editor.shownColor)
-                }
-            }
-        }
+internal fun CategoryEditorEffect(viewModel: CategoriesViewModel, onOpenCategories: () -> Unit) {
+    val reopened = rememberSaveable(saver = reopenedEditorSaver(viewModel)) { ReopenedEditor(null) }
+    val openCategories by rememberUpdatedState(onOpenCategories)
+    LaunchedEffect(Unit) {
+        if (reopened.saved != null && viewModel.restoreEditor(reopened.saved)) openCategories()
     }
 }

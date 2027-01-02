@@ -1,19 +1,21 @@
 package app.dayflow.backup
 
+import app.dayflow.goals.GoalStatus
 import app.dayflow.task.CategoryColor
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
 
 /*
- * The backup's rows (format version 3): column-faithful copies of the Room schema v14 rows without their derived
+ * The backup's rows (format version 4): column-faithful copies of the Room schema v17 rows without their derived
  * columns (search keys and the category name key, rebuilt on restore), with camelCase names and the stored primitive
  * values (strings as stored, instants as epoch milliseconds, booleans as stored). Copying rows rather than domain
  * objects keeps legacy values lossless (a `shopping` list kind, a v9 draft's null priority, unused trip rows).
  *
- * Every key is required in the file (M2): the codec's shape check rejects a missing key before decoding, so the one
- * Kotlin default ([CategoryRecord.color], for source compatibility) never fills in a value from a file. Nullable
- * properties are written as explicit nulls and must be present. Format version 2 files are decoded with the frozen
- * `backup/v2` classes and format version 1 files with `backup/v1`; these classes are the current format only.
+ * Every key is required in the file (M2): the codec's shape check rejects a missing key before decoding, so the
+ * Kotlin defaults ([CategoryRecord.color] and the outcome fields of [GoalRecord], for source compatibility) never fill in a
+ * value from a file. Nullable
+ * properties are written as explicit nulls and must be present. Files of format versions 1 to 3 are decoded
+ * with the frozen `backup/v1`, `backup/v2` and `backup/v3` classes; these classes are the current format only.
  */
 
 /** A `tasks` row (`TaskEntity`). */
@@ -196,8 +198,8 @@ data class DraftRemovedItemRecord(
 
 /**
  * A `categories` row without its derived `name_key`. [icon] is the stored icon key (an unknown key reads as the
- * default icon). [color] (format version 3) is the stored color key: a well-typed key that is not one of the 32 is
- * kept and renders as Plum (Q1, AC3.10); a missing or non-string `color` is refused by the codec. A format 1 or 2 file
+ * default icon). [color] (format version 3) is the stored color key: one of the 32 names or, since version 4, a
+ * custom color as `#RRGGBB`. Any other name is kept and renders as Plum (Q1, AC3.10); a missing or non-string `color` is refused by the codec. A format 1 or 2 file
  * gets Plum on upgrade. The Kotlin default only keeps existing constructor calls compiling.
  */
 @Serializable
@@ -219,7 +221,10 @@ data class CollapsedCategoryRecord(val categoryId: String)
 @Serializable
 data class AppPreferenceRecord(val key: String, val value: String)
 
-/** A `goals` row. Amounts are whole hundredths (`450` is 4.5), so they round-trip exactly; progress is not stored. */
+/**
+ * A `goals` row. Amounts are whole hundredths (`450` is 4.5), so they round-trip exactly; progress is not stored. The fields
+ * from [status] on belong to an outcome (version 4); the dates are `yyyy-MM-dd` or null.
+ */
 @Serializable
 data class GoalRecord(
     val id: String,
@@ -230,6 +235,11 @@ data class GoalRecord(
     val unit: String?,
     val createdAt: Long,
     val updatedAt: Long,
+    val status: String = GoalStatus.ACTIVE.id,
+    val description: String? = null,
+    val plan: String? = null,
+    val startDate: String? = null,
+    val targetDate: String? = null,
 )
 
 /** The recoverable editor draft: the row (or null when there is none), its items and its removed subtasks. */

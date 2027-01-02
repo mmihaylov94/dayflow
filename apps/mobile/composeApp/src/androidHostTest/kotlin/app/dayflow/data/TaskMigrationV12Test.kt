@@ -460,8 +460,8 @@ class TaskMigrationV12Test {
         val migrated = databases.open(name)
         assertEquals(6, migrated.count("categories"), "the upgrade ran before the stamp is raised")
         databases.close(migrated)
-        withFile(name) { it.execSQL("PRAGMA user_version = 17") }
-        assertEquals(17L, userVersion(name))
+        withFile(name) { it.execSQL("PRAGMA user_version = 18") }
+        assertEquals(18L, userVersion(name))
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> {
@@ -471,10 +471,10 @@ class TaskMigrationV12Test {
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
         assertTrue(
-            reasons.any { it.contains("from 17 to 16") && it.contains("migration", ignoreCase = true) },
-            "expected Room's missing-migration failure from 17 to 16 but got $reasons",
+            reasons.any { it.contains("from 18 to 17") && it.contains("migration", ignoreCase = true) },
+            "expected Room's missing-migration failure from 18 to 17 but got $reasons",
         )
-        assertEquals(17L, userVersion(name), "the stamp is untouched")
+        assertEquals(18L, userVersion(name), "the stamp is untouched")
         withFile(name) { connection ->
             assertEquals("8", connection.rows("SELECT COUNT(*) FROM tasks").single().single())
             assertEquals("6", connection.rows("SELECT COUNT(*) FROM categories").single().single())

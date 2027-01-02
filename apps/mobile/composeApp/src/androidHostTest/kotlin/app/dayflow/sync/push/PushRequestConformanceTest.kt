@@ -143,8 +143,10 @@ class PushRequestConformanceTest {
         fun complete(name: String): Pair<String, JsonElement>? = (change[name] as? JsonObject)
             ?.let { name to if ("replaced_by" in it) it else PlannerFixtures.complete(entity, it) }
         val revision = change.revision("baseRevision")?.let { JsonPrimitive(it) } ?: JsonNull
+        // The contract reads a create without an origin as the user's.
+        val origin = ("origin" to JsonPrimitive("user")).takeIf { change.string("kind") == CREATE && "origin" !in change }
         return JsonObject(
-            change - "opId" + listOfNotNull(complete("values"), complete("base"), ("baseRevision" to revision).takeIf { "baseRevision" in change }),
+            change - "opId" + listOfNotNull(origin, complete("values"), complete("base"), ("baseRevision" to revision).takeIf { "baseRevision" in change }),
         )
     }
 

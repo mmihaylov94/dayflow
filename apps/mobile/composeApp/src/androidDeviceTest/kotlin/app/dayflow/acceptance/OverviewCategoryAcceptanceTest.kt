@@ -25,6 +25,7 @@ import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
+import app.dayflow.task.paint
 import app.dayflow.testing.FakeCategoryOperations
 import app.dayflow.testing.FakePlannerPreferences
 import app.dayflow.testing.FakeTaskOperations
@@ -219,7 +220,7 @@ class OverviewCategoryAcceptanceTest {
         expandPastPlanned()
         assertEquals(CategoryColor.PLUM.key, colorKey("todayB"), "the seeded default")
 
-        runBlocking { categories.updateCategory(b.id, b.name, b.icon, CategoryColor.GREEN) }
+        runBlocking { categories.updateCategory(b.id, b.name, b.icon, CategoryColor.GREEN.paint) }
         rule.waitUntil(5_000) { hasCategoryLine("todayB") && colorKey("todayB") == CategoryColor.GREEN.key }
 
         assertEquals(CategoryColor.GREEN.key, colorKey("pastB"))

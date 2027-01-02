@@ -807,7 +807,8 @@ internal class AnswerPlan(
             val key = adjustment.key
             if (isBeingDeleted(key)) return@forEach
             val unit = MergeUnits.holding(key.entity, adjustment.field)?.name ?: adjustment.field
-            val asWished = adjustment.code == "category_replaced" && chosen != null && adjustment.value.text == chosen
+            val asWished = adjustment.code == "category_replaced" && chosen != null && adjustment.value.text == chosen ||
+                adjustment.code == "goal_deleted" && unlinksFromDeletedGoal(change, key)
             if (!asWished && !hasLaterChange(key, unit)) {
                 drafts += EntryDraft(
                     ConflictKind.NOTICE, adjustment.code, key, adjustment.field, asked(change, key, unit, adjustment.field), adjustment.value,
@@ -821,6 +822,12 @@ internal class AnswerPlan(
             if (row is ServerRow.Live) holds(row.copy(values = JsonObject(row.values + values)))
             else if (row == null) rewritten.getOrPut(key) { LinkedHashMap() } += values
         }
+    }
+
+    /** Whether [change] deletes a goal and takes task [key] off it. The server names every such link, also this device's own. */
+    private fun unlinksFromDeletedGoal(change: FrozenChange, key: RowKey): Boolean = change.ops.any { op ->
+        val link = op.units["goal_id"]?.takeIf { op.key == key && it.to == JsonNull }
+        link != null && change.ops.any { it.kind == DELETE && it.key == RowKey(SyncEntity.GOAL, link.from.text.orEmpty()) }
     }
 
     private fun asked(change: FrozenChange, key: RowKey, unit: String, field: String): JsonElement? {

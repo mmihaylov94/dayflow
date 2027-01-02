@@ -23,6 +23,8 @@ private class SelectableGoogle(private val google: GoogleIdentityProvider, priva
     override val isConfigured: Boolean get() = selected.isConfigured
 
     override suspend fun idToken(nonce: String): GoogleIdentityResult = selected.idToken(nonce)
+
+    override suspend fun forgetChoice() = selected.forgetChoice()
 }
 
 /**

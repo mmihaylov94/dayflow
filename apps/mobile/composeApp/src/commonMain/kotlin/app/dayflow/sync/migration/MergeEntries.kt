@@ -28,6 +28,7 @@ import app.dayflow.sync.rules.text
 import app.dayflow.sync.wire.ResultStatus
 import app.dayflow.sync.wire.UploadConflict
 import app.dayflow.sync.wire.UploadResult
+import app.dayflow.sync.wire.completed
 import app.dayflow.task.SortKeys
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
@@ -81,7 +82,7 @@ internal class MergeEntries(
         val drafts = ArrayList<EntryDraft>()
         conflict.result.conflicts.forEach { (name, server) ->
             val unit = MergeUnits.find(key.entity, name) ?: return@forEach
-            val local = uploaded[key]?.let(unit::valueIn) ?: return@forEach
+            val local = uploaded[key]?.completed(key.entity)?.let(unit::valueIn) ?: return@forEach
             // The server names every difference (M24). What an ordinary synchronization would not ask about needs no question here.
             if (mergeUnit(key.entity, name, unit.columnsOf(server), UnitChange(local, local)).outcome != UnitOutcome.CONFLICT) return@forEach
             if (unit.columns.any { it in changed } || local == seedOf(key)?.takeIf { it.keys.containsAll(unit.columns) }?.let(unit::valueIn)) return@forEach

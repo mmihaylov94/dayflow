@@ -10,7 +10,9 @@ internal class SyncUnit(val columns: List<String>)
 /**
  * A synchronized table. [entity] is its name on the wire and in `sync_outbox`; [units] are the columns captured by an
  * update; [createOnly] columns appear only in row images; [neverCaptured] ones nowhere, because each side derives them.
- * [untouchedOwner] is the column with the task whose untouched flag a user's change clears, if any.
+ * [untouchedOwner] is the column with the task whose untouched flag a user's change clears, if any. [added] are the
+ * columns a later schema added, with the text they hold in everything written without them: a row image, a queued change
+ * or a staged row of an app version that did not have them.
  */
 internal class SyncedTable(
     val table: String,
@@ -19,15 +21,17 @@ internal class SyncedTable(
     val createOnly: List<String>,
     val neverCaptured: List<String>,
     val untouchedOwner: String? = null,
+    val added: Map<String, String?> = emptyMap(),
 ) {
     /** The columns of a row image. */
     val imageColumns: List<String> get() = units.flatMap { it.columns } + createOnly
 }
 
 /**
- * Change capture (P-75, schema 16): the one list of synchronized tables and the triggers built from it. [install] runs in
- * the 15 to 16 migration and, before the default categories are seeded, when a database is created, so every file has the
- * same triggers. A later migration that rebuilds a synchronized table drops its triggers and must create them again.
+ * Change capture (P-75, schema 16): the one list of synchronized tables and the triggers built from it. [install] runs
+ * before the default categories are seeded, when a database is created. An upgraded file gets the same triggers: those of
+ * schema 16 from [SyncSchema16] in the 15 to 16 migration, then the changed ones from each later migration
+ * ([recreateTriggers]). A later migration that rebuilds a synchronized table drops its triggers and must create them again.
  *
  * While `sync_state.capture_enabled` is 0, as in every installation without an account, no trigger body runs. While it is
  * 1, a write without a `sync_tx_context` row aborts, and `user` and `generated` changes are written to the outbox.
@@ -99,25 +103,41 @@ internal object SyncSchema {
         SyncedTable(
             table = "goals",
             entity = "goal",
-            units = units("kind,target_hundredths,unit", "name", "current_hundredths"),
+            units = units(
+                "kind,target_hundredths,unit", "start_date,target_date", "name", "current_hundredths", "status", "description", "plan",
+            ),
             createOnly = listOf("created_at"),
             neverCaptured = listOf("updated_at"),
+            // Schema 17. A goal without them is no outcome, and these are what every such goal has.
+            added = mapOf("status" to "active", "description" to null, "plan" to null, "start_date" to null, "target_date" to null),
         ),
     )
 
     /** Inserts the `sync_state` row (capture off) and creates every trigger, on [connection] inside the caller's transaction. */
     fun install(connection: SQLiteConnection) {
+        install(connection, tables)
+    }
+
+    /** [install] with the [tables] of an earlier schema. */
+    fun install(connection: SQLiteConnection, tables: List<SyncedTable>) {
         connection.execSQL("INSERT INTO sync_state (id) VALUES ($SYNC_SINGLE_ROW_ID)")
-        triggerSql().values.forEach(connection::execSQL)
+        triggerSql(tables).values.forEach(connection::execSQL)
+    }
+
+    /** Replaces the six triggers of [table] with those of its current definition, inside the caller's transaction. */
+    fun recreateTriggers(connection: SQLiteConnection, table: String) {
+        val triggers = triggerSql(tables.filter { it.table == table })
+        triggers.keys.forEach { connection.execSQL("DROP TRIGGER IF EXISTS $it") }
+        triggers.values.forEach(connection::execSQL)
     }
 
     /** The `CREATE TRIGGER` statement of every trigger by name, six per table. */
-    fun triggerSql(): Map<String, String> = buildMap { tables.forEach { it.addTriggers(this) } }
+    fun triggerSql(tables: List<SyncedTable> = this.tables): Map<String, String> = buildMap { tables.forEach { it.addTriggers(this) } }
 
     private const val CAPTURING = "(SELECT capture_enabled FROM sync_state WHERE id = 1) = 1"
     private const val ORIGIN = "(SELECT origin FROM sync_tx_context WHERE id = 1)"
 
-    private fun units(vararg columns: String): List<SyncUnit> = columns.map { SyncUnit(it.split(',')) }
+    fun units(vararg columns: String): List<SyncUnit> = columns.map { SyncUnit(it.split(',')) }
 
     private fun SyncedTable.addTriggers(triggers: MutableMap<String, String>) {
         fun guard(event: String) {
@@ -193,9 +213,34 @@ internal object SyncSchema {
 }
 
 /**
+ * The tables and triggers of schema 16, for the 15 to 16 migration alone: that step runs before the later columns exist, so
+ * it can't use today's definition. Never changed again; a test pins the exact text of its triggers.
+ */
+internal object SyncSchema16 {
+    val tables: List<SyncedTable> = SyncSchema.tables.map { table -> if (table.entity == "goal") goals else table }
+
+    private val goals: SyncedTable
+        get() = SyncedTable(
+            table = "goals",
+            entity = "goal",
+            units = SyncSchema.units("kind,target_hundredths,unit", "name", "current_hundredths"),
+            createOnly = listOf("created_at"),
+            neverCaptured = listOf("updated_at"),
+        )
+}
+
+/**
  * The data step of the 15 -> 16 migration, run by Room inside its transaction after the eleven tables were created, so a
  * failure leaves the file at version 15. No existing row changes.
  */
 class Migration15To16Spec : AutoMigrationSpec {
-    override fun onPostMigrate(connection: SQLiteConnection) = SyncSchema.install(connection)
+    override fun onPostMigrate(connection: SQLiteConnection) = SyncSchema.install(connection, SyncSchema16.tables)
+}
+
+/**
+ * The data step of the 16 -> 17 migration, run by Room inside its transaction after `goals` got its five columns: the goal
+ * triggers now capture them. No existing row, queued change or row image changes, and the other triggers stay as they are.
+ */
+class Migration16To17Spec : AutoMigrationSpec {
+    override fun onPostMigrate(connection: SQLiteConnection) = SyncSchema.recreateTriggers(connection, "goals")
 }

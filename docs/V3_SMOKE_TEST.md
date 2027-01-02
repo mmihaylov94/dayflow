@@ -3,6 +3,11 @@
 The checks after the connected everyday app is installed on your phone, in stage F of the
 [staging runbook](STAGING_RUNBOOK.md#stage-f-phone-upgrade). You do them yourself, on your real planner.
 
+> **3.1.0.** Parts 1 and 2 expect a planner that opens without an account, and later parts use *Set up sync*,
+> *Sync now* and sync statuses. That was 3.0.0. [3.1.0](V3_1_SPEC.md) shows *Welcome to Dayflow* before the planner,
+> adds this device's tasks after sign-in and synchronizes by itself, without a status. Where a check says to tap
+> *Sync now*, bring the app to the front instead and wait a few seconds. *Sync conflicts* is now *Conflicting changes*.
+
 **Nothing here has been run.** The connected everyday app does not exist yet
 ([plan](V3_ACTIVATION.md)). Every "expect" is an expectation.
 

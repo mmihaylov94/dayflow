@@ -13,8 +13,8 @@ import androidx.room.PrimaryKey
  *   `index_categories_name_key` backs the repository's case-insensitive duplicate check.
  * - [icon] is a `CategoryIcon.key` (96 since V2.1, among them the seeded `work`, `eco`, `fitness_center`, `event`,
  *   `shopping_cart`, `auto_awesome` and the default `label`). A restored unknown key is stored as is and renders as Label.
- * - [color] is a `CategoryColor.key` (32 since V2.1, among them the original `plum`, `blue`, `teal`, `green`, `amber`,
- *   `coral`, `violet`, `slate`), TEXT NOT NULL DEFAULT 'plum' so the 13 -> 14 auto-migration gives every existing category Plum. A restored unknown key is
+ * - [color] is a `CategoryPaint.key`: one of the 32 `CategoryColor` names, or a custom color as `#RRGGBB` in capitals (D-220).
+ *   It is TEXT NOT NULL DEFAULT 'plum' so the 13 -> 14 auto-migration gives every existing category Plum. A restored unknown key is
  *   stored as is and renders as Plum. Every insert passes it explicitly (no Kotlin default).
  * - [sortKey] is the catalog order ([app.dayflow.task.SortKeys], ordered by key then id). A create or a move writes the
  *   one row it is about and a delete renumbers nothing; the visible position is the row's rank in that order.

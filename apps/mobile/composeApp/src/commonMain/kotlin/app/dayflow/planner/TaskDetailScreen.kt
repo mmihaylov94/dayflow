@@ -64,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import app.dayflow.PlatformBackHandler
 import app.dayflow.task.Category
 import app.dayflow.task.ChecklistItem
-import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
 import app.dayflow.theme.CategoryGlyph
@@ -73,6 +72,7 @@ import app.dayflow.task.TaskPriority
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
+import app.dayflow.task.categoryPaint
 import kotlin.math.roundToInt
 import kotlinx.datetime.LocalDate
 
@@ -231,12 +231,12 @@ private fun DetailContent(
     val dates = LocalTaskDateFormat.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         // The category icon in its colour (AC3.4); decorative, the name follows.
-        val color = categories.categoryColor(task.categoryId)
+        val paint = categories.categoryPaint(task.categoryId)
         CategoryGlyph(
             icon = categories.categoryIcon(task.categoryId),
-            color = color,
+            paint = paint,
             size = 18.dp,
-            modifier = Modifier.semantics { categoryColorKey = color.key },
+            modifier = Modifier.semantics { categoryColorKey = paint.key },
         )
         Text(
             text = categories.categoryName(task.categoryId),

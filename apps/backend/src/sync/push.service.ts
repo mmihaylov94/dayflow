@@ -15,7 +15,7 @@ import type { PrismaClient } from '../generated/prisma/client.js';
 import { Planner } from '../planner/planner.module.js';
 import { type BatchKey, expired, findProcessed, type ProcessedBatch, requestHash, storeProcessed } from './idempotency.js';
 import { Batch, type SyncResult, type WireChange } from './operations.js';
-import { checkBatchSize, MAX_CHANGES, MAX_GROUP_CHANGES, MAX_INTENT_BYTES } from './protocol.js';
+import { checkBatchSize, MAX_CHANGES, MAX_GROUP_CHANGES, MAX_INTENT_BYTES, requireAccountProtocol } from './protocol.js';
 
 /** A push body that passed the contract schema and the envelope rules. */
 export interface PushBody {
@@ -27,6 +27,8 @@ export interface PushBody {
 
 export interface PushRequest {
   authorization: string | undefined;
+  /** The request's checked `Dayflow-Sync-Protocol`. */
+  protocol: number;
   dataGeneration: number;
   body: PushBody;
   requestId: string;
@@ -60,7 +62,7 @@ export class PushService {
   /** Returns the exact response bytes: new ones, stored in the same transaction, or a replay. */
   async push(request: PushRequest): Promise<Buffer> {
     const begun = performance.now();
-    const { authorization, dataGeneration, body, requestId } = request;
+    const { authorization, protocol, dataGeneration, body, requestId } = request;
     const hash = requestHash(body);
     // F002 §A4 item 2: whether the callback ran (P2028 before it is maxWait) and, once
     // authenticated, the record key that the follow-up lookup reads.
@@ -72,6 +74,7 @@ export class PushService {
         // Takes lockAccount itself; no advisory locks.
         const { accountId, installationId, account } = await this.sessions.authenticateForSync(tx, authorization);
         if (account.purgeAt) throw new ProblemException('account_deleted');
+        requireAccountProtocol(protocol, account);
         if (body.deviceId !== installationId) throw new ProblemException('invalid', undefined, [{ field: 'deviceId', code: 'mismatch' }]);
         const reset = () => new ProblemException('resetRequired', undefined, undefined,
           { extensions: { dataGeneration: account.dataGeneration, accountId } });

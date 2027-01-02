@@ -17,6 +17,7 @@ import app.dayflow.account.GoogleIdentityResult
 import app.dayflow.account.GoogleNoncePurpose
 import app.dayflow.account.LeaveOutcome
 import app.dayflow.account.PendingWipe
+import app.dayflow.account.PlannerAccess
 import app.dayflow.account.Session
 import app.dayflow.account.SetupExit
 import app.dayflow.account.SignInMethod
@@ -50,6 +51,8 @@ class FakeAuthApi : AuthApi {
     var confirmReset: AuthResult<Unit> = AuthResult.Ok(Unit)
     var signOut: AuthResult<Unit> = AuthResult.Ok(Unit)
     var account: AuthResult<Account> = AuthResult.Ok(Account(ACCOUNT_A, "sam@example.invalid"))
+    /** Null: the account as it is, with the name that was sent. */
+    var updateAccount: AuthResult<Account>? = null
     var nonces = 0
     var nonce: (() -> AuthResult<String>) = { AuthResult.Ok("nonce-${++nonces}") }
     var google: AuthResult<SignInOutcome> = AuthResult.Ok(SignInOutcome.Verified(session()))
@@ -71,7 +74,7 @@ class FakeAuthApi : AuthApi {
         return result()
     }
 
-    override suspend fun register(email: String, password: String) = answer("register $email $password") { register }
+    override suspend fun register(email: String, password: String, name: String) = answer("register $email $password $name") { register }
     override suspend fun verifyEmail(email: String, password: String, code: String, installationId: String) =
         answer("verify-email $email $password $code $installationId") { verifyEmail }
     override suspend fun resendCode(email: String) = answer("resend $email") { resend }
@@ -82,6 +85,9 @@ class FakeAuthApi : AuthApi {
         answer("reset-confirm $email $code $newPassword") { confirmReset }
     override suspend fun signOut(token: String) = answer("sign-out $token") { signOut }
     override suspend fun account(token: String) = answer("account $token") { account }
+    override suspend fun updateAccount(token: String, name: String) = answer("update-account $token $name") {
+        updateAccount ?: (account as? AuthResult.Ok)?.value?.let { AuthResult.Ok(Account(it.accountId, it.email, name)) } ?: account
+    }
     override suspend fun googleNonce() = answer("nonce") { nonce() }
     override suspend fun googleSignIn(idToken: String, nonce: String, installationId: String) =
         answer("google $idToken $nonce $installationId") { google }
@@ -116,13 +122,20 @@ class FakeCredentialStore(var credential: StoredCredential = StoredCredential.No
     var failsToSave = false
     var failsToClear = false
 
+    /** What a look finds while the disk or Keystore fails for now; null: [credential]. */
+    var unreadable: StoredCredential.Unreadable? = null
+    var beforeLoad: suspend () -> Unit = {}
+
     /** Runs inside [save] before anything is stored. */
     var beforeSave: suspend () -> Unit = {}
 
     val session: StoredSession? get() = (credential as? StoredCredential.Active)?.session
 
     override suspend fun installationId() = installation
-    override suspend fun load() = credential
+    override suspend fun load(): StoredCredential {
+        beforeLoad()
+        return unreadable ?: credential
+    }
 
     override suspend fun save(session: StoredSession) {
         beforeSave()
@@ -154,11 +167,17 @@ class FakeAccountBindings(
 /** A [GoogleIdentityProvider] that answers with a new proof per request, named after its nonce. */
 class FakeGoogle(override var isConfigured: Boolean = true) : GoogleIdentityProvider {
     val nonces = mutableListOf<String>()
+    /** How often the system was told to forget which account was chosen. */
+    var forgets = 0
     var result: ((nonce: String) -> GoogleIdentityResult) = { GoogleIdentityResult.Token("proof-for-$it") }
 
     override suspend fun idToken(nonce: String): GoogleIdentityResult {
         nonces += nonce
         return result(nonce)
+    }
+
+    override suspend fun forgetChoice() {
+        forgets++
     }
 }
 
@@ -169,8 +188,6 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
     var waiting = WaitingChanges()
     var failsToLeave = false
 
-    /** A commit was sent since the last look, and nobody has answered it. */
-    var isUnclear = false
     var failsToSettle = false
 
     /** What a run says of itself: false when it ended without a result and without a reason. */
@@ -185,8 +202,13 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
 
     override val state = states.filterNotNull()
 
-    override suspend fun settle(): Boolean {
+    /** What the last [settle] was told that the user has agreed to. */
+    var agreedAccount: String? = null
+        private set
+
+    override suspend fun settle(agreedAccount: String?): Boolean {
         calls += "settle"
+        this.agreedAccount = agreedAccount
         if (failsToSettle) throw IllegalStateException("storage")
         return needsData
     }
@@ -197,11 +219,10 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
         return hasResult
     }
 
-    override suspend fun leave(isAgreed: Boolean, mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome {
+    override suspend fun leave(mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome {
         calls += "leave"
         if (failsToLeave) throw IllegalStateException("storage")
         if (!mayLeave()) return LeaveOutcome.BOUND
-        if (isUnclear && !isAgreed) return LeaveOutcome.UNCLEAR
         forget()
         return LeaveOutcome.LEFT
     }
@@ -224,6 +245,11 @@ class FakeAccountSync(var needsData: Boolean = false) : AccountSync {
         restoreEnds++
         onEndRestore()
         return work == null
+    }
+
+    override suspend fun removeForeignData(clear: suspend () -> Boolean): Boolean {
+        calls += "remove foreign data"
+        return clear()
     }
 
     override suspend fun remove(block: suspend () -> Boolean): Boolean {
@@ -286,10 +312,20 @@ class FakeAccountWipe(private val store: FakeCredentialStore, private val bindin
         return true
     }
 
+    /** How often another account's data went. */
+    var foreignClears = 0
+
+    override suspend fun clearForeign(): Boolean {
+        beforeData()
+        removeData()
+        foreignClears++
+        return true
+    }
+
     private fun removeData() {
         bindings.binding = AccountBinding(BindingState.NONE, accountId = null, email = null, installationId = null)
         sync.waiting = WaitingChanges()
-        sync.states.value = AccountSyncState(isPlannerReady = false, isBound = false)
+        sync.states.value = AccountSyncState(accountId = null, access = PlannerAccess.UNKNOWN, isBound = false)
     }
 
     override suspend fun wipe() {

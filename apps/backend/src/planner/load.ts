@@ -2,7 +2,7 @@ import { catalog } from '../generated/planner-catalog.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Entity, Group, Row, State, Tombstone } from './domain.js';
 
-const dateFields = new Set(['week_start', 'due_date', 'occurrence_date', 'anchor_date', 'start_date', 'until_date', 'generated_through']);
+const dateFields = new Set(['week_start', 'due_date', 'occurrence_date', 'anchor_date', 'start_date', 'until_date', 'generated_through', 'target_date']);
 
 /** A planner row as Prisma returns it. */
 export type StoredImage = { id: string } & Record<string, string | boolean | number | Date | bigint | null>;

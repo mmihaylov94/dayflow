@@ -20,13 +20,16 @@ import androidx.core.net.toUri
 import app.dayflow.data.CategoryRepository
 import app.dayflow.data.DayflowStorage
 import app.dayflow.data.EditorDraftStore
+import app.dayflow.data.GoalFormStorage
 import app.dayflow.data.GoalRepository
 import app.dayflow.data.ListRepository
 import app.dayflow.data.PlannerPreferences
 import app.dayflow.data.TaskRepository
 import app.dayflow.data.createDayflowStorage
+import app.dayflow.data.reminderModeOf
 import app.dayflow.reminder.ReminderAlarms
 import app.dayflow.reminder.ReminderHost
+import app.dayflow.reminder.ReminderMode
 import app.dayflow.reminder.ReminderNotifications
 import app.dayflow.reminder.ReminderReconciler
 import app.dayflow.reminder.ScheduledReminderStore
@@ -66,6 +69,9 @@ class DayflowApplication : Application(), ReminderHost {
 
     /** The process-wide goal repository (V2 section 4), on the same database. */
     val goalRepository: GoalRepository get() = storage.goals
+
+    /** The one kept goal form, for the account this device's planner belongs to (OG11). */
+    val goalForms: GoalFormStorage by lazy { GoalFormStorage(storage.goalDrafts) { accounts?.accountId } }
 
     /** The process-wide task-editor draft store; it shares the repositories' database and lock-serialises writes. */
     val editorDraftStore: EditorDraftStore get() = storage.drafts
@@ -131,6 +137,7 @@ class DayflowApplication : Application(), ReminderHost {
             journal = SharedPreferencesRestoreJournal(this),
             notice = postRestoreNotice,
             isPaused = { logoutMarker?.isSet == true },
+            mode = { if (logoutMarker == null) ReminderMode.RUN else reminderModeOf(storage, credentialStore(this)) },
         )
     }
 
@@ -141,6 +148,10 @@ class DayflowApplication : Application(), ReminderHost {
             channelName = getString(R.string.reminder_channel_name),
             channelDescription = getString(R.string.reminder_channel_description),
             openTaskIntent = ::openTaskIntent,
+            signInTitle = getString(R.string.reminder_sign_in),
+            openAppIntent = {
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            },
         )
     }
 

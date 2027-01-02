@@ -9,11 +9,14 @@ import app.dayflow.task.categoryNameKey
 /** [AccountBindingStore] on `sync_state`. It never changes the binding itself; `RoomBindingCoordinator` does. */
 internal class RoomAccountBinding(database: DayflowDatabase, epoch: DataEpochCounter = DataEpochCounter()) : AccountBindingStore {
     private val dao = database.syncDao()
+    private val preferences = database.preferencesDao()
     private val writer = PlannerWriter(database, epoch)
 
     override suspend fun read(): AccountBinding =
-        dao.findBinding()?.let { AccountBinding(BindingState.of(it.bindingState), it.accountId, it.email, it.installationId) }
-            ?: AccountBinding(BindingState.NONE, accountId = null, email = null, installationId = null)
+        preferences.findValue(PREFERENCE_DATA_OWNER).let { owner ->
+            dao.findBinding()?.let { AccountBinding(BindingState.of(it.bindingState), it.accountId, it.email, it.installationId, owner) }
+                ?: AccountBinding(BindingState.NONE, accountId = null, email = null, installationId = null, dataOwner = owner)
+        }
 
     override suspend fun recordInstallation(installationId: String) {
         writer.write { dao.recordInstallation(installationId) }

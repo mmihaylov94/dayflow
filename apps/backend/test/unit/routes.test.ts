@@ -43,7 +43,7 @@ const PUSH = '/v1/sync/push';
 const json = { 'content-type': 'application/json' };
 const syncRange = (response: Response, where: string) => {
   assert.equal(response.headers.get('dayflow-sync-protocol-min'), '1', `${where}: Dayflow-Sync-Protocol-Min`);
-  assert.equal(response.headers.get('dayflow-sync-protocol-max'), '1', `${where}: Dayflow-Sync-Protocol-Max`);
+  assert.equal(response.headers.get('dayflow-sync-protocol-max'), '2', `${where}: Dayflow-Sync-Protocol-Max`);
 };
 
 test('POST /v1/sync/push is registered', () => {
@@ -56,7 +56,7 @@ test('AC-SY7: an old, new or missing protocol is answered before the database, w
     fetch(`${running.baseUrl}${PUSH}`, { method: 'POST', headers: { ...json, ...(protocol === undefined ? {} : { 'dayflow-sync-protocol': protocol }) }, body });
   const cases: [string | undefined, number, string][] = [
     ['0', 426, 'client_upgrade_required'],
-    ['2', 400, 'unsupported_protocol'],
+    ['3', 400, 'unsupported_protocol'],
     [undefined, 400, 'invalid'],
     ['one', 400, 'invalid'],
   ];
@@ -112,7 +112,7 @@ for (const route of ['/v1/sync/changes?cursor=0', '/v1/sync/snapshot']) {
   test(`GET ${path}: an old, new or missing protocol is answered before the database, with the range headers`, async () => {
     const cases: [string | undefined, number, string][] = [
       ['0', 426, 'client_upgrade_required'],
-      ['2', 400, 'unsupported_protocol'],
+      ['3', 400, 'unsupported_protocol'],
       [undefined, 400, 'invalid'],
       ['one', 400, 'invalid'],
     ];
@@ -186,7 +186,7 @@ test('V3-09: migration routes answer protocol problems before the database, with
     ['POST', `${UPLOAD}/abort`, {}],
   ];
   for (const [method, route, headers] of cases) {
-    for (const [protocol, status, code] of [[undefined, 400, 'invalid'], ['0', 426, 'client_upgrade_required'], ['2', 400, 'unsupported_protocol']] as const) {
+    for (const [protocol, status, code] of [[undefined, 400, 'invalid'], ['0', 426, 'client_upgrade_required'], ['3', 400, 'unsupported_protocol']] as const) {
       const response = await fetch(`${running.baseUrl}${route}`, {
         method, headers: { ...headers, ...(protocol === undefined ? {} : { 'dayflow-sync-protocol': protocol }) }, body: method === 'PUT' ? 'x' : '{}',
       });

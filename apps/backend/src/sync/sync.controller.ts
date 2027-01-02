@@ -44,7 +44,7 @@ export class SyncController {
     @Headers('idempotency-key') idempotencyKey: string | undefined,
     @Headers('authorization') authorization: string | undefined,
   ): Promise<void> {
-    checkProtocol(protocol);
+    const version = checkProtocol(protocol);
     const mediaType = request.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
     if (mediaType !== 'application/json') {
       throw new ProblemException('unsupported_media_type', 'The request body must be application/json.');
@@ -52,7 +52,7 @@ export class SyncController {
     const dataGeneration = parseDataGeneration(generation);
     const body = pushBody.transform(request.body) as unknown as PushBody;
     checkEnvelope(body, idempotencyKey);
-    const bytes = await this.pushes.push({ authorization, dataGeneration, body, requestId: requestIdOf(request) });
+    const bytes = await this.pushes.push({ authorization, protocol: version, dataGeneration, body, requestId: requestIdOf(request) });
     response.statusCode = 200;
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -73,10 +73,10 @@ export class SyncController {
     @Headers('dayflow-data-generation') generation: string | undefined,
     @Headers('authorization') authorization: string | undefined,
   ): Promise<void> {
-    checkProtocol(protocol);
+    const version = checkProtocol(protocol);
     const dataGeneration = parseDataGeneration(generation);
     const params = parseChangesQuery(query);
-    sendJson(response, await this.pulls.changes({ authorization, dataGeneration, requestId: requestIdOf(request), ...params }));
+    sendJson(response, await this.pulls.changes({ authorization, protocol: version, dataGeneration, requestId: requestIdOf(request), ...params }));
   }
 
   /** As {@link changes}; the generation header is optional on the first page (choice 4, C7). */
@@ -89,8 +89,8 @@ export class SyncController {
     @Headers('dayflow-data-generation') generation: string | undefined,
     @Headers('authorization') authorization: string | undefined,
   ): Promise<void> {
-    checkProtocol(protocol);
+    const version = checkProtocol(protocol);
     const params = parseSnapshotQuery(query, generation);
-    sendJson(response, await this.snapshots.snapshot({ authorization, requestId: requestIdOf(request), ...params, dataGeneration: params.dataGeneration }));
+    sendJson(response, await this.snapshots.snapshot({ authorization, protocol: version, requestId: requestIdOf(request), ...params, dataGeneration: params.dataGeneration }));
   }
 }

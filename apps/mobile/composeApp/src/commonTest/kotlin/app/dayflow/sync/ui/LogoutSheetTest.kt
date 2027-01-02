@@ -7,6 +7,8 @@ import app.dayflow.account.AccountStatus
 import app.dayflow.account.AuthProblem
 import app.dayflow.account.AuthResult
 import app.dayflow.account.LogoutStep
+import app.dayflow.account.PlannerAccess
+import app.dayflow.account.StoredCredential
 import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WaitingChanges
 import app.dayflow.account.accountTest
@@ -33,6 +35,7 @@ import app.dayflow.mustShowRestore
 import app.dayflow.sync.SyncOverview
 import app.dayflow.sync.SyncStatus
 import app.dayflow.sync.bootstrap.PlannerGate
+import app.dayflow.testing.ACCOUNT_A
 import app.dayflow.testing.TestClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,10 +53,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.datetime.TimeZone
 
-private const val REMOVES = "Logging out removes the account's tasks, lists, goals and reminders from this device."
-private const val BACK = " They come back when you sign in again."
 private const val KEPT = "Files you exported are kept."
-private const val OFFLINE = "You're offline. You can still log out, but your account may count this device as signed in for a while."
+private const val GOES = "Your tasks are removed from this device. They're back when you sign in again. $KEPT"
+private const val NOT_SAVED = "These aren't in your account yet."
 
 /** Every step of the Log out question, and that nothing goes before its answer. */
 class LogoutSheetTest {
@@ -81,7 +83,7 @@ class LogoutSheetTest {
         sync.onRun = { run.await() }
         act { logOut() }
         shown().let {
-            assertEquals("Log out" to "Syncing your latest changes first…", it.title to it.progress)
+            assertEquals("Log out" to "Saving your latest changes…", it.title to it.progress)
             assertEquals(listOf("Cancel"), it.actions.labels)
             assertNotNull(it.onDismiss)
         }
@@ -90,7 +92,7 @@ class LogoutSheetTest {
         test.runCurrent()
         shown().let {
             assertEquals("Log out?", it.title)
-            assertEquals(listOf("Everything is synced. $REMOVES$BACK", KEPT), it.lines)
+            assertEquals(listOf(GOES), it.lines)
             assertNull(it.lost)
             assertEquals(listOf("Cancel", "Log out"), it.actions.labels)
         }
@@ -99,7 +101,7 @@ class LogoutSheetTest {
         wipe.afterMarker = { wiping.await() }
         act { shown().actions.tap("Log out") }
         shown().let {
-            assertEquals("Removing your data from this device…", it.progress)
+            assertEquals("Logging out…", it.progress)
             assertEquals(emptyList(), it.actions)
             assertNull(it.onDismiss)
         }
@@ -121,7 +123,7 @@ class LogoutSheetTest {
         test.runCurrent()
         shown().let {
             assertEquals("Log out and lose these?", it.title)
-            assertEquals(listOf("Syncing is taking longer than usual."), it.lines)
+            assertEquals(listOf(NOT_SAVED), it.lines)
             assertEquals(WaitingChanges(2, 0), it.lost, "zeros included")
         }
         assertNothingRemoved()
@@ -133,11 +135,11 @@ class LogoutSheetTest {
         sync.waiting = WaitingChanges(pending = 3, conflicts = 1)
         act { logOut() }
         shown().let {
-            assertEquals(listOf("Dayflow can't be reached right now."), it.lines)
+            assertEquals(listOf("$NOT_SAVED There's no connection right now."), it.lines)
             assertEquals(WaitingChanges(3, 1), it.lost)
-            assertEquals("Logging out removes the account's data from this device, and these can't be brought back. $KEPT", it.afterLost)
+            assertEquals("If you log out now, they can't be brought back. $KEPT", it.afterLost)
             assertTrue(it.isStacked)
-            assertEquals(listOf("Sync now", "Export backup", "Log out and delete local data", "Cancel"), it.actions.labels)
+            assertEquals(listOf("Try again", "Export a backup", "Log out and lose them", "Cancel"), it.actions.labels)
             assertEquals(PageAction.Style.DANGER, it.actions[2].style)
         }
         sync.calls.clear()
@@ -145,63 +147,63 @@ class LogoutSheetTest {
             sync.states.value = ready.copy(overview = SyncOverview(SyncStatus.Synced(SYNCED_AT), SYNCED_AT, pending = 0, conflicts = 0))
             sync.waiting = WaitingChanges()
         }
-        act { shown().actions.tap("Sync now") }
+        act { shown().actions.tap("Try again") }
         assertTrue("run MANUAL" in sync.calls)
         assertEquals("Log out?", shown().title)
         assertNothingRemoved()
     }
 
     @Test
-    fun offlineWithNothingWaitingSaysWhatTheAccountMayStillCount() = accountTest { test ->
+    fun offlineWithNothingWaitingTheQuestionIsTheSame() = accountTest { test ->
         engine(test, SyncStatus.Offline(0))
         act { logOut() }
-        assertEquals(listOf("Nothing is waiting to sync. $REMOVES$BACK", KEPT, OFFLINE), shown().lines)
+        assertEquals(listOf(GOES), shown().lines)
         api.signOut = AuthResult.Offline
         act { shown().actions.tap("Log out") }
         assertRemoved()
     }
 
     @Test
-    fun anEndedSessionOffersToSignInAgain() = accountTest { test ->
+    fun anEndedSessionSaysHowToKeepThem() = accountTest { test ->
         engine(test, SyncStatus.AuthRequired(accountDeleted = false), pending = 2)
         end(AuthProblem.SESSION_REVOKED)
         act { logOut() }
         shown().let {
-            assertEquals(listOf("Your session has ended. To keep your changes, sign in again before you log out."), it.lines)
-            assertEquals(listOf("Sign in again", "Export backup", "Log out and delete local data", "Cancel"), it.actions.labels)
+            assertEquals(listOf("$NOT_SAVED Sign in again to keep them."), it.lines)
+            assertEquals(listOf("Export a backup", "Log out and lose them", "Cancel"), it.actions.labels)
         }
-        act { shown().actions.tap("Sign in again") }
+        act { shown().actions.tap("Cancel") }
         assertNull(sheet())
-        assertEquals(AccountPage.WELCOME, form.page)
+        assertEquals(PlannerGate.SIGN_IN, accounts.gate, "the page behind it signs in")
         assertNothingRemoved()
     }
 
     @Test
-    fun aDeletedAccountCannotSyncAndNothingComesBack() = accountTest { test ->
+    fun aDeletedAccountSaysSoAndNothingComesBack() = accountTest { test ->
         engine(test, SyncStatus.AuthRequired(accountDeleted = true), pending = 1)
         end(AuthProblem.ACCOUNT_DELETED)
         act { logOut() }
-        assertEquals(listOf("This account is scheduled for deletion, so nothing can sync."), shown().lines)
-        assertEquals(listOf("Export backup", "Log out and delete local data", "Cancel"), shown().actions.labels)
+        assertEquals(listOf("$NOT_SAVED Your account is scheduled for deletion."), shown().lines)
+        assertEquals(listOf("Export a backup", "Log out and lose them", "Cancel"), shown().actions.labels)
         act { cancelLogout() }
         sync.waiting = WaitingChanges()
         act { logOut() }
-        assertEquals(listOf("Nothing is waiting to sync. $REMOVES", KEPT), shown().lines)
+        assertEquals(listOf("Your tasks are removed from this device. $KEPT"), shown().lines)
     }
 
     @Test
-    fun conflictsAloneAreLostTooAndNeedNoReason() = accountTest { test ->
+    fun changesToDecideAreLostTooAndNeedNoReason() = accountTest { test ->
         engine(test, SyncStatus.Synced(SYNCED_AT))
         sync.waiting = WaitingChanges(pending = 0, conflicts = 2)
         act { logOut() }
-        assertEquals(WaitingChanges(0, 2) to emptyList(), shown().lost to shown().lines)
+        assertEquals(WaitingChanges(0, 2) to listOf(NOT_SAVED), shown().lost to shown().lines)
     }
 
     @Test
     fun anExportThatFailsOrIsCancelledRemovesNothing() = accountTest { test ->
         engine(test, SyncStatus.Offline(1), pending = 1)
         act { logOut() }
-        act { shown().actions.tap("Export backup") }
+        act { shown().actions.tap("Export a backup") }
         assertEquals(1, exports)
         // The system's save screen was left: the question is as it was.
         assertEquals("Log out and lose these?", shown().title)
@@ -235,7 +237,7 @@ class LogoutSheetTest {
 
         act { logOut() }
         assertEquals("Log out and lose these?" to phase, shown().title to shown().export)
-        assertFalse(shown().actions.single { it.label == "Log out and delete local data" }.isEnabled)
+        assertFalse(shown().actions.single { it.label == "Log out and lose them" }.isEnabled)
         act { assertNotNull(shown().onDismiss).invoke() }
         engine(test, SyncStatus.Synced(SYNCED_AT))
         act { logOut() }
@@ -259,7 +261,7 @@ class LogoutSheetTest {
         fun question() = assertNotNull(logoutOf(accounts, exportOf(backup)))
         engine(test, SyncStatus.Offline(1), pending = 1)
         act { logOut() }
-        act { question().actions.tap("Export backup") }
+        act { question().actions.tap("Export a backup") }
         backup.onFileResult(BackupFileResult.ExportTarget(1, BackupFileHandle("content://slow")))
         test.runCurrent()
         assertNull(question().onDismiss)
@@ -271,7 +273,7 @@ class LogoutSheetTest {
         backup.forgetExport()
 
         act { logOut() }
-        assertTrue(question().actions.filter { it.isEnabled }.labels.none { it == "Log out and delete local data" || it == "Export backup" })
+        assertTrue(question().actions.filter { it.isEnabled }.labels.none { it == "Log out and lose them" || it == "Export a backup" })
         gate.complete(Unit)
         test.runCurrent()
         assertEquals(BackupPhase.ExportFailed(ExportFailure.WriteFailed), question().export)
@@ -299,7 +301,7 @@ class LogoutSheetTest {
 
     /** Opens the save screen and returns its request. */
     private fun AccountScene.openSaveScreen(backup: BackupViewModel): Long {
-        act { question(backup).actions.tap("Export backup") }
+        act { question(backup).actions.tap("Export a backup") }
         return assertNotNull(backup.uiState.pickerRequest).id.also(backup::onPickerLaunched)
     }
 
@@ -314,12 +316,12 @@ class LogoutSheetTest {
         val (backup, _) = exporting(test, gate)
         export(backup, "content://slow")
         test.advanceTimeBy(2.minutes)
-        assertFalse(question(backup).actions.single { it.label == "Log out and delete local data" }.isEnabled)
+        assertFalse(question(backup).actions.single { it.label == "Log out and lose them" }.isEnabled)
         test.runCurrent()
         assertEquals(BackupPhase.ExportFailed(ExportFailure.TimedOut), question(backup).export)
-        assertEquals(listOf("Sync now", "Export backup", "Log out and delete local data", "Cancel"), question(backup).actions.filter { it.isEnabled }.labels)
+        assertEquals(listOf("Try again", "Export a backup", "Log out and lose them", "Cancel"), question(backup).actions.filter { it.isEnabled }.labels)
         assertNothingRemoved()
-        act { question(backup).actions.tap("Log out and delete local data") }
+        act { question(backup).actions.tap("Log out and lose them") }
         assertRemoved()
         gate.complete(Unit)
         test.runCurrent()
@@ -331,7 +333,7 @@ class LogoutSheetTest {
         val gate = CompletableDeferred<Unit>()
         val (backup, actions) = exporting(test, gate)
         export(backup, "content://slow")
-        assertEquals(listOf("Sync now", "Cancel export", "Log out and delete local data", "Cancel"), question(backup).actions.labels)
+        assertEquals(listOf("Try again", "Cancel export", "Log out and lose them", "Cancel"), question(backup).actions.labels)
         assertEquals(listOf("Cancel export"), question(backup).actions.filter { it.isEnabled }.labels)
         act { question(backup).actions.tap("Cancel export") }
         assertEquals(BackupPhase.ExportFailed(ExportFailure.Cancelled), question(backup).export)
@@ -344,7 +346,7 @@ class LogoutSheetTest {
         actions.exportGate = null
         export(backup, "content://other")
         assertTrue(question(backup).export is BackupPhase.ExportSaved)
-        act { question(backup).actions.tap("Log out and delete local data") }
+        act { question(backup).actions.tap("Log out and lose them") }
         assertRemoved()
         gate.complete(Unit)
         test.runCurrent()
@@ -364,10 +366,10 @@ class LogoutSheetTest {
             val coordinator = actions.coordinator
             val id = assertNotNull(coordinator.begin())
             test.runCurrent()
-            assertFalse(question(backup).actions.single { it.label == "Export backup" }.isEnabled, "not while it replaces the data")
+            assertFalse(question(backup).actions.single { it.label == "Export a backup" }.isEnabled, "not while it replaces the data")
             coordinator.finish(id, RestoreOutcome.AccountRestored(FakeBackupActions.summary))
             test.runCurrent()
-            assertTrue(question(backup).actions.single { it.label == "Export backup" }.isEnabled, way)
+            assertTrue(question(backup).actions.single { it.label == "Export a backup" }.isEnabled, way)
 
             if (way == "no file") {
                 val request = openSaveScreen(backup)
@@ -435,34 +437,36 @@ class LogoutSheetTest {
         val (backup, actions) = exporting(test, gate = null)
         val pickers = OpenSavePickers()
         val request = openSaveScreen(backup).also(pickers::onOpened)
-        assertFalse(question(backup).actions.single { it.label == "Export backup" }.isEnabled)
+        assertFalse(question(backup).actions.single { it.label == "Export a backup" }.isEnabled)
         backup.onFileResult(BackupFileResult.ExportTarget(1, null, pickers.giveUp()))
         assertTrue(question(backup).actions.all { it.isEnabled })
 
         val second = openSaveScreen(backup).also(pickers::onOpened)
         assertEquals(second, pickers.onAnswered())
         act { backup.onFileResult(BackupFileResult.ExportTarget(2, BackupFileHandle("content://first"), pickers.onAnswered())) }
-        assertEquals(emptyList(), actions.calls, "the answer of request $request was taken for request $second")
+        assertEquals(listOf("discard content://first"), actions.calls, "the answer of request $request was taken for request $second")
         act { backup.onFileResult(BackupFileResult.ExportTarget(3, BackupFileHandle("content://second"), second)) }
-        assertEquals(listOf("export content://second"), actions.calls)
+        assertEquals(listOf("discard content://first", "export content://second"), actions.calls)
         assertNothingRemoved()
     }
 
-    /** No sync keeps it, so nothing is said about syncing. */
+    /** No sync keeps it, so there is nothing to try again. */
     @Test
     fun aDraftAloneIsLostToo() = accountTest { test ->
         engine(test, SyncStatus.Offline(0))
         sync.waiting = WaitingChanges(draft = 7)
         act { logOut() }
         shown().let {
-            assertEquals("Log out and lose these?" to emptyList(), it.title to it.lines)
+            assertEquals("Log out and lose these?" to listOf(NOT_SAVED), it.title to it.lines)
             assertEquals(WaitingChanges(draft = 7), it.lost)
-            assertEquals(listOf("Export backup", "Log out and delete local data", "Cancel"), it.actions.labels)
+            assertEquals(listOf("Export a backup", "Log out and lose them", "Cancel"), it.actions.labels)
         }
         assertEquals(
-            listOf("Changes not synced" to 0, "Conflicts not decided" to 0, "Unsaved task draft" to 1), AccountText.counts(WaitingChanges(draft = 7)),
+            listOf("Unsaved task draft" to 1), AccountText.counts(WaitingChanges(draft = 7)), "only what there is",
         )
-        assertEquals(2, AccountText.counts(WaitingChanges(pending = 1)).size, "without a draft nothing is said of one")
+        assertEquals(
+            listOf("Changes only on this device" to 2, "Changes to decide" to 1), AccountText.counts(WaitingChanges(pending = 2, conflicts = 1)),
+        )
     }
 
     @Test
@@ -484,49 +488,66 @@ class LogoutSheetTest {
         act { logOut() }
         shown().let {
             assertEquals("Log out?", it.title)
-            assertEquals(listOf("The tasks on this device stay here, because they aren't part of your account."), it.lines)
-            assertEquals(listOf("Cancel", "Log out"), it.actions.labels)
+            assertEquals(listOf("Your tasks stay on this device. To open them, sign in as sam@example.invalid again."), it.lines)
+            assertEquals(listOf("Export a backup", "Log out", "Cancel"), it.actions.labels)
+            assertTrue(it.isStacked)
         }
         act { shown().actions.tap("Log out") }
         assertEquals(AccountStatus.NotSignedIn, state.status)
         assertEquals(0, wipe.wipes)
-        assertEquals(PlannerGate.OPEN, accounts.gate)
+        assertEquals(PlannerGate.SIGN_IN, accounts.gate)
     }
 
-    /** What was uploaded is asked for before the session ends, and without an answer the user decides. */
+    /** In front of a closed planner nobody can look first, so a backup is always offered (AC14). */
     @Test
-    fun aSetupIsCancelledFirstAndAnUnclearUploadIsAskedAbout() = accountTest(isBound = false) { test ->
+    fun aClosedPlannerAlwaysOffersABackup() {
+        for (isBound in listOf(true, false)) accountTest(isBound) { test ->
+            engine(test, SyncStatus.AuthRequired(accountDeleted = false))
+            end(AuthProblem.SESSION_REVOKED)
+            act { logOut() }
+            val stays = "Your tasks stay on this device. To open them, sign in as sam@example.invalid again."
+            assertEquals("Log out?" to listOf(if (isBound) GOES else stays), shown().title to shown().lines)
+            assertEquals(listOf("Export a backup", "Log out", "Cancel"), shown().actions.labels)
+            act { shown().actions.tap("Export a backup") }
+            assertEquals(1, exports)
+            exports = 0
+        }
+    }
+
+    @Test
+    fun withoutAKnownEmailItIsTheSameAccount() = accountTest(isBound = false) { test ->
+        store.credential = StoredCredential.Ended(ACCOUNT_A, email = null, deleted = false)
+        restart()
         engine(test, SyncStatus.NotSignedIn)
-        sync.work = UnfinishedWork.SETUP
-        sync.onEndSetup = { awaitCancellation() }
         act { logOut() }
-        shown().let {
-            assertEquals("Setting up sync is unfinished" to null, it.title to it.progress)
-            assertEquals(listOf("Dayflow first cancels it. The tasks on this device stay here."), it.lines)
-            assertEquals(listOf("Cancel", "Continue"), it.actions.labels)
-        }
+        assertEquals(listOf("Your tasks stay on this device. To open them, sign in with the same account again."), shown().lines)
+    }
+
+    /** Before the first download there is nothing here to keep, to lose or to export. */
+    @Test
+    fun aDeviceWithoutTasksSaysOnlyThatTheWayBackIsOpen() = accountTest(isBound = false) { test ->
+        sync.states.value = ready.copy(access = PlannerAccess.DOWNLOADING)
+        test.runCurrent()
+        act { logOut() }
+        assertEquals("Log out?" to listOf("You can sign in again at any time."), shown().title to shown().lines)
+        assertEquals(listOf("Cancel", "Log out"), shown().actions.labels)
+    }
+
+    @Test
+    fun aRestoreEndsFirstAndWhatIsUnclearIsSaid() = accountTest { test ->
+        engine(test, SyncStatus.Offline(1), pending = 1)
+        sync.waiting = WaitingChanges(pending = 1, restoreId = "r")
+        sync.work = UnfinishedWork.RESTORE
+        act { logOut() }
+        assertEquals("A restore isn't finished", shown().title)
+        assertEquals(listOf("Dayflow first finishes or cancels it. Then it shows what would be lost."), shown().lines)
         act { shown().actions.tap("Continue") }
-        shown().let {
-            assertEquals("Log out" to "Cancelling the upload…", it.title to it.progress)
-            assertEquals(listOf("Cancel", "Skip"), it.actions.labels)
-            assertNotNull(it.onDismiss)
-        }
-        act { shown().actions.tap("Skip") }
-        shown().let {
-            assertEquals("Log out now?" to null, it.title to it.progress)
-            assertEquals(
-                listOf(
-                    "There is no answer yet. Your account may already contain this device's data.",
-                    "The tasks on this device stay here either way.",
-                ),
-                it.lines,
-            )
-            assertNull(it.lost)
-            assertEquals(listOf("Cancel", "Log out"), it.actions.labels)
-        }
-        act { shown().actions.tap("Log out") }
-        assertEquals(AccountStatus.NotSignedIn, state.status)
-        assertEquals(0, wipe.wipes)
+        assertEquals("Log out and lose these?", shown().title)
+        assertEquals(
+            listOf("The restore can't be finished or cancelled right now. Your account may already have the backup's data."), shown().lines,
+        )
+        assertEquals(listOf("Export a backup", "Log out and lose them", "Cancel"), shown().actions.labels)
+        assertNothingRemoved()
     }
 
     /** The removal stopped halfway, also in an earlier process: the planner is closed, and finishing it is all that is left. */
@@ -560,7 +581,7 @@ class LogoutSheetTest {
         confirmDeletion()
         assertNull(sheet(), "its own page says it")
         act { leave() }
-        assertEquals("Account deletion" to "Removing your data from this device…", shown().title to shown().progress)
+        assertEquals("Your account is scheduled for deletion" to "Removing your data from this device…", shown().title to shown().progress)
         assertNull(shown().onDismiss)
         act { wiping.complete(Unit) }
         assertRemoved()
@@ -573,33 +594,32 @@ class LogoutSheetTest {
         wipe.hasBegun = true
         wipe.afterMarker = { awaitCancellation() }
         restart()
-        assertEquals("Removing your data from this device…", shown().progress)
+        assertEquals("Logging out…", shown().progress)
         assertEquals(emptyList(), shown().actions)
     }
 
     /** The snackbar would be behind the question. */
     @Test
     fun aQuestionThatReturnsSaysWhy() = accountTest { test ->
-        val unsent = "Something went wrong while syncing."
         engine(test, SyncStatus.Error, pending = 1)
         act { logOut() }
         sync.failsToLeave = true
-        act { shown().actions.tap("Log out and delete local data") }
-        assertEquals(listOf("Something went wrong, so you weren't logged out and nothing was removed. Try again.", unsent), shown().lines)
+        act { shown().actions.tap("Log out and lose them") }
+        assertEquals(listOf("Something went wrong, so you weren't logged out and nothing was removed. Try again.", NOT_SAVED), shown().lines)
         assertNull(state.message)
 
         sync.failsToLeave = false
         sync.waiting = WaitingChanges(pending = 2)
-        act { shown().actions.tap("Log out and delete local data") }
+        act { shown().actions.tap("Log out and lose them") }
         assertEquals(
-            listOf("Something changed on this device in the meantime, so nothing was removed. Check again what would be lost.", unsent),
+            listOf("Something changed on this device in the meantime, so nothing was removed. Check again what would be lost.", NOT_SAVED),
             shown().lines,
         )
         assertEquals(WaitingChanges(pending = 2), shown().lost)
 
         sync.waiting = WaitingChanges()
-        act { shown().actions.tap("Sync now") }
-        assertEquals(1, shown().lines.count { "nothing" in it.lowercase() }, "only what is lost, after another sync")
+        act { shown().actions.tap("Try again") }
+        assertEquals(listOf(GOES), shown().lines, "what went wrong is history after another try")
         assertNothingRemoved()
     }
 
@@ -618,7 +638,7 @@ class LogoutSheetTest {
 
     @Test
     fun everyReasonIsPlain() {
-        SyncState.entries.mapNotNull { LogoutText.reason(AccountStatus.SignedIn(null), it) }.forEach(::assertPlain)
-        assertNull(LogoutText.reason(AccountStatus.SignedIn(null), SyncState.PENDING))
+        SavingProblem.entries.forEach { assertPlain(assertNotNull(LogoutText.reason(AccountStatus.SignedIn(null), it))) }
+        assertNull(LogoutText.reason(AccountStatus.SignedIn(null), problem = null))
     }
 }

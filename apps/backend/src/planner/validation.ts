@@ -167,16 +167,50 @@ export function checkOverlap(row: Row, siblings: Row[]): void {
   }
 }
 
-function goal(row: Row, old?: Row): void {
-  if (changed(old, row, 'kind', 'target_hundredths')) {
-    requireValid(member(row.kind, vocabulary.goal_kind) &&
-      integer(row.target_hundredths, 1, limits.hundredths) &&
-      (row.kind !== 'linked_tasks' || row.target_hundredths % 100 === 0), 'G1');
+/** The goal columns that only an outcome goal may set (protocol 2, D-218). */
+const OUTCOME_COLUMNS = ['status', 'description', 'plan', 'start_date', 'target_date'] as const;
+
+/** A goal description or plan: as task notes, with line breaks kept. A blank text is stored as null. */
+function goalText(value: unknown, tolerant: boolean): boolean {
+  if (value === null) return true;
+  return typeof value === 'string' && (tolerant || (trim(value) !== '' && [...value].length <= limits.goal_text));
+}
+
+function goal(row: Row, old?: Row, tolerant = false): void {
+  const outcome = row.kind === 'outcome';
+  // An outcome has no amount: target 0 and no unit. Other kinds are checked as before.
+  if (changed(old, row, 'kind', 'target_hundredths') || (outcome && changed(old, row, 'unit'))) {
+    requireValid(member(row.kind, vocabulary.goal_kind) && (outcome
+      ? row.target_hundredths === 0 && row.unit === null
+      : integer(row.target_hundredths, 1, limits.hundredths) &&
+        (row.kind !== 'linked_tasks' || row.target_hundredths % 100 === 0)), 'G1');
   }
   if (changed(old, row, 'kind', 'current_hundredths')) {
     requireValid(integer(row.current_hundredths, 0, limits.hundredths), 'G2');
   }
   if (changed(old, row, 'unit')) requireValid(row.unit === null || text(row.unit, limits.unit), 'G3');
+  if (changed(old, row, 'kind', ...OUTCOME_COLUMNS)) {
+    // An outcome never turns into another kind, nor another kind into an outcome.
+    requireValid(!old || outcome === (old.kind === 'outcome'), 'G4');
+    const defaults: Row = { id: row.id, ...catalog.entities.goals.defaults };
+    requireValid(outcome || OUTCOME_COLUMNS.every(column => (row[column] ?? defaults[column]) === defaults[column]), 'G4');
+  }
+  if (!outcome) return;
+  if (changed(old, row, 'status')) requireValid(member(row.status, vocabulary.goal_status), 'G5');
+  if (changed(old, row, 'start_date', 'target_date')) {
+    const { start_date: start, target_date: target } = row;
+    requireValid((start === null || date(start)) && (target === null || date(target)), 'G5');
+    if (start !== null && target !== null) requireValid(start <= target, 'G5');
+  }
+  if (changed(old, row, 'description')) requireValid(goalText(row.description, tolerant));
+  if (changed(old, row, 'plan')) requireValid(goalText(row.plan, tolerant));
+}
+
+/** One of the 32 named colors, or a custom one as upper-case `#RRGGBB` (protocol 2, D-220). */
+const CUSTOM_COLOR = new RegExp(catalog.patterns.color);
+
+function color(value: unknown): boolean {
+  return member(value, vocabulary.color) || (typeof value === 'string' && CUSTOM_COLOR.test(value));
 }
 
 /**
@@ -218,7 +252,7 @@ export function validateRow(entity: Entity, row: Row, old?: Row, tolerant = fals
   }
   if (entity === 'categories') {
     if (changed(old, row, 'icon')) requireValid(member(row.icon, vocabulary.icon));
-    if (changed(old, row, 'color')) requireValid(member(row.color, vocabulary.color));
+    if (changed(old, row, 'color')) requireValid(color(row.color));
   }
   if (entity === 'goals') goal(row, old);
   if (entity === 'lists' && !old) requireValid(member(row.kind, vocabulary.list_kind));
@@ -230,10 +264,10 @@ export function validateRow(entity: Entity, row: Row, old?: Row, tolerant = fals
 /**
  * V3-09: the backup rule set for a created row (BACKUP_FORMAT "Strictness"): parseable instants,
  * dates and times, known category, priority and content-mode IDs, the series values generation
- * parses (S1 to S3), goals (G1 to G3), a known list kind, non-blank category names and storable sort
+ * parses (S1 to S3), goals (G1 to G5), a known list kind, non-blank category names and storable sort
  * keys (a database CHECK). Not checked, stored unchanged: text lengths, T1, T2's week rules, T3,
- * T5, an occurrence date without a series, an unknown category color and the
- * `checked_by_completion` pairing.
+ * T5, an occurrence date without a series, an unknown category color, a blank goal description or
+ * plan and the `checked_by_completion` pairing.
  */
 function tolerantRow(entity: Entity, row: Row): void {
   requireValid(instant(row.created_at));
@@ -262,7 +296,7 @@ function tolerantRow(entity: Entity, row: Row): void {
     requireValid(member(row.icon, vocabulary.icon));
     requireValid(typeof row.color === 'string');
   }
-  if (entity === 'goals') goal(row);
+  if (entity === 'goals') goal(row, undefined, true);
   if (entity === 'lists') requireValid(member(row.kind, vocabulary.list_kind));
   if (entity === 'task_checklist_items') requireValid(typeof row.checked_by_completion === 'boolean');
 }

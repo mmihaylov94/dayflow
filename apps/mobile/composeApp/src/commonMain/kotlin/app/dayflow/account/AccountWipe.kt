@@ -43,6 +43,12 @@ interface AccountWipe {
      */
     suspend fun clear(agreed: WaitingChanges): Boolean
 
+    /**
+     * Removes the planner's data of an account that nobody here is signed in to, whatever waits, with its reminders and private
+     * copies. The session and everything about it stays. It throws only when nothing was removed.
+     */
+    suspend fun clearForeign(): Boolean
+
     /** Removes everything, whatever waits, or finishes a pending removal. When it throws, it is still pending. */
     suspend fun wipe()
 }

@@ -18,7 +18,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelectable
@@ -44,6 +46,7 @@ import app.dayflow.account.AuthProblem
 import app.dayflow.account.AuthResult
 import app.dayflow.account.BindingState
 import app.dayflow.account.DeletionCancellation
+import app.dayflow.account.PlannerAccess
 import app.dayflow.account.SignInMethod
 import app.dayflow.account.SignInOutcome
 import app.dayflow.account.SignedInDevice
@@ -53,11 +56,13 @@ import app.dayflow.account.WaitingChanges
 import app.dayflow.account.ui.AccountPages
 import app.dayflow.account.ui.AccountText
 import app.dayflow.account.ui.BackupExport
+import app.dayflow.account.ui.GateText
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ui.BackupPhase
 import app.dayflow.backup.ui.BackupText
 import app.dayflow.planner.AndroidTaskDateFormat
 import app.dayflow.planner.LocalTaskDateFormat
+import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.testing.ACCOUNT_A
 import app.dayflow.testing.FakeAccountBindings
@@ -88,7 +93,7 @@ private const val EMAIL = "sam@example.invalid"
 private const val PASSWORD = "a long password"
 
 /**
- * The account card and pages in the real app shell (V3-14), over a real [AccountController] whose backend, storage and
+ * The account pages in the real app shell (V3-14), over a real [AccountController] whose backend, storage and
  * Google are the fakes of the shared tests. What the controller decides is covered on the host; here it is what a device
  * adds: the keyboard, recreation, large text, touch targets and the labels a screen reader gets.
  */
@@ -104,21 +109,28 @@ class AccountScreensAcceptanceTest {
     private val api = FakeAuthApi()
     private val store = FakeCredentialStore()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val accounts = AccountController(api, store, FakeAccountBindings(), FakeGoogle(), scope)
+
+    /** A device without any data: whoever signs in gets the planner with the next run. */
+    private val newDevice = FakeAccountSync().apply {
+        states.value = AccountSyncState(accountId = null, access = PlannerAccess.UNKNOWN, isBound = false)
+        onRun = { if (store.session != null) states.value = AccountSyncState(ACCOUNT_A, PlannerAccess.READY, isBound = true) }
+    }
+    private val accounts = AccountController(api, store, FakeAccountBindings(), FakeGoogle(), scope, sync = newDevice)
 
     @After
     fun tearDown() = scope.cancel()
 
-    private fun openProfile(accounts: AccountController = this.accounts) {
-        rule.startApp(tasks, accounts = accounts)
+    /** After a sign-in the planner is there, and Profile says whose it is. */
+    private fun assertSignedIn() {
+        rule.awaitText(PlannerText.PROFILE)
         rule.onNode(isSelectable() and hasText(PlannerText.PROFILE)).performClick()
-        rule.awaitText(AccountText.ACCOUNT)
+        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag(PlannerTestTags.PROFILE_HEADER) and hasContentDescription(EMAIL, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun openWelcome() {
-        openProfile()
-        rule.onNodeWithText(AccountText.START).performScrollTo().performClick()
+        rule.startApp(tasks, accounts = accounts)
         rule.awaitText(AccountText.WELCOME)
+        rule.onAllNodesWithText(PlannerText.PROFILE).assertCountEquals(0)
     }
 
     private fun field(label: String): SemanticsNodeInteraction = rule.onNode(hasSetTextAction() and hasText(label))
@@ -153,8 +165,9 @@ class AccountScreensAcceptanceTest {
     /** Registers through the pages, so that the code page is open. */
     private fun openCodePage() {
         openWelcome()
-        button(AccountText.CREATE_WITH_EMAIL).performScrollTo().performClick()
+        button(AccountText.CREATE_ACCOUNT).performScrollTo().performClick()
         rule.awaitText(AccountText.REGISTER_BODY)
+        type(AccountText.NAME, "Sam Example")
         type(AccountText.EMAIL, EMAIL)
         type(AccountText.PASSWORD, PASSWORD)
         button("Create account").performClick()
@@ -165,12 +178,13 @@ class AccountScreensAcceptanceTest {
         node.assertTouchTargetIsAtLeast(48f, rule.activity.resources.displayMetrics.density)
 
     @Test
-    fun withoutAnAccountControllerProfileHasNoAccountCard() {
+    fun withoutAnAccountControllerProfileHasNoHeader() {
         rule.startApp(tasks)
         rule.onNode(isSelectable() and hasText(PlannerText.PROFILE)).performClick()
-        rule.awaitText(PlannerText.PROFILE_NAME_FALLBACK)
+        rule.awaitText(PlannerText.MENU_LISTS)
 
-        rule.onAllNodesWithText(AccountText.ACCOUNT).assertCountEquals(0)
+        rule.onAllNodes(hasTestTag(PlannerTestTags.PROFILE_HEADER)).assertCountEquals(0)
+        rule.onAllNodesWithText(PlannerText.MENU_PROFILE_SETTINGS).assertCountEquals(0)
     }
 
     @Test
@@ -192,10 +206,9 @@ class AccountScreensAcceptanceTest {
         rule.runOnIdle { assertEquals(1, api.formCalls.size, "only the registration was sent") }
 
         button("Verify email").performClick()
-        rule.awaitText(AccountText.signedInAs(EMAIL))
+        assertSignedIn()
         rule.runOnIdle { assertEquals(ACCOUNT_A, store.session?.accountId) }
         button(PlannerText.LOG_OUT).performScrollTo().assertIsEnabled()
-        rule.onAllNodesWithText(AccountText.START).assertCountEquals(0)
     }
 
     // ---- The keyboard and focus of a rejected attempt (F001-2) ----
@@ -283,10 +296,10 @@ class AccountScreensAcceptanceTest {
         rule.waitForIdle()
         assertRequests(3)
         verify()
-        rule.awaitText(AccountText.signedInAs(EMAIL))
+        rule.awaitText(PlannerText.PROFILE)
         assertRequests(4)
         rule.runOnIdle { assertEquals(null, accounts.uiState.form) }
-        assertTrue(rule.activity.awaitImeHidden(), "Profile has no field")
+        assertTrue(rule.activity.awaitImeHidden(), "the planner has no field open")
     }
 
     /** What the page said before is not said again, and the field that the user is in keeps focus and its digits. */
@@ -375,12 +388,13 @@ class AccountScreensAcceptanceTest {
     @Test
     fun largeTextOnANarrowScreenKeepsEveryActionReachable() {
         openWelcome()
-        listOf(AccountText.CONTINUE_WITH_GOOGLE, AccountText.CREATE_WITH_EMAIL, AccountText.SIGN_IN_WITH_EMAIL).forEach {
+        listOf(AccountText.CONTINUE_WITH_GOOGLE, AccountText.SIGN_IN_WITH_EMAIL, AccountText.CREATE_ACCOUNT).forEach {
             assertTarget(button(it).performScrollTo().assertIsDisplayed())
         }
         captureScreen("account-welcome-large-text")
-        button(AccountText.CREATE_WITH_EMAIL).performScrollTo().performClick()
+        button(AccountText.CREATE_ACCOUNT).performScrollTo().performClick()
         rule.awaitText(AccountText.REGISTER_BODY)
+        type(AccountText.NAME, "Sam Example")
         type(AccountText.EMAIL, EMAIL)
         type(AccountText.PASSWORD, PASSWORD)
         assertTarget(button(AccountText.HAVE_ACCOUNT).performScrollTo().assertIsDisplayed())
@@ -412,19 +426,15 @@ class AccountScreensAcceptanceTest {
     }
 
     @Test
-    fun anAccountThatCannotBeReadIsExplainedOnTheCardAndTheFirstPage() {
+    fun anAccountThatIsLostIsExplainedOnTheFirstPage() {
         // Its own controller: the shared one may already have read the empty store.
         val unreadable = FakeCredentialStore(StoredCredential.Ended(accountId = null, email = null, deleted = false))
-        openProfile(AccountController(api, unreadable, FakeAccountBindings(), FakeGoogle(), scope))
-        rule.awaitText(AccountText.ACCOUNT_UNREADABLE)
-        button(PlannerText.LOG_OUT).performScrollTo().assertIsDisplayed()
-        button(AccountText.SIGN_IN_AGAIN).performScrollTo().performClick()
-
-        rule.awaitText(AccountText.CONTINUE_WITH_GOOGLE)
-        rule.onNodeWithText(AccountText.ACCOUNT_UNREADABLE).performScrollTo().assertIsDisplayed()
+        rule.startApp(tasks, accounts = AccountController(api, unreadable, FakeAccountBindings(), FakeGoogle(), scope, sync = newDevice))
+        rule.awaitText(AccountText.SIGN_IN_AGAIN)
+        rule.onNodeWithText(GateText.UNREADABLE).performScrollTo().assertIsDisplayed()
+        button(GateText.LOG_OUT).performScrollTo().assertIsDisplayed()
         button(AccountText.CONTINUE_WITH_GOOGLE).performScrollTo().performClick()
-        rule.awaitText(AccountText.noticeOnPage(AccountNotice.ACCOUNT_UNREADABLE, isPlannerOpen = true))
-        rule.onNodeWithText(AccountText.ACCOUNT_UNREADABLE).performScrollTo().assertIsDisplayed()
+        rule.awaitText(AccountText.notice(AccountNotice.ACCOUNT_UNREADABLE))
         rule.onAllNodesWithText("Use the same account as before", substring = true).assertCountEquals(0)
         captureScreen("account-unreadable")
     }
@@ -446,15 +456,15 @@ class AccountScreensAcceptanceTest {
         captureScreen("account-deletion-offer")
         assertTarget(button(AccountText.NOT_NOW).assertIsDisplayed())
         button(AccountText.NOT_NOW).performClick()
-        rule.awaitText(AccountText.NOT_SIGNED_IN)
+        rule.awaitText(AccountText.WELCOME)
         rule.runOnIdle { assertEquals(null, store.session) }
     }
 
-    // ---- The signed-in account's pages, opened as Profile's Manage account does ----
+    // ---- The signed-in account's pages, opened as Profile's header does ----
 
     private val sync = FakeAccountSync().apply {
         waiting = WaitingChanges(pending = 3, conflicts = 1)
-        states.value = AccountSyncState(isPlannerReady = true, isBound = true)
+        states.value = AccountSyncState(ACCOUNT_A, PlannerAccess.READY, isBound = true)
     }
     private var exports = 0
     private var exportPhase by mutableStateOf<BackupPhase>(BackupPhase.Idle)
@@ -493,7 +503,7 @@ class AccountScreensAcceptanceTest {
     @Test
     fun theAccountRowsAreButtonsAndEveryPageIsReachableWithLargeText() {
         openAccountPage(AccountPage.ACCOUNT)
-        listOf("Sign-in methods", "Signed-in devices", "Delete account").forEach {
+        listOf("Add your name", "Sign-in methods", "Signed-in devices", "Delete account").forEach {
             val row = button(it).performScrollTo().assertIsDisplayed()
             row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             assertTarget(row)
@@ -503,9 +513,8 @@ class AccountScreensAcceptanceTest {
         rule.awaitText(AccountText.deletes(EMAIL))
         awaitFocus(AccountText.deletes(EMAIL))
         isHeading(AccountText.BEFORE_YOU_DELETE).performScrollTo().assertIsDisplayed()
-        rule.onNode(hasText(AccountText.NOT_SYNCED) and hasText("3")).performScrollTo().assertIsDisplayed()
+        rule.onNode(hasText(AccountText.NOT_SAVED_CHANGES) and hasText("3")).performScrollTo().assertIsDisplayed()
         rule.onNode(hasText(AccountText.NOT_DECIDED) and hasText("1")).performScrollTo().assertIsDisplayed()
-        assertTarget(button(AccountText.SYNC_NOW).performScrollTo().assertIsDisplayed())
         assertTarget(button(AccountText.EXPORT_BACKUP).performScrollTo().assertIsDisplayed())
         button(AccountText.EXPORT_BACKUP).performClick()
         rule.runOnIdle { assertEquals(1, exports) }

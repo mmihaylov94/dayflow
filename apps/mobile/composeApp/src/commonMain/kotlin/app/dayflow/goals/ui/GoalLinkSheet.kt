@@ -84,9 +84,9 @@ import app.dayflow.task.Task
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.WeekStart
-import app.dayflow.task.categoryColor
 import app.dayflow.task.categoryIcon
 import app.dayflow.task.categoryName
+import app.dayflow.task.categoryPaint
 import app.dayflow.theme.CategoryGlyph
 import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
@@ -154,6 +154,7 @@ data class GoalLinkSearchActions(
  * tappable. The filter sheet opens over it, and the move confirmation shows while [GoalPickerState.replaceConfirmation]
  * is set. A link outcome ([GoalPickerState.notice]) shows inside the sheet, above the results, without touching the
  * search, filters or scroll ([LinkNotice]). Done, Back or a scrim tap call [onDismiss]; the caller resets [search] then.
+ * [isLinkedHere] says which results are on the goal already; for a goal form that is what its Save would store.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -172,6 +173,7 @@ fun GoalLinkSheet(
     onDismiss: () -> Unit,
     onRetryNotice: (Task?) -> Unit = {},
     onDismissNotice: () -> Unit = {},
+    isLinkedHere: (Task) -> Boolean = { it.goalId == picker.goalId },
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -214,7 +216,7 @@ fun GoalLinkSheet(
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                LinkResults(picker.goalId, search, goalNames, pending, currentWeek, today, listState, actions, onLink)
+                LinkResults(picker.goalId, isLinkedHere, search, goalNames, pending, currentWeek, today, listState, actions, onLink)
             }
         }
     }
@@ -242,7 +244,7 @@ fun GoalLinkSheet(
         AlertDialog(
             onDismissRequest = onDismissReplace,
             title = { Text(GoalsText.replaceTitle(task.title, goalNames[picker.goalId])) },
-            text = { Text(GoalsText.replaceText(task.goalId?.let(goalNames::get))) },
+            text = { Text(GoalsText.replaceText(task.goalId?.let(goalNames::get), onSave = picker.inForm)) },
             confirmButton = {
                 TextButton(onClick = onConfirmReplace, modifier = Modifier.heightIn(min = 48.dp)) { Text(GoalsText.MOVE) }
             },
@@ -403,6 +405,7 @@ private fun acknowledgeFocus(keyboard: SoftwareKeyboardController?, actions: Goa
 @Composable
 private fun LinkResults(
     goalId: GoalId,
+    isLinkedHere: (Task) -> Boolean,
     search: TaskSearchUiState,
     goalNames: Map<GoalId, String>,
     pending: Set<TaskId>,
@@ -460,16 +463,17 @@ private fun LinkResults(
                         SearchSectionHeader(section, currentWeek, ranges)
                     }
                     items(section.tasks, key = { "task-${it.id.value}" }) { task ->
+                        val linkedHere = isLinkedHere(task)
                         LinkRow(
                             task = task,
                             where = task.weekStart?.let { ranges.format(it) } ?: PlannerText.INBOX,
                             day = goalRowDayParts(task, today, names, dates, is24Hour),
-                            status = when (val linked = task.goalId) {
-                                null -> null
-                                goalId -> GoalsText.LINKED_TO_THIS_GOAL
-                                else -> goalNames[linked]?.let(GoalsText::linkedTo) ?: GoalsText.LINKED_TO_ANOTHER_GOAL
+                            status = when {
+                                linkedHere -> GoalsText.LINKED_TO_THIS_GOAL
+                                task.goalId == null || task.goalId == goalId -> null
+                                else -> goalNames[task.goalId]?.let(GoalsText::linkedTo) ?: GoalsText.LINKED_TO_ANOTHER_GOAL
                             },
-                            linkedHere = task.goalId == goalId,
+                            linkedHere = linkedHere,
                             pending = task.id in pending,
                             categories = search.categories,
                             onLink = { onLink(task) },
@@ -544,7 +548,7 @@ private fun LinkRow(
                     // The category icon in its colour (AC3.4).
                     CategoryGlyph(
                         icon = categories.categoryIcon(task.categoryId),
-                        color = categories.categoryColor(task.categoryId),
+                        paint = categories.categoryPaint(task.categoryId),
                         size = 16.dp,
                     )
                     GoalRowMeta(parts, MaterialTheme.typography.bodySmall, Modifier.padding(start = 4.dp))

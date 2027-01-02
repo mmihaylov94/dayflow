@@ -33,11 +33,11 @@ class SessionLiveTest : LiveTest() {
 
     private suspend fun LiveDevice.held() = Held(rows(), pending()).also { assertTrue(it.pending.isNotEmpty()) }
 
-    /** Everything of [before] is still here, and the planner and the export work. */
+    /** Everything of [before] is still here and can be exported. Only the account itself opens the planner again (D-224). */
     private suspend fun LiveDevice.assertHolds(before: Held) {
         assertEquals(before.rows, rows())
         assertEquals(before.pending, pending())
-        assertEquals(PlannerGate.OPEN, ui { gate })
+        assertEquals(PlannerGate.SIGN_IN, ui { gate })
         assertExports()
     }
 
@@ -149,6 +149,7 @@ class SessionLiveTest : LiveTest() {
                 open()
                 goTo(page)
             }
+            if (page == AccountPage.REGISTER) setName("Mira Holt")
             setEmail(persona.email)
             setPassword(password)
             submit()

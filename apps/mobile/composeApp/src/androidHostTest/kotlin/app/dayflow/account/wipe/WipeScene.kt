@@ -21,6 +21,8 @@ import app.dayflow.backup.populatedSnapshot
 import app.dayflow.data.CategoryRepository
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.DayflowDatabase
+import app.dayflow.data.PREFERENCE_ACCOUNT_SETUP
+import app.dayflow.data.PREFERENCE_DATA_OWNER
 import app.dayflow.data.PREFERENCE_SYNC_RUNTIME
 import app.dayflow.data.RoomBackupStore
 import app.dayflow.data.TaskRepository
@@ -91,10 +93,15 @@ internal class WipeScene(private val databases: TestDatabases) {
         val journal = SharedPreferencesRestoreJournal(context)
         val notice = SharedPreferencesPostRestoreNotice(context)
         var posts = 0
-        private val notifications = ReminderNotifications(context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders") { id ->
-            posts++
-            Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(id)))
-        }
+        private val notifications = ReminderNotifications(
+            context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders",
+            openTaskIntent = { id ->
+                posts++
+                Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(id)))
+            },
+            signInTitle = "Sign in to get reminders",
+            openAppIntent = { Intent(Intent.ACTION_MAIN) },
+        )
         private val categories = CategoryRepository(database, clock, epoch)
         val reminders = ReminderReconciler(
             tasks, { categories.getCategory(it)?.name }, store, ReminderAlarms(context), notifications, clock, { TimeZone.UTC },
@@ -198,7 +205,8 @@ internal class WipeScene(private val databases: TestDatabases) {
 
     private companion object {
         val FILL = listOf(
-            "INSERT OR REPLACE INTO app_preferences (`key`, value) VALUES ('$PREFERENCE_SYNC_RUNTIME', '{\"attempt\":3}')",
+            "INSERT OR REPLACE INTO app_preferences (`key`, value) VALUES ('$PREFERENCE_SYNC_RUNTIME', '{\"attempt\":3}'), " +
+                "('$PREFERENCE_DATA_OWNER', '$SENTINEL'), ('$PREFERENCE_ACCOUNT_SETUP', '{\"account\":\"$SENTINEL\",\"ask\":true}')",
             "INSERT INTO sync_row_state (entity, id, known_revision) VALUES ('task', '$SENTINEL', 1)",
             "INSERT INTO sync_outbox (tx_seq, entity, entity_id, kind, origin) VALUES (7, 'task', '$SENTINEL', 'create', 'user')",
             "INSERT INTO sync_row_images (seq, column_name, value) VALUES (1, 'title', '$SENTINEL')",

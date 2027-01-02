@@ -3,11 +3,12 @@ package app.dayflow.acceptance
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -22,7 +23,8 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,20 +37,24 @@ import app.dayflow.account.AccountSyncState
 import app.dayflow.account.AuthProblem
 import app.dayflow.account.AuthResult
 import app.dayflow.account.BindingState
+import app.dayflow.account.PlannerAccess
+import app.dayflow.account.SetupFailure
 import app.dayflow.account.StoredCredential
 import app.dayflow.account.StoredSession
 import app.dayflow.account.WaitingChanges
 import app.dayflow.account.ui.AccountText
-import app.dayflow.account.ui.FirstSyncText
+import app.dayflow.account.ui.GateText
 import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.sync.SyncOverview
 import app.dayflow.sync.SyncStatus
-import app.dayflow.sync.ui.BannerCause
+import app.dayflow.sync.ui.Attention
 import app.dayflow.sync.ui.ConflictSamples
 import app.dayflow.sync.ui.ConflictsText
+import app.dayflow.sync.ui.FailureText
 import app.dayflow.sync.ui.FakeConflictResolver
 import app.dayflow.sync.ui.LogoutText
+import app.dayflow.sync.ui.StatusTestTags
 import app.dayflow.testing.ACCOUNT_A
 import app.dayflow.testing.FakeAccountBindings
 import app.dayflow.testing.FakeAccountSync
@@ -72,9 +78,9 @@ import org.junit.runner.RunWith
 private const val EMAIL = "sam@example.invalid"
 
 /**
- * Synchronization on Profile and in the planner (V3-16) in the real app shell, over a real [AccountController] with fakes for
- * the backend, the engine and the removal. The states and their words are covered on the host; here it is what a device
- * adds: recreation, Back, focus, spoken names, large text and touch targets.
+ * The account on Profile and what the planner says about its data, in the real app shell, over a real [AccountController] with
+ * fakes for the backend, the engine and the removal. The states and their words are covered on the host; here it is what a
+ * device adds: recreation, Back, focus, spoken names, large text and touch targets.
  */
 @RunWith(AndroidJUnit4::class)
 class SyncProfileAcceptanceTest {
@@ -101,7 +107,7 @@ class SyncProfileAcceptanceTest {
 
     private fun engine(status: SyncStatus, pending: Int = 0) {
         sync.waiting = WaitingChanges(pending)
-        sync.states.value = AccountSyncState(isPlannerReady = true, isBound = true, overview = SyncOverview(status, null, pending, 2))
+        sync.states.value = AccountSyncState(ACCOUNT_A, PlannerAccess.READY, isBound = true, overview = SyncOverview(status, null, pending, 2))
     }
 
     private fun start(status: SyncStatus, pending: Int = 0) {
@@ -117,8 +123,12 @@ class SyncProfileAcceptanceTest {
 
     private fun openProfile() {
         tab(PlannerText.PROFILE).performClick()
-        rule.awaitText(AccountText.ACCOUNT)
+        awaitHeader()
     }
+
+    private fun header() = rule.onNodeWithTag(PlannerTestTags.PROFILE_HEADER)
+    private fun awaitHeader() =
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(PlannerTestTags.PROFILE_HEADER)).fetchSemanticsNodes().isNotEmpty() }
 
     private fun button(label: String): SemanticsNodeInteraction = rule.onNode(hasClickAction() and hasText(label))
     private fun assertTarget(node: SemanticsNodeInteraction) =
@@ -140,66 +150,115 @@ class SyncProfileAcceptanceTest {
 
     @ForcedDisplay(widthDp = 320, fontScale = 2f)
     @Test
-    fun theCardKeepsEveryActionReachableWithLargeText() {
+    fun theHeaderAndEveryRowAreReachableOnceWithLargeText() {
         start(SyncStatus.Pending(3), pending = 3)
         openProfile()
-        rule.onNode(hasText("3 changes waiting to sync")).performScrollTo().assertIsDisplayed()
-        // It also shows what only comes and goes; the lasting changes are spoken beside it.
-        rule.onNode(hasText("3 changes waiting to sync")).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
-        listOf(AccountText.SYNC_NOW, AccountText.MANAGE_ACCOUNT, PlannerText.LOG_OUT).forEach {
-            assertTarget(button(it).performScrollTo().assertIsDisplayed())
+        rule.onAllNodes(hasTestTag(PlannerTestTags.PROFILE_HEADER)).assertCountEquals(1)
+        header().performScrollTo().assertIsDisplayed()
+            .assert(hasContentDescription("$EMAIL, ${PlannerText.MENU_PROFILE_SETTINGS}"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        assertTarget(header())
+        // The app shell of these tests has no backups.
+        val rows = listOf(
+            PlannerText.MENU_LISTS, PlannerText.MENU_HISTORY, PlannerText.MENU_REVIEW, PlannerText.MENU_GOALS, PlannerText.MENU_CATEGORIES,
+            PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT,
+        )
+        rows.forEach { label ->
+            rule.onAllNodesWithText(label).assertCountEquals(1)
+            val row = button(label).performScrollTo().assertIsDisplayed()
+            row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            assertTarget(row)
         }
-        val conflicts = rule.onNodeWithContentDescription("Sync conflicts, 1 conflict to decide · 1 notice").performScrollTo()
+        val conflicts = rule.onNode(conflictsRow).performScrollTo().assertIsDisplayed()
         conflicts.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         assertTarget(conflicts)
-        captureScreen("sync-card-large-text")
+        captureScreen("profile-large-text")
+        rule.onAllNodesWithText("sync", substring = true, ignoreCase = true).assertCountEquals(0)
     }
 
-    private fun announced(text: String) =
-        rule.onAllNodes(hasTestTag(PlannerTestTags.ANNOUNCEMENT) and hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty()
+    private val conflictsRow = hasClickAction() and hasText(ConflictsText.REVIEW) and hasText("1 change to decide · 1 notice")
+
+    @Test
+    fun theHeaderAndTheRowOpenProfileSettingsAndBackLeadsToProfile() {
+        start(SyncStatus.Synced(null))
+        openProfile()
+        listOf(header(), button(PlannerText.MENU_PROFILE_SETTINGS)).forEach { way ->
+            way.performScrollTo().performClick()
+            rule.awaitText(AccountText.ADD_NAME)
+            listOf("Sign-in methods", "Signed-in devices", "Delete account").forEach { button(it).performScrollTo().assertIsDisplayed() }
+            recreate()
+            rule.awaitText(AccountText.ADD_NAME)
+            back()
+            awaitHeader()
+        }
+        captureScreen("profile")
+    }
+
+    /** In one place only, or a screen reader would say it twice. */
+    private fun announced(text: String): Boolean {
+        val places = rule.onAllNodes(hasContentDescription(text)).fetchSemanticsNodes()
+        assertTrue(places.size <= 1, "$text is spoken ${places.size} times")
+        return places.any { it.config.getOrNull(SemanticsProperties.TestTag) == PlannerTestTags.ANNOUNCEMENT }
+    }
 
     private fun isSilent() =
         rule.onAllNodes(hasTestTag(PlannerTestTags.ANNOUNCEMENT) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
             .fetchSemanticsNodes().isEmpty()
 
     @Test
-    fun aLastingChangeIsAnnouncedPolitelyAndSyncingIsNot() {
+    fun anUpdateIsAnnouncedPolitelyAndAMissingConnectionIsNot() {
         start(SyncStatus.Synced(null))
-        openProfile()
         rule.waitUntil(5_000) { isSilent() }
-        rule.onNode(hasTestTag(PlannerTestTags.ANNOUNCEMENT))
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-        rule.runOnIdle { engine(SyncStatus.Offline(1), pending = 1) }
-        rule.waitUntil(5_000) { announced("Not connected") }
-        rule.waitUntil(5_000) { isSilent() }
-        listOf(SyncStatus.Syncing, SyncStatus.Offline(2)).forEach { status ->
+        // Weekly has its own beside this one, for what it hides. Each speaks only its own words.
+        rule.onAllNodes(hasTestTag(PlannerTestTags.ANNOUNCEMENT)).assertCountEquals(2)
+            .assertAll(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        listOf(SyncStatus.Offline(1), SyncStatus.Syncing, SyncStatus.Offline(2)).forEach { status ->
             rule.runOnIdle { engine(status, pending = 2) }
             rule.mainClock.advanceTimeBy(1_000)
             assertTrue(isSilent(), "$status")
         }
-        rule.runOnIdle { engine(SyncStatus.Synced(null)) }
-        rule.waitUntil(5_000) { announced("Up to date") }
+        rule.runOnIdle { engine(SyncStatus.UpgradeRequired(isNewer = false), pending = 2) }
+        rule.waitUntil(5_000) { announced(Attention.Upgrade.text) }
+        rule.waitUntil(5_000) { isSilent() }
+        rule.onNodeWithText(Attention.Upgrade.text).assertIsDisplayed()
+        captureScreen("upgrade-banner")
+    }
+
+    /** AS9: the same card wherever it shows, and it goes by itself. */
+    @ForcedDisplay(widthDp = 320, fontScale = 2f)
+    @Test
+    fun theFailureCardIsReachableWithLargeTextAndGoesByItself() {
+        start(SyncStatus.Synced(null))
+        val ready = checkNotNull(sync.states.value)
+        rule.runOnIdle { sync.states.value = ready.copy(setupFailure = SetupFailure.STORAGE) }
+        listOf(PlannerText.WEEKLY, PlannerText.INBOX, PlannerText.PROFILE).forEach { page ->
+            tab(page).performClick()
+            rule.awaitText(FailureText.reason(SetupFailure.STORAGE))
+            rule.onAllNodes(hasTestTag(StatusTestTags.FAILURE)).assertCountEquals(1)
+            assertTarget(rule.onNodeWithTag(StatusTestTags.TRY_AGAIN).performScrollTo().assertIsDisplayed())
+        }
+        captureScreen("failure-card-large-text")
+        rule.runOnIdle { sync.states.value = ready }
+        rule.awaitNoText(FailureText.TITLE)
     }
 
     @ForcedDisplay(widthDp = 320, fontScale = 2f)
     @Test
-    fun theBannersActionGoesBelowItsLargeText() = assertTheBannersActionIsBelow("sync-banner-large-text")
+    fun signingInAgainIsReachableWithLargeText() = assertSignInAgain("gate-again-large-text")
 
-    /** An ordinary phone's width: beside the action, the text would have room for one or two words a line. */
     @ForcedDisplay(widthDp = 411, fontScale = 2f)
     @Test
-    fun theBannersActionGoesBelowItsLargeTextOnAnOrdinaryPhone() = assertTheBannersActionIsBelow("sync-banner-large-text-411")
+    fun signingInAgainIsReachableWithLargeTextOnAnOrdinaryPhone() = assertSignInAgain("gate-again-large-text-411")
 
-    private fun assertTheBannersActionIsBelow(screenshot: String) {
+    private fun assertSignInAgain(screenshot: String) {
         api.account = AuthResult.Problem(AuthProblem.SESSION_REVOKED)
         engine(SyncStatus.Synced(null))
         rule.startApp(tasks, accounts = accounts, conflicts = resolver)
         rule.runOnIdle { accounts.refresh() }
-        rule.awaitText(BannerCause.ENDED.text)
-        val text = rule.onNode(hasText(BannerCause.ENDED.text)).fetchSemanticsNode().boundsInRoot
-        val action = button(AccountText.SIGN_IN_AGAIN)
-        assertTarget(action)
-        assertTrue(action.fetchSemanticsNode().boundsInRoot.top >= text.bottom)
+        rule.awaitText(AccountText.SIGN_IN_AGAIN)
+        listOf(AccountText.CONTINUE_WITH_GOOGLE, AccountText.SIGN_IN_WITH_EMAIL, GateText.LOG_OUT).forEach {
+            assertTarget(button(it).performScrollTo().assertIsDisplayed())
+        }
         captureScreen(screenshot)
     }
 
@@ -207,30 +266,32 @@ class SyncProfileAcceptanceTest {
     fun theConflictPagesSurviveRecreationAndBackLeadsToProfile() {
         start(SyncStatus.Synced(null))
         openProfile()
-        rule.onNodeWithContentDescription("Sync conflicts, 1 conflict to decide · 1 notice").performScrollTo().performClick()
+        rule.onNode(conflictsRow).performScrollTo().performClick()
         rule.awaitText(ConflictsText.INTRO)
         recreate()
         rule.awaitText(ConflictsText.INTRO)
         back()
-        rule.awaitText(AccountText.ACCOUNT)
+        awaitHeader()
     }
 
     @Test
-    fun aBannerScrollsWithTheListAndLeadsToTheSignIn() {
-        start(SyncStatus.Offline(1), pending = 1)
-        rule.awaitText(BannerCause.OFFLINE.text)
+    fun aSessionThatEndsTakesThePlannerAway() {
+        start(SyncStatus.UpgradeRequired(isNewer = false), pending = 1)
+        rule.awaitText(Attention.Upgrade.text)
         tab(PlannerText.INBOX).performClick()
-        rule.awaitText(BannerCause.OFFLINE.text)
-        captureScreen("sync-banner-backlog")
+        rule.awaitText(Attention.Upgrade.text)
+        captureScreen("upgrade-banner-backlog")
         api.account = AuthResult.Problem(AuthProblem.SESSION_REVOKED)
         rule.runOnIdle { accounts.refresh() }
-        rule.awaitText(BannerCause.ENDED.text)
-        rule.onAllNodesWithText(BannerCause.OFFLINE.text).assertCountEquals(0)
-        assertTarget(button(AccountText.SIGN_IN_AGAIN))
-        button(AccountText.SIGN_IN_AGAIN).performClick()
-        rule.awaitText(AccountText.CONTINUE_WITH_GOOGLE)
+        rule.awaitText(AccountText.SIGN_IN_AGAIN)
+        rule.onAllNodesWithText(Attention.Upgrade.text).assertCountEquals(0)
+        rule.onAllNodesWithText(PlannerText.INBOX).assertCountEquals(0)
+        recreate()
+        rule.awaitText(AccountText.SIGN_IN_AGAIN)
+        button(AccountText.SIGN_IN_WITH_EMAIL).performScrollTo().performClick()
+        rule.awaitText(AccountText.FORGOT)
         back()
-        rule.awaitText(AccountText.ACCOUNT)
+        rule.awaitText(AccountText.SIGN_IN_AGAIN)
     }
 
     @ForcedDisplay(widthDp = 320, fontScale = 2f)
@@ -242,15 +303,15 @@ class SyncProfileAcceptanceTest {
         awaitFocus(LogoutText.QUESTION_LOSING)
         recreate()
         rule.awaitText(LogoutText.QUESTION_LOSING)
-        rule.onNode(hasText(AccountText.NOT_SYNCED) and hasText("3")).performScrollTo().assertIsDisplayed()
-        rule.onNode(hasText(AccountText.NOT_DECIDED) and hasText("0")).performScrollTo().assertIsDisplayed()
+        rule.onNode(hasText(AccountText.NOT_SAVED_CHANGES) and hasText("3")).performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText(AccountText.NOT_DECIDED).assertCountEquals(0)
         assertTarget(button(LogoutText.CONFIRM_LOSING).performScrollTo().assertIsDisplayed())
         captureScreen("sync-logout-large-text")
         // The question has a window of its own, so Back goes through the system.
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
         rule.awaitNoText(LogoutText.QUESTION_LOSING)
         rule.runOnIdle { assertEquals(0, wipe.wipes) }
-        rule.onNode(hasText(AccountText.ACCOUNT)).performScrollTo().assertIsDisplayed()
+        header().performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -266,22 +327,20 @@ class SyncProfileAcceptanceTest {
         button(AccountText.CONTINUE_WITH_GOOGLE).performScrollTo().performClick()
         rule.waitUntil(5_000) { accounts.uiState.status is AccountStatus.SignedIn }
         rule.runOnIdle { engine(SyncStatus.Synced(null)) }
-        rule.awaitText(FirstSyncText.READY)
+        rule.awaitText(PlannerText.WEEKLY)
         tab(PlannerText.WEEKLY).assert(isSelected())
-        recreate()
-        rule.onAllNodesWithText(FirstSyncText.READY).assertCountEquals(0)
     }
 
     @Test
     fun withoutAccountsNothingOfItShows() {
         rule.startApp(tasks)
         rule.waitForIdle()
-        BannerCause.entries.forEach { rule.onAllNodesWithText(it.text).assertCountEquals(0) }
+        rule.onAllNodesWithText(Attention.Upgrade.text).assertCountEquals(0)
         tab(PlannerText.PROFILE).performClick()
-        rule.awaitText(PlannerText.PROFILE_NAME_FALLBACK)
-        rule.onAllNodesWithText(AccountText.ACCOUNT).assertCountEquals(0)
-        rule.onNode(hasText(PlannerText.LOG_OUT)).performScrollTo()
-            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled))
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        rule.awaitText(PlannerText.MENU_LISTS)
+        rule.onAllNodes(hasTestTag(PlannerTestTags.PROFILE_HEADER)).assertCountEquals(0)
+        // Nothing that cannot be used is there.
+        listOf(PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT).forEach { rule.onAllNodesWithText(it).assertCountEquals(0) }
+        rule.onAllNodes(hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled)).assertCountEquals(0)
     }
 }

@@ -11,6 +11,7 @@ import app.dayflow.task.CategoryId
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
+import app.dayflow.task.paint
 import app.dayflow.testing.TestCategories
 import app.dayflow.testing.TestClock
 import kotlin.test.AfterTest
@@ -96,7 +97,7 @@ class DataEpochWriteCheckTest {
                 assertFailsWith<DataSupersededException> { categories.createCategory(CategoryId("stale"), "Stale") }
                 // AC3.8: the Edit write (name, icon and color) and the name-only rename are epoch-checked as well.
                 assertFailsWith<DataSupersededException> {
-                    categories.updateCategory(TestCategories.FITNESS.id, "Gym", CategoryIcon.LABEL, CategoryColor.CORAL)
+                    categories.updateCategory(TestCategories.FITNESS.id, "Gym", CategoryIcon.LABEL, CategoryColor.CORAL.paint)
                 }
                 assertFailsWith<DataSupersededException> { categories.renameCategory(TestCategories.FITNESS.id, "Gym") }
                 assertFailsWith<DataSupersededException> { goals.deleteGoal(GoalId("none")) }

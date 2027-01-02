@@ -1,6 +1,7 @@
 package app.dayflow.account.ui
 
 import androidx.compose.runtime.saveable.SaverScope
+import app.dayflow.account.Account
 import app.dayflow.account.AccountAlert
 import app.dayflow.account.AccountController
 import app.dayflow.account.AccountField
@@ -18,6 +19,7 @@ import app.dayflow.account.DeletionCancellation
 import app.dayflow.account.DeletionWay
 import app.dayflow.account.GoogleIdentityResult
 import app.dayflow.account.PASSWORD
+import app.dayflow.account.PlannerAccess
 import app.dayflow.account.SAM
 import app.dayflow.account.SignInMethod
 import app.dayflow.account.SignInOutcome
@@ -29,6 +31,8 @@ import app.dayflow.account.refused
 import app.dayflow.backup.BackupCounts
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.ui.BackupPhase
+import app.dayflow.sync.ui.SavingProblem
+import app.dayflow.testing.ACCOUNT_A
 import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.FakeAccountSync
 import app.dayflow.testing.FakeAccountWipe
@@ -55,12 +59,12 @@ private class Shown(
     accounts: AccountController,
     private val settle: () -> Unit,
     export: BackupExport? = null,
-    syncProblem: String? = null,
+    savingProblem: SavingProblem? = null,
 ) {
     val form = assertNotNull(accounts.uiState.form)
     var asked = 0
     private val dates = DeletionDates(EnglishTaskDateFormat, is24Hour = true, TimeZone.UTC)
-    private val model = AccountPageModel(accounts, export, syncProblem, dates) { asked++ }
+    private val model = AccountPageModel(accounts, export, savingProblem, dates) { asked++ }
     val blocks = model.blocks(form).orEmpty()
     val footer = model.footer(form)
     val canGoBack = model.canGoBack(form)
@@ -85,11 +89,12 @@ private class Shown(
         when (block) {
             is PageBlock.Heading -> listOf(block.text)
             is PageBlock.Body -> listOf(block.text)
-            is PageBlock.Owner -> listOf(block.text)
+            is PageBlock.Fact -> listOf("${block.label}: ${block.value}")
             is PageBlock.Bullets -> block.lines
             is PageBlock.Section -> listOf(block.title, block.text)
             is PageBlock.BeforeDeletion -> listOfNotNull(block.text, block.problem, block.export?.let(AccountText::export))
-            is PageBlock.Rows, is PageBlock.Links, PageBlock.PasswordField, PageBlock.NewPasswordField, PageBlock.CodeField -> emptyList()
+            is PageBlock.Rows -> block.rows.mapNotNull { it.detail }
+            is PageBlock.Links, PageBlock.NameField, PageBlock.PasswordField, PageBlock.NewPasswordField, PageBlock.CodeField -> emptyList()
         }
     }
 
@@ -115,8 +120,8 @@ private class Shown(
 /** The pages of the signed-in account, as they are read and tapped (V3-16, "Account page" and "Deleting the account"). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountPageModelTest {
-    private fun AccountScene.shown(export: BackupExport? = null, syncProblem: String? = null) =
-        Shown(accounts, { act { } }, export, syncProblem)
+    private fun AccountScene.shown(export: BackupExport? = null, savingProblem: SavingProblem? = null) =
+        Shown(accounts, { act { } }, export, savingProblem)
 
     private fun others(count: Int) =
         AuthResult.Ok(listOf(SignedInDevice(INSTALLATION, isCurrent = true)) + List(count) { SignedInDevice("other-$it", isCurrent = false) })
@@ -134,15 +139,17 @@ class AccountPageModelTest {
     // ---- Account and sign-in methods ----
 
     @Test
-    fun theAccountPageOpensItsThreePages() = accountTest {
+    fun profileSettingsOpensItsPages() = accountTest {
         at(AccountPage.ACCOUNT)
         with(shown()) {
-            assertEquals(listOf(SAM), texts)
-            assertEquals(listOf("Sign-in methods", "Signed-in devices", "Delete account"), labels)
+            assertEquals("Profile settings", AccountText.title(form.page))
+            assertEquals(listOf("Email: $SAM", "Email and password"), texts)
+            assertEquals(listOf("Add your name", "Sign-in methods", "Signed-in devices", "Delete account"), labels)
             assertEquals(PageAction.Style.DANGER, action("Delete account").style)
         }
         mapOf(
-            "Sign-in methods" to AccountPage.METHODS, "Signed-in devices" to AccountPage.DEVICES, "Delete account" to AccountPage.DELETE,
+            "Add your name" to AccountPage.NAME, "Sign-in methods" to AccountPage.METHODS, "Signed-in devices" to AccountPage.DEVICES,
+            "Delete account" to AccountPage.DELETE,
         ).forEach { (label, page) ->
             shown().tap(label, times = 2)
             assertEquals(page, form.page)
@@ -151,6 +158,22 @@ class AccountPageModelTest {
         }
         act { back() }
         assertNull(state.form)
+    }
+
+    /** The name is the account's own, and how it signs in is only what this device has seen. */
+    @Test
+    fun profileSettingsShowsWhatIsKnown() = accountTest {
+        api.account = AuthResult.Ok(Account(ACCOUNT_A, SAM, "Sam Carter"))
+        act { refresh() }
+        for ((method, detail) in listOf(SignInMethod.GOOGLE to "Google", null to null)) {
+            methods.method = method
+            restart()
+            at(AccountPage.ACCOUNT)
+            with(shown()) {
+                assertEquals(listOfNotNull("Sam Carter", "Email: $SAM", detail), texts)
+                assertEquals("Sam Carter", action("Name").detail)
+            }
+        }
     }
 
     @Test
@@ -187,6 +210,7 @@ class AccountPageModelTest {
         at(AccountPage.ADD_GOOGLE)
         with(shown()) {
             assertTrue(PageBlock.PasswordField in blocks)
+            assertEquals(PageAction.Style.GOOGLE, action("Continue with Google").style)
             tap("Continue with Google")
         }
         assertEquals("Enter your password.", shown().error(AccountField.PASSWORD))
@@ -199,6 +223,56 @@ class AccountPageModelTest {
             assertEquals("Added. You can sign in with Google or with your password.", texts[1])
             assertEquals(listOf("Change password"), labels)
         }
+    }
+
+    /** While it runs, the button keeps Google's colors; the page says what goes on. */
+    @Test
+    fun theGoogleButtonSaysWhetherItIsBusyOrNotUsable() = accountTest { test ->
+        at(AccountPage.ADD_GOOGLE)
+        val mayAnswer = CompletableDeferred<Unit>()
+        api.beforeAnswer = { mayAnswer.await() }
+        confirmDeletion()
+        with(shown().action("Continue with Google")) { assertEquals(false to true, isEnabled to isBusy) }
+        api.beforeAnswer = { }
+        api.linkGoogle = refused(AuthProblem.SYNC_BUSY, retryAfter = 20)
+        act { mayAnswer.complete(Unit) }
+        with(shown().action("Continue with Google")) { assertEquals(false to false, isEnabled to isBusy) }
+        test.advanceTimeBy(20_001)
+        test.runCurrent()
+        with(shown().action("Continue with Google")) { assertEquals(true to false, isEnabled to isBusy) }
+    }
+
+    @Test
+    fun aNameIsSavedOnItsOwnPage() = accountTest {
+        at(AccountPage.NAME)
+        with(shown()) {
+            assertEquals("Your name", AccountText.title(form.page))
+            assertEquals(listOf<PageBlock>(PageBlock.NameField), blocks)
+            assertEquals(listOf("Save"), labels)
+            tap("Save")
+        }
+        assertEquals("Enter your name.", shown().error(AccountField.NAME))
+        act { setName("x".repeat(101)) }
+        shown().tap("Save")
+        assertEquals("Use 100 characters or fewer.", shown().error(AccountField.NAME))
+        assertEquals(emptyList(), api.calls)
+        troubles.forEach { (answer, words) ->
+            api.updateAccount = answer
+            act { setName(" Sam  Example ") }
+            shown().tap("Save")
+            assertEquals(words, shown().alert)
+            assertEquals("Sam Example", form.name, "what was typed is kept")
+        }
+        api.updateAccount = refused(AuthProblem.INVALID, null, "displayName")
+        shown().tap("Save")
+        assertEquals("Use 100 characters or fewer.", shown().error(AccountField.NAME))
+        api.updateAccount = null
+        shown().tap("Save", times = 2)
+        assertEquals("update-account stored Sam Example", api.calls.last { it.startsWith("update-account") })
+        assertEquals("Your name was saved.", shown().info)
+        assertEquals(AccountPage.ACCOUNT, form.page)
+        assertEquals("Sam Example", assertIs<AccountStatus.SignedIn>(state.status).name)
+        assertEquals("Sam Example", store.session?.name)
     }
 
     @Test
@@ -272,7 +346,7 @@ class AccountPageModelTest {
         google.result = { GoogleIdentityResult.Cancelled }
         assertEquals("Google sign-in was cancelled. Nothing has changed.", tryAgain().info)
         google.isConfigured = false
-        assertTrue("isn't set up" in assertNotNull(tryAgain().alert))
+        assertTrue("isn't available in this version" in assertNotNull(tryAgain().alert))
         assertIs<AccountStatus.SignedIn>(state.status)
     }
 
@@ -353,45 +427,45 @@ class AccountPageModelTest {
         sync.waiting = WaitingChanges(pending = 3, conflicts = 1)
         at(AccountPage.DELETE)
         var exports = 0
-        with(shown(BackupExport(BackupPhase.Idle, canStart = true) { exports++ }, syncProblem = "Not connected")) {
+        with(shown(BackupExport(BackupPhase.Idle, canStart = true) { exports++ }, savingProblem = SavingProblem.OFFLINE)) {
             assertEquals("This deletes $SAM and everything in it.", texts.first())
             assertEquals("The tasks on this device are removed now. Files you exported are kept.", texts[4])
             val card = assertNotNull(before)
             assertEquals("These would be lost:", card.text)
             assertEquals(WaitingChanges(3, 1), card.lost)
-            assertEquals("Not connected.", card.problem)
-            assertEquals(listOf("Sync now", "Export backup", "Cancel", "Continue"), labels)
-            tap("Export backup")
+            assertEquals("There's no connection right now.", card.problem)
+            assertEquals(listOf("Export a backup", "Cancel", "Continue"), labels)
+            tap("Export a backup")
             assertEquals(1, exports)
         }
         assertEquals(emptyList(), api.calls)
 
         sync.waiting = WaitingChanges(conflicts = 1)
         at(AccountPage.DELETE)
-        assertEquals(listOf("Cancel", "Continue"), shown().labels, "a sync decides no conflict, and this app has no export")
+        assertEquals(listOf("Cancel", "Continue"), shown().labels, "this app has no export")
 
         sync.waiting = WaitingChanges()
         at(AccountPage.DELETE)
-        with(shown(BackupExport(BackupPhase.Idle, canStart = true) { }, syncProblem = "Not connected")) {
-            assertEquals("Everything is synced. A backup is the only copy left after 30 days.", before?.text)
+        with(shown(BackupExport(BackupPhase.Idle, canStart = true) { }, savingProblem = SavingProblem.OFFLINE)) {
+            assertEquals("A backup is the only copy left after 30 days.", before?.text)
             assertNull(before?.lost)
             assertNull(before?.problem)
-            assertEquals(listOf("Export backup", "Cancel", "Continue"), labels)
+            assertEquals(listOf("Export a backup", "Cancel", "Continue"), labels)
             tap("Cancel", times = 1)
         }
         assertEquals(AccountPage.ACCOUNT, form.page)
     }
 
     @Test
-    fun nothingCanBeAgreedToWhileASyncOrAnExportRuns() = accountTest { test ->
+    fun nothingCanBeAgreedToWhileChangesAreSavedOrAnExportRuns() = accountTest { test ->
         sync.waiting = WaitingChanges(pending = 3)
         sync.onRun = { CompletableDeferred<Unit>().await() }
         at(AccountPage.DELETE)
-        shown().tap("Sync now", times = 2)
         with(shown(BackupExport(BackupPhase.Idle, canStart = true) { })) {
             assertNull(progress, "it is said once, in the card")
-            assertEquals(true, before?.isSyncing)
-            assertEquals(listOf(false, false, true, false), listOf("Sync now", "Export backup", "Cancel", "Continue").map(::isEnabled))
+            assertEquals(true, before?.isSaving)
+            assertNull(before?.lost, "not counted yet")
+            assertEquals(listOf(false, true, false), listOf("Export a backup", "Cancel", "Continue").map(::isEnabled))
         }
         sync.waiting = WaitingChanges(pending = 1)
         test.advanceTimeBy(10_001)
@@ -400,29 +474,29 @@ class AccountPageModelTest {
         assertTrue(shown().isEnabled("Continue"))
 
         with(shown(BackupExport(BackupPhase.Exporting, canStart = false) { })) {
-            assertEquals(List(4) { false }, listOf("Sync now", "Export backup", "Cancel", "Continue").map(::isEnabled))
+            assertEquals(List(3) { false }, listOf("Export a backup", "Cancel", "Continue").map(::isEnabled))
             assertFalse(canGoBack, "its result comes first")
             assertTrue("Saving backup…" in texts)
         }
         with(shown(BackupExport(BackupPhase.Exporting, canStart = false, isSlow = true) { })) {
-            assertEquals(listOf(false, true, false), listOf("Export backup", "Cancel", "Continue").map(::isEnabled), "it may never end")
+            assertEquals(listOf(false, true, false), listOf("Export a backup", "Cancel", "Continue").map(::isEnabled), "it may never end")
             assertTrue(canGoBack)
         }
         var cancels = 0
         with(shown(BackupExport(BackupPhase.Exporting, canStart = false, onCancel = { cancels++ }) { })) {
-            assertEquals(listOf("Sync now", "Cancel export", "Cancel", "Continue"), labels)
-            assertEquals(listOf(false, true, false, false), labels.map(::isEnabled))
+            assertEquals(listOf("Cancel export", "Cancel", "Continue"), labels)
+            assertEquals(listOf(true, false, false), labels.map(::isEnabled))
             tap("Cancel export")
             assertEquals(1, cancels)
         }
         val cancelled = shown(BackupExport(BackupPhase.ExportFailed(ExportFailure.Cancelled), canStart = true, onCancel = { }) { })
         assertTrue("Export cancelled. The file you chose may be incomplete." in cancelled.texts)
-        assertTrue(cancelled.isEnabled("Export backup") && cancelled.isEnabled("Continue"))
+        assertTrue(cancelled.isEnabled("Export a backup") && cancelled.isEnabled("Continue"))
         val saved = shown(BackupExport(BackupPhase.ExportSaved(counts), canStart = true) { })
         assertTrue(saved.texts.any { it.startsWith("Backup saved. 3 tasks") })
         val failed = shown(BackupExport(BackupPhase.ExportFailed(ExportFailure.WriteFailed), canStart = true) { })
         assertTrue(failed.texts.any { it.startsWith("Couldn't save the backup. Check") })
-        assertTrue(failed.isEnabled("Export backup"))
+        assertTrue(failed.isEnabled("Export a backup"))
         assertNothingRemoved()
     }
 
@@ -436,9 +510,7 @@ class AccountPageModelTest {
             tap("Continue")
         }
         confirmDeletion()
-        with(shown()) {
-            assertEquals("All your devices were signed out. The tasks on this device stay.", texts.last())
-        }
+        assertEquals("The tasks on this device stay.", lastLines().last())
     }
 
     @Test
@@ -448,7 +520,7 @@ class AccountPageModelTest {
         val sync = object : AccountSync by fake {
             override suspend fun waiting() = if (fails) throw IllegalStateException("storage") else WaitingChanges(pending = 2)
         }
-        fake.states.value = AccountSyncState(isPlannerReady = true, isBound = true)
+        fake.states.value = AccountSyncState(ACCOUNT_A, PlannerAccess.READY, isBound = true)
         val wipe = FakeAccountWipe(store, bindings, fake)
         val accounts = AccountController(FakeAuthApi(), store, bindings, FakeGoogle(), test.backgroundScope, clock, sync, wipe)
         test.runCurrent()
@@ -485,6 +557,7 @@ class AccountPageModelTest {
         with(shown()) {
             assertEquals(listOf("Use your password", "Use an emailed code", "Continue with Google and delete"), labels)
             assertTrue("deleted as soon as Google confirms it" in texts.last())
+            assertEquals(PageAction.Style.PRIMARY, action("Continue with Google and delete").style, "it is no sign-in (D-230)")
             tap("Use an emailed code")
         }
         with(shown()) {
@@ -605,19 +678,24 @@ class AccountPageModelTest {
         shown().tap("Delete account", times = 2)
         assertEquals(1, api.calls.count { it.startsWith("deletion ") })
         assertRemoved()
-        with(shown()) {
-            assertEquals(
-                listOf(
-                    "Your account is scheduled for deletion",
-                    "It will be permanently deleted in about 30 days, around Wednesday 27 January 2027. To keep it, sign in before then and " +
-                        "cancel the deletion. You'll see the exact date after you sign in.",
-                    "All your devices were signed out. The account's tasks were removed from this device. Files you exported are kept.",
-                ),
-                texts,
-            )
-            tap("Done", times = 2)
+        assertEquals(
+            listOf(
+                "It will be permanently deleted around Wednesday 27 January 2027. Until then, sign in to cancel the deletion.",
+                "Your tasks were removed from this device. Files you exported are kept.",
+            ),
+            lastLines(),
+        )
+        act {
+            leave()
+            leave()
         }
         assertNull(state.form)
+    }
+
+    /** The last page is drawn like those of the gate, so its words are not among the blocks. */
+    private fun AccountScene.lastLines(): List<String> {
+        assertEquals(AccountPage.DELETED, form.page)
+        return deletedLines(form, DeletionDates(EnglishTaskDateFormat, is24Hour = true, TimeZone.UTC)).map { it.text }.onEach(::assertPlain)
     }
 
     private val purgeAt = Instant.parse("2027-01-20T14:20:00Z")
@@ -737,7 +815,7 @@ class AccountPageModelTest {
             )
             exports.forEach { phase ->
                 val export = phase?.let { BackupExport(it, canStart = true) { } }
-                val model = AccountPageModel(accounts, export, "Not connected", dates) { }
+                val model = AccountPageModel(accounts, export, SavingProblem.UPGRADE, dates) { }
                 val footer = model.footer(form)
                 assertTrue(footer.count { it.style == PageAction.Style.PRIMARY } <= 1, "$page")
                 footer.forEach { assertPlain(it.label) }
@@ -746,7 +824,7 @@ class AccountPageModelTest {
                     when (block) {
                         is PageBlock.Heading -> assertPlain(block.text)
                         is PageBlock.Body -> assertPlain(block.text)
-                        is PageBlock.Owner -> assertPlain(block.text)
+                        is PageBlock.Fact -> assertPlain(block.value)
                         is PageBlock.Bullets -> block.lines.forEach(::assertPlain)
                         is PageBlock.Section -> listOfNotNull(block.title, block.text, block.action?.label).forEach(::assertPlain)
                         is PageBlock.Rows -> block.rows.forEach { assertPlain(it.label) }
@@ -754,7 +832,7 @@ class AccountPageModelTest {
                         is PageBlock.BeforeDeletion ->
                             (listOfNotNull(block.text, block.problem, block.export?.let(AccountText::export)) + block.actions.map { it.label })
                                 .forEach(::assertPlain)
-                        PageBlock.PasswordField, PageBlock.NewPasswordField, PageBlock.CodeField -> Unit
+                        PageBlock.NameField, PageBlock.PasswordField, PageBlock.NewPasswordField, PageBlock.CodeField -> Unit
                     }
                 }
             }
