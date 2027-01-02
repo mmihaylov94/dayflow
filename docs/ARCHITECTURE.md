@@ -127,7 +127,7 @@ Pure rules live in shared code (`task/Reminder.kt`): wall-clock resolution with 
 
 ### Backup storage and reminders (v2 section 5)
 
-The manual backup ([format](BACKUP_FORMAT.md), final version 3, reading versions 1 to 3) keeps the format, codec, validation and use cases in shared
+The manual backup ([format](BACKUP_FORMAT.md), version 4 since 3.1.0, reading versions 1 to 4) keeps the format, codec, validation and use cases in shared
 code and only file access, hashing and reminders in Android code.
 
 - **Shared (`commonMain/.../backup`).** `BackupFormat` (id, version range, 20 MiB cap, `BackupSection` registry),
@@ -155,7 +155,7 @@ code and only file access, hashing and reminders in Android code.
   commit while still holding the writer connection. `WriteHelperGateTest` scans the sources so a write cannot bypass
   the check. ViewModels tag only leaf launches (`launchWrite`), never collectors. After a reset or repair of the same
   account (`keepsDataSince`) the ViewModels only adopt the epoch and keep their state, and `repeatingOnReset` runs a
-  refused write once more.
+  refused write once more. A first download that finds something typed and not stored does the same (3.1.0).
 - **RestoreCoordinator.** In `backup/`, UI and navigation only: `RestoreState` (`Idle`, `Restoring(id)`,
   `Finished(id, outcome)`), `begin()` (only from Idle), `finish`, `acknowledge` (true once, only for a restored
   outcome) and `awaitNotRestoring()`. The outcome (`Restored(summary, notificationsUnavailable,
@@ -255,6 +255,9 @@ Add iOS source sets and an iOS host when they can be built and tested. Keep Andr
 
 ## Connected architecture (v3, planned)
 
+The heading and the status below are the record of v3's development. The everyday app has had accounts since 3.0.0;
+for 3.1.0 see [Android in 3.1.0](#android-in-310).
+
 Status: planned (V3-01), not implemented, except that V3-02 delivered the monorepo tooling, the first OpenAPI contract in `packages/contracts` and path-aware CI, and V3-03 delivered the backend foundation in `apps/backend` (the `config`, `common`, `database` and `health` modules, a minimal `accounts` table and the first migration) and the local stack in `infrastructure/local`. V3-04 adds backend email accounts, sessions and SMTP. V3-05 implements backend Google sign-in, linking, deletion and recovery. V3-06 delivers the internal planner module and shared domain fixtures. V3-07 delivers the sync push and the account revision lock. V3-08 delivers the sync pull, the snapshot and the retention job. V3-09 delivers the migration upload sessions, the account replace and the staging cleanup job. V3-10 delivers the Android build channels, and V3-11 to V3-14 the Android storage for sync, editor baselines and accounts in the dev app. Each backend subsection below says what is delivered and what is planned; V3-15a, V3-15b and V3-16 add Android synchronization, fresh-installation binding, conflict resolution and account controls to the dev app; the everyday app stays offline, and data migration (V3-17) and deployment do not exist yet. Product scope and acceptance criteria are in [V3_SPEC](V3_SPEC.md); the repository layout, tooling, contract source and CI are in [MONOREPO](MONOREPO.md); accounts are in [AUTHENTICATION](AUTHENTICATION.md); synchronization is in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). Of the proposals named here, P-57, P-58, P-60, P-61 and P-62 and the PostgreSQL major of P-63 were approved by the owner on 2026-12-17 (V3-03); P-59 was approved on 2026-12-20 (V3-07); the rest of P-63 (as amended by D-202) and P-91 were approved on 2026-12-27; approvals are recorded in the [decision log](DECISIONS.md).
 
 The backend is one modular NestJS and TypeScript monolith, not microservices, with PostgreSQL, REST and OpenAPI, and Docker Compose for local development (D-163; the primary local workflow now uses an external PostgreSQL 18 server and Compose serves CI and optional isolated development, see [Local development](#local-development)). PostgreSQL holds the server-side data; the mobile app keeps its Room database as the source the UI reads and writes, so planning works offline (D-165). REST in v3, and MCP tools when v4 adds them, must use the same application rules and authorization. React remains the web direction for v5.
@@ -300,6 +303,48 @@ flowchart LR
 - **Signed-in restore (P-93).** A restore while signed in runs as a persistent journal (`sync_replace_journal`) owned by the sync engine, not by the v2 `RestoreCoordinator` alone. The journal holds the sync mutex from the confirmation transaction to the end, so no push or pull runs meanwhile, but it never blocks planner writes: during the network phases (`uploading`, `committing`) the planner, editor, generation and reminders work as usual and their writes are captured above the outbox cutoff. Only the local phase uses the v2 restore path: `RestoreCoordinator` enters `Restoring` (blocking the UI for that phase only), the editor flushes its draft, in-flight epoch-tagged writes drain, and one transaction replaces the data, replays the post-cutoff entries, writes the restore marker as `replaceAll` does and removes the replace journal; the epoch then advances. As in `BackupPlatform.replaceData` (D-148), the backup's delivered marks are recorded in the device-local restore journal before that transaction and merged, with a reminder reconcile, after it commits. A write refused by the epoch after that is reported with a notice. Every phase resumes after process death from the journal and the restore payload. The payload lives in `noBackupFilesDir/restore/<restoreId>/` (`payload`, the exact validated backup bytes; `upload`, the synced sections the server receives; `manifest`) and is owned by the sync engine's restore component in shared code, behind a file-storage seam implemented in `androidApp`; `RestoreCoordinator` keeps governing only the UI of the local phase. Nothing after confirmation reads the original file or its URI, and a damaged payload after the server replace runs the local phase in degraded mode ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#account-replace-journal), [Restore payload](SYNC_PROTOCOL.md#restore-payload)).
 - **Row images and batches (P-94).** The capture triggers also write row images, and the push builder reads only outbox entries and images, never the live tables, one batch at a time; a delete's base revision is fixed on its entry when it is captured, and a batch is cut before a delete whose row's create lies earlier in the batch in another coalescing unit ([SYNC_PROTOCOL](SYNC_PROTOCOL.md#row-images), [batches](SYNC_PROTOCOL.md#coalescing-and-batches)).
 
+### Android in 3.1.0
+
+This replaces what the text above and below says about the everyday app having no accounts, and about a planner that is
+usable without signing in. The product rules are D-223 to D-227.
+
+- **Gate.** The account controller derives one `PlannerGate` (`LOADING`, `OPEN`, `SIGN_IN`, `PREPARING`, `QUESTION`,
+  `FOREIGN`) from the stored session and what the device holds. Only `OPEN` shows the planner. Nothing is looked up,
+  sent or shown for a signed-in account before the gate has been decided from stored state, and starting or planning
+  offline needs no request. A stored sign-in that can't be read for the moment is not an ended session: a planner with
+  an owner stays open, also while its set-up still waits, and the read is repeated. It also stays open when its owner
+  empties it before the set-up has begun. When the gate closes, an open task or goal is kept as a draft, and
+  reminders pause in the cases D-224 names.
+- **Who owns the data.** The owner is the binding's account, otherwise the stored `account.data_owner`. Data with
+  another owner stays closed. Data without an owner joins an account only after a sign-in on a page that said so, or
+  after the answer to "Whose tasks are these?". While that is unanswered, the account's deletion elsewhere ends the
+  set-up and leaves the data without an owner. The keys are in
+  [DATA_MODEL](DATA_MODEL.md#schema-17-outcome-goals-and-the-310-keys).
+- **Automatic set-up.** There is no set-up flow. Inside an engine run, under its lock, `Initializer` looks at the
+  device and the account: a device without data bootstraps; a device with its owner's data gets a private backup, then
+  uploads it as `initial` to an empty account or `merge` into a used one. A migration that 3.0.0 left unfinished
+  continues from its stored step. What is known about the attempt is in `account.setup`. Temporary failures are retried
+  with backoff; a damaged copy (three times), a refused, too large or unrestorable document stops the automatic tries
+  until the app changes or the user tries again, and shows one card.
+- **What shows.** No screen starts or reports synchronization (D-227). Profile has a header that opens Profile
+  settings, and Log out. One item at a time shows above the tasks: a running restore, Update Dayflow, the set-up
+  failure card, a result with a problem, or conflicting changes. Restore progress, cancel and results, and the saved
+  copy, are on Backup and restore.
+- **Kept forms.** The task editor keeps its draft as before. The goal form is kept in `goal_form_draft`, tied to its
+  account, and survives process death and a closed gate. A changed list or category form stays in memory only
+  (`PlannerStore`): behind a closed gate it waits for its account, and it goes when that has logged out, before anybody
+  else signs in.
+- **Saved screen state.** After process death the system's saved state brings back what was open, including everything
+  typed in a category form, the open account page with its email, and an open conflict. All of it is keyed by the
+  account that opened the planner (`AccountPlanner`), so the next account on the screen never reads it. After a log-out
+  not even the same account does.
+- **Category pickers.** The category page holds a draft with a color (`CategoryPaint`: a named color or a custom RGB
+  value) and an icon. The color and icon dialogs change only that draft. The icon search is shared code over the
+  catalog of 96 and works offline. The palette derives an icon tint that stays legible in each theme.
+- **Protocol 2.** The app sends protocol 2. Rows that 3.0.0 queued are sent without the new goal columns and read with
+  their defaults. The server's [minimum protocol per account](#api-versioning-and-compatibility) is what stops an older
+  app once an account holds new data.
+
 ### Backend modules
 
 P-57, approved by the owner on 2026-12-17. One deployable; NestJS modules with explicit imports, no module reaching into another's tables. V3-03 implements `config`, `common`, `database` and `health` and V3-04 adds `auth` and `mail`. V3-06 adds `planner`, V3-07 adds `sync` (push), V3-08 adds the pull, snapshot and retention job to `sync`, and V3-09 adds `migration`. Other modules are planned. The implementation uses the Express platform and builds with `tsc` only (TypeScript 7, no Nest CLI or SWC); the single application setup is `configureApp`, used by `main.ts` and by every test that starts the app.
@@ -336,10 +381,11 @@ P-58, approved by the owner on 2026-12-17 subject to the spike.
 P-59, approved by the owner on 2026-12-20 (V3-07). This is the single home for API versioning; [SYNC_PROTOCOL](SYNC_PROTOCOL.md#15-sync-protocol-compatibility) adds only the sync header, `dataGeneration` and unknown-field rules, and [MONOREPO](MONOREPO.md#5-api-contract) covers the contract source.
 
 - **URI version.** Every route is under `/v1`. Within `/v1` only additive changes are allowed: new endpoints, new optional request fields, new response fields. A breaking change needs `/v2`, served alongside `/v1` for the support window.
-- **Sync protocol.** Sync and migration requests carry `Dayflow-Sync-Protocol: <int>`. The server advertises the range it supports in every sync and (since V3-09) migration response, problems included, as `Dayflow-Sync-Protocol-Min` and `Dayflow-Sync-Protocol-Max` (V3-07: both 1). Below the minimum it answers 426 `client_upgrade_required`; above the maximum 400 `unsupported_protocol` (D-172); in both cases the app keeps working offline with its pending changes and shows "Update Dayflow to sync" (AC-SY7). After 400 `unsupported_protocol` it stops automatic retries and re-evaluates compatibility on an app update, a cold start or return to the foreground, Sync now and a probe every 6 hours, so synchronization is never permanently disabled ([§15](SYNC_PROTOCOL.md#15-sync-protocol-compatibility)). A new enum value, a new synced entity or a new required column needs a protocol bump.
+- **Sync protocol.** Sync and migration requests carry `Dayflow-Sync-Protocol: <int>`. The server advertises the range it supports in every sync and (since V3-09) migration response, problems included, as `Dayflow-Sync-Protocol-Min` and `Dayflow-Sync-Protocol-Max` (1 and 2 since 3.1.0; both 1 before). Below the minimum it answers 426 `client_upgrade_required`; above the maximum 400 `unsupported_protocol` (D-172); in both cases the app keeps working offline with its pending changes and asks to update Dayflow (AC-SY7). After 400 `unsupported_protocol` it stops automatic retries and re-evaluates compatibility on an app update, a cold start or return to the foreground and a probe every 6 hours, so synchronization is never permanently disabled ([§15](SYNC_PROTOCOL.md#15-sync-protocol-compatibility)). A new enum value, a new synced entity or a new required column needs a protocol bump.
+- **Account minimum (D-219, 3.1.0).** A higher protocol is enforced per account and only once it matters: the commit that stores the first data an older protocol does not know raises that account's minimum, which never goes down again. From then on a lower protocol gets 426 `client_upgrade_required` on every sync and migration route, after authentication and before any other check; other accounts are not affected. Rules and reasons: [§15](SYNC_PROTOCOL.md#15-sync-protocol-compatibility).
 - **Partial writes.** Clients send only the merge units they changed, so an older client never overwrites or nulls a column it does not know. A new column joins an existing merge unit, or a unit changes its columns, only with a protocol bump.
 - **Support window.** The server supports the two latest mobile releases, and a superseded release for at least 90 days (proposed).
-- **Order of deployment.** The server is deployed before the clients that need it, and it keeps accepting every protocol in its range.
+- **Order of deployment.** The server is deployed before the clients that need it, and it keeps accepting every protocol in its range. Once an account has been raised to protocol 2 the server is not rolled back to a version before 3.1.0, which has no account minimum and would serve the new data to older apps.
 
 ### Validation and errors
 

@@ -1,5 +1,15 @@
 package app.dayflow.sync.restore
 
+import app.dayflow.account.Account
+import app.dayflow.account.AccountPage
+import app.dayflow.account.AccountStatus
+import app.dayflow.account.AuthProblem
+import app.dayflow.account.AuthResult
+import app.dayflow.account.LogoutStep
+import app.dayflow.account.PlannerWipe
+import app.dayflow.account.SignInOutcome
+import app.dayflow.account.StoredCredential
+import app.dayflow.account.StoredSession
 import app.dayflow.account.WRITES_LIMIT
 import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupSnapshot
@@ -8,22 +18,32 @@ import app.dayflow.backup.EditorDraftSection
 import app.dayflow.backup.OpenEditor
 import app.dayflow.backup.ReminderSync
 import app.dayflow.backup.RestoreState
+import app.dayflow.backup.UnsavedWork
 import app.dayflow.data.PlannerWriter
+import app.dayflow.data.RoomEditorDraftStore
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.awaitMatching
+import app.dayflow.data.exec
+import app.dayflow.data.keepsDataSince
 import app.dayflow.data.launchWrite
+import app.dayflow.data.rawRows
 import app.dayflow.planner.PlannerDestination
 import app.dayflow.sync.RowKey
 import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.SyncTrigger
-import app.dayflow.sync.migration.MigrationChoice
-import app.dayflow.sync.migration.MigrationPhase
+import app.dayflow.sync.bootstrap.PlannerGate
+import app.dayflow.sync.migration.EMAIL
+import app.dayflow.sync.migration.MigrationMode
+import app.dayflow.sync.migration.MigrationStep
 import app.dayflow.sync.migration.MigrationScene
 import app.dayflow.sync.migration.SyncNotice
 import app.dayflow.sync.migration.migration
 import app.dayflow.sync.migration.task
+import app.dayflow.sync.pull.ACCOUNT
+import app.dayflow.sync.pull.OTHER_ACCOUNT
 import app.dayflow.sync.wire.SyncReply
+import app.dayflow.testing.FakeAuthApi
 import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -565,13 +585,76 @@ class UnsavedWorkTest {
         awaitMatching(process.notices.open) { open -> SyncNotice.Kind.CHANGE_NOT_SAVED in open.map { it.kind } }
     }
 
+    // A closed gate takes the planner down
+
+    /** Each editor in turn: what can be a draft is stored, and for the others the planner has to stay. */
+    @Test
+    fun aClosedGateKeepsWhatWasTyped() = databases.restoring {
+        val unsaved = UnsavedWork(process.epoch, process.restores) { writesLimit }
+        assertEquals(DraftFlush.NOTHING, unsaved.settleForGate(), "nothing is open")
+        val planner = openPlanner()
+        planner.type("Typed")
+        assertTrue(unsaved.settleForGate().isStored)
+        assertEquals("Typed", storedTitle())
+
+        planner.drafts.failure = IOException("refused")
+        planner.type("Typed on")
+        assertEquals(DraftFlush.FAILED, unsaved.settleForGate())
+        assertEquals("Typed on", planner.title())
+        planner.drafts.failure = null
+        assertTrue(unsaved.settleForGate().isStored)
+        assertEquals("Typed on", storedTitle())
+
+        for (form in openForms()) {
+            form.open()
+            assertTrue(unsaved.settleForGate().isStored, form.name)
+            form.type("Typed")
+            assertEquals(DraftFlush.FAILED, unsaved.settleForGate(), form.name)
+            assertEquals("Typed", form.text())
+            form.discard()
+            assertTrue(unsaved.settleForGate().isStored, form.name)
+        }
+    }
+
+    @Test
+    fun aClosedGateWaitsForAWriteOnlyForALimitedTime() = databases.restoring {
+        val unsaved = UnsavedWork(process.epoch, process.restores) { writesLimit }
+        val gate = CompletableDeferred<Unit>()
+        val write = process.screenScope().launchWrite(process.epoch.value, process.epoch.value.value) {
+            gate.await()
+            process.edit("UPDATE tasks SET notes = 'Late' WHERE id = 'a-planned'")
+        }
+        writesLimit = 20.milliseconds
+        assertEquals(DraftFlush.TIMED_OUT, unsaved.settleForGate())
+        writesLimit = WRITES_LIMIT
+        gate.complete(Unit)
+        assertTrue(unsaved.settleForGate().isStored)
+        write.join()
+        assertEquals("Late", value("tasks", "a-planned", "notes"))
+    }
+
+    /** An editor can keep for the closed gate what it does not store before a replacement. */
+    @Test
+    fun whatAnEditorKeepsOnlyForTheGateIsEnoughThere() = databases.restoring {
+        val unsaved = UnsavedWork(process.epoch, process.restores) { writesLimit }
+        process.restores.addEditor(
+            object : OpenEditor {
+                override val hasUnstoredText = true
+                override suspend fun store() = DraftFlush.FAILED
+                override suspend fun keep() = DraftFlush.STORED
+            },
+        )
+        assertEquals(DraftFlush.STORED, unsaved.settleForGate())
+        assertEquals(DraftFlush.FAILED, unsaved.settle())
+    }
+
     // The account's data in place of this device's
 
     private suspend fun MigrationScene.chooseAccountData() {
         process.edit("UPDATE tasks SET title = 'Mine' WHERE id = 'a-planned'")
         val key = task("a-planned")
         fill(rows().let { it + (key to JsonObject(it.getValue(key) + ("title" to JsonPrimitive("Theirs")))) })
-        process.confirm(MigrationChoice.ACCOUNT)
+        process.prepare(MigrationMode.ACCOUNT)
     }
 
     private suspend fun MigrationScene.assertAccountData(planner: OpenPlanner, title: String) {
@@ -579,8 +662,7 @@ class UnsavedWorkTest {
         assertEquals("Theirs", value("tasks", "a-planned", "title"))
         assertEquals(title, storedTitle())
         planner.await("the editor is open again") { process.epoch.value.value == 1L && it.editor?.isRestored == true && it.editor.fields.title == title }
-        assertFalse(process.migrations.state.value.isUnsaved)
-        assertEquals(listOf(SyncNotice.Kind.ACCOUNT_DATA), notices())
+        assertEquals(emptyList(), notices())
     }
 
     @Test
@@ -589,12 +671,11 @@ class UnsavedWorkTest {
         val planner = openPlanner()
         planner.drafts.failure = IOException("refused")
         planner.type("Typed")
-        process.migrations.skipExport()
         assertEquals(RunOutcome.OFFLINE, process.run())
         assertEquals("migrating", binding().first())
         assertEquals("Mine", value("tasks", "a-planned", "title"))
         assertEquals("Typed", planner.title())
-        assertEquals(MigrationPhase.DOWNLOAD, awaitMatching(process.migrations.state) { it.isUnsaved }.phase)
+        assertEquals(MigrationStep.DOWNLOAD, process.step())
 
         planner.drafts.failure = null
         assertEquals(RunOutcome.COMPLETED, process.run())
@@ -611,7 +692,6 @@ class UnsavedWorkTest {
             process.edit("UPDATE tasks SET notes = 'Late' WHERE id = 'a-planned'")
         }
         writesLimit = 20.milliseconds
-        process.migrations.skipExport()
         assertEquals(RunOutcome.OFFLINE, process.run())
         assertEquals("migrating", binding().first())
         gate.complete(Unit)
@@ -633,7 +713,6 @@ class UnsavedWorkTest {
                 planner.type("Typed")
             }
         }
-        process.migrations.skipExport()
         assertEquals(RunOutcome.OFFLINE, process.run())
         assertEquals("migrating", binding().first())
         assertEquals("Mine", value("tasks", "a-planned", "title"))
@@ -649,32 +728,16 @@ class UnsavedWorkTest {
             val form = openForms()[index]
             form.open()
             form.type("Typed")
-            process.migrations.skipExport()
             assertEquals(RunOutcome.OFFLINE, process.run(), form.name)
             assertEquals("migrating", binding().first())
             assertEquals("Mine", value("tasks", "a-planned", "title"))
             assertEquals("Typed", form.text())
-            assertTrue(awaitMatching(process.migrations.state) { it.isUnsaved }.isUnsaved)
             form.discard()
             assertEquals(RunOutcome.COMPLETED, process.run(), form.name)
             assertEquals("bound", binding().first())
             assertEquals("Theirs", value("tasks", "a-planned", "title"))
-            assertEquals(listOf(SyncNotice.Kind.ACCOUNT_DATA), notices())
+            assertEquals(emptyList(), notices())
         }
-    }
-
-    @Test
-    fun theNextRunOfTheSetUpDoesNotSayThatSomethingIsUnsaved() = databases.migration {
-        chooseAccountData()
-        val planner = openPlanner()
-        planner.drafts.failure = IOException("refused")
-        planner.type("Typed")
-        process.migrations.skipExport()
-        assertEquals(RunOutcome.OFFLINE, process.run())
-        awaitMatching(process.migrations.state) { it.isUnsaved }
-        planner.drafts.failure = null
-        whileTheDraftIsStored(planner) { awaitMatching(process.migrations.state) { it.phase == MigrationPhase.DOWNLOAD && !it.isUnsaved } }
-        assertAccountData(planner, "Typed")
     }
 
     /** The screens start again on the account's data, and the text of the open editor is still there. */
@@ -683,7 +746,6 @@ class UnsavedWorkTest {
         chooseAccountData()
         val planner = openPlanner()
         planner.type("Typed")
-        process.migrations.skipExport()
         assertEquals(RunOutcome.COMPLETED, process.run())
         assertAccountData(planner, "Typed")
     }
@@ -691,23 +753,305 @@ class UnsavedWorkTest {
     /** Both keep the screens: after an upload into an empty account nothing is replaced, and a merge is a reset to the planner. */
     @Test
     fun theOtherWaysToTheEndKeepTheEditorAlsoWhenItsDraftCannotBeStored() {
-        for (choice in listOf(MigrationChoice.UPLOAD, MigrationChoice.MERGE)) databases.migration {
+        for (choice in listOf(MigrationMode.INITIAL, MigrationMode.MERGE)) databases.migration {
             val other = RowKey(SyncEntity.GOAL, "other")
-            if (choice == MigrationChoice.MERGE) fill(mapOf(other to rows().getValue(RowKey(SyncEntity.GOAL, "a-run"))))
-            process.confirm(choice)
+            if (choice == MigrationMode.MERGE) fill(mapOf(other to rows().getValue(RowKey(SyncEntity.GOAL, "a-run"))))
+            process.prepare(choice)
             val planner = openPlanner()
             planner.drafts.failure = IOException("refused")
             planner.type("Typed")
             val editor = process.onMain { planner.model.uiState.editor?.newTaskId }
-            process.migrations.skipExport()
             assertEquals(RunOutcome.COMPLETED, process.run())
             assertEquals("bound", binding().first())
-            assertEquals(if (choice == MigrationChoice.MERGE) 1 else 0, process.epoch.value.value)
+            assertEquals(if (choice == MigrationMode.MERGE) 1 else 0, process.epoch.value.value)
             assertEquals("Typed", planner.title())
             assertEquals(editor, process.onMain { planner.model.uiState.editor?.newTaskId }, "the same editor, never opened again")
             planner.drafts.failure = null
             assertTrue(process.restores.flushDraft().isStored)
             assertEquals("Typed", storedTitle())
         }
+    }
+
+    // The first download, after the owner has emptied the planner
+
+    /**
+     * The download has begun without a connection, and the planner is open and empty. The account has what this device had. The
+     * app's own first run may still be on its way, so the connection comes only with [downloadable] or [endSession].
+     */
+    private suspend fun MigrationScene.emptied(owner: String = ACCOUNT) {
+        fill(rows())
+        PlannerWipe(database, process.epoch, clock).clear()
+        database.exec("INSERT INTO app_preferences (`key`, value) VALUES ('account.data_owner', '$owner')")
+        credentials.credential = StoredCredential.Active(StoredSession("token", owner, EMAIL))
+        auth.account = AuthResult.Ok(Account(owner, EMAIL))
+        restart()
+        process.wipe = removal()
+        server.onSnapshot = { SyncReply.NoAnswer }
+        assertEquals(RunOutcome.OFFLINE, process.run())
+        assertEquals("migrating", binding().first())
+        process.await("the empty planner") { gate == PlannerGate.OPEN }
+    }
+
+    /** From now on the next run, whoever starts it, downloads the account. */
+    private fun MigrationScene.downloadable() {
+        server.onSnapshot = { null }
+    }
+
+    private suspend fun MigrationScene.assertDownloaded() {
+        assertEquals("bound", binding().first())
+        assertEquals(1, process.epoch.value.value)
+        assertTrue(database.rawRows("SELECT id FROM tasks").isNotEmpty())
+        assertEquals(PlannerGate.OPEN, process.ui { gate })
+        assertEquals(emptyList(), notices())
+    }
+
+    /** The account comes at once, and the forms stay open over it. */
+    @Test
+    fun formsWithChangesStayOverTheFirstDownload() = databases.migration {
+        emptied()
+        val forms = openForms()
+        for (form in forms) {
+            form.open()
+            form.type("Typed")
+        }
+        downloadable()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertDownloaded()
+        for (form in forms) {
+            assertEquals("Typed", form.text(), form.name)
+            form.save()
+            process.background { while (form.text() != null) delay(5.milliseconds) }
+            assertTrue("Typed" in form.stored(), form.name)
+        }
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertConverged()
+        assertEquals(0, process.epoch.refusedWrites.value)
+    }
+
+    /** The screens start again only where everything is stored; an editor that cannot store its text goes on like a form. */
+    @Test
+    fun theOpenEditorKeepsItsTextAtTheFirstDownload() {
+        for (isStorable in listOf(true, false)) databases.migration {
+            val draft = checkNotNull(RoomEditorDraftStore(database, process.epoch).load())
+            emptied()
+            RoomEditorDraftStore(database, process.epoch).save(draft)
+            val planner = openPlanner()
+            if (!isStorable) planner.drafts.failure = IOException("refused")
+            planner.type("Typed")
+            downloadable()
+            assertEquals(RunOutcome.COMPLETED, process.run())
+            assertDownloaded()
+            assertEquals(!isStorable, process.epoch.value.keepsDataSince(0))
+            planner.await("the editor") { it.editor?.fields?.title == "Typed" }
+            planner.drafts.failure = null
+            assertTrue(process.restores.flushDraft().isStored)
+            assertEquals("Typed", storedTitle())
+        }
+    }
+
+    /** The server ends the session, as after a sign-out from another device, while the first download still waits. */
+    private suspend fun MigrationScene.endSession() {
+        server.onSnapshot = { SyncReply.Problem(401, "session_revoked") }
+        auth.account = AuthResult.Problem(AuthProblem.SESSION_REVOKED)
+        // The app's own run may have ended it already.
+        assertTrue(process.run() in listOf(RunOutcome.BLOCKED, RunOutcome.NOT_BOUND))
+        process.await("the ended session") { gate == PlannerGate.SIGN_IN && uiState.status == AccountStatus.Ended(EMAIL) }
+        downloadable()
+    }
+
+    /** "Log out" on the page that the ended session leads to. Nothing is removed, because the device never belonged to the account. */
+    private suspend fun MigrationScene.logOut() {
+        process.ui { logOut() }
+        process.await("the question") { uiState.logout?.step == LogoutStep.ASKING }
+        process.ui { confirmLogout() }
+        process.await("signed out") { gate == PlannerGate.SIGN_IN && uiState.status == AccountStatus.NotSignedIn && !uiState.isSigningOut }
+        assertEquals("none", binding().first())
+        assertEquals(0, process.epoch.value.value, "the screens of before have not noticed")
+    }
+
+    /** In the same process, to [ACCOUNT], and its first download arrives. */
+    private suspend fun MigrationScene.signIn() {
+        enter()
+        process.await("the planner") { gate == PlannerGate.OPEN && isBound }
+        assertDownloaded()
+    }
+
+    private suspend fun MigrationScene.enter() {
+        auth.signIn = AuthResult.Ok(SignInOutcome.Verified(FakeAuthApi.session(ACCOUNT, "next token")))
+        auth.account = AuthResult.Ok(Account(ACCOUNT, EMAIL))
+        process.ui {
+            if (uiState.form == null) open()
+            goTo(AccountPage.SIGN_IN)
+            setEmail(EMAIL)
+            setPassword("twelve letters")
+            submit()
+        }
+    }
+
+    /** Nothing of the account before is in this one: not on the device, not on the server, and nobody is told about it. [draft] is the title in the stored one. */
+    private suspend fun MigrationScene.assertNothingReached(draft: String? = null) {
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertConverged()
+        assertFalse(live().values.any { "Typed" in it.toString() })
+        assertEquals(draft, storedTitle())
+        assertEquals(0, process.epoch.refusedWrites.value)
+        assertEquals(emptyList(), notices())
+    }
+
+    /** R3-1: the forms cannot be stored, so they are still in memory when the next account signs in. */
+    @Test
+    fun formsOfAnAccountThatHasLoggedOutNeverReachTheNextOne() = databases.migration {
+        emptied(owner = OTHER_ACCOUNT)
+        val before = account.rows.toMap()
+        val forms = openForms()
+        for (form in forms) {
+            form.open()
+            form.type("Typed")
+        }
+        endSession()
+        assertFalse(unsavedForGate().isStored)
+        logOut()
+        assertTrue(forms.all { it.text() == "Typed" }, "they are still there")
+        signIn()
+        for (form in forms) {
+            process.background { while (form.text() != null) delay(5.milliseconds) }
+            form.save()
+            assertFalse("Typed" in form.stored(), form.name)
+        }
+        assertNothingReached()
+        assertEquals(before, account.rows.toMap())
+    }
+
+    /** The text of an open task could not be stored for its own account, and must not be for the next one. */
+    @Test
+    fun theOpenEditorOfAnAccountThatHasLoggedOutIsNotStoredForTheNextOne() = databases.migration {
+        val draft = checkNotNull(RoomEditorDraftStore(database, process.epoch).load())
+        emptied(owner = OTHER_ACCOUNT)
+        RoomEditorDraftStore(database, process.epoch).save(draft)
+        val planner = openPlanner()
+        planner.drafts.failure = IOException("refused")
+        RoomEditorDraftStore(database, process.epoch).clear()
+        planner.type("Typed")
+        endSession()
+        assertFalse(unsavedForGate().isStored)
+        logOut()
+        assertEquals("Typed", planner.title())
+        planner.drafts.failure = null
+        signIn()
+        planner.await("no editor") { it.editor == null }
+        // The open planner goes on with the account's repeating tasks, so its rows are not the same as before.
+        assertNothingReached()
+    }
+
+    /** Without a log-out the planner is still its owner's. */
+    @Test
+    fun theSameAccountFindsItsFormsAfterItsSessionEnded() = databases.migration {
+        emptied()
+        val forms = openForms()
+        for (form in forms) {
+            form.open()
+            form.type("Typed")
+        }
+        endSession()
+        assertFalse(unsavedForGate().isStored)
+        signIn()
+        for (form in forms) {
+            assertEquals("Typed", form.text(), form.name)
+            form.save()
+            process.background { while (form.text() != null) delay(5.milliseconds) }
+            assertTrue("Typed" in form.stored(), form.name)
+        }
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertConverged()
+    }
+
+    /** As [openForms], behind the app's own gate, with something typed in each. */
+    private suspend fun MigrationScene.typeInGatedForms(): GatedForms = GatedForms(this).also { planner ->
+        planner.start()
+        for (form in planner.awaitShown()) {
+            form.open()
+            form.type("Typed")
+        }
+    }
+
+    /** The gate has closed, and what was typed is still in memory. */
+    private suspend fun MigrationScene.assertKeptInMemory(planner: GatedForms) {
+        planner.awaitClosed()
+        assertFalse(unsavedForGate().isStored)
+        assertEquals(3, planner.models())
+    }
+
+    /** The gate closed when the session ended, and the log-out comes only then. */
+    @Test
+    fun aLogoutTakesTheFormsOutOfMemory() = databases.migration {
+        emptied(owner = OTHER_ACCOUNT)
+        val planner = typeInGatedForms()
+        endSession()
+        assertKeptInMemory(planner)
+        logOut()
+        planner.awaitNoModels()
+        assertFalse(process.restores.hasUnstoredText, "before anybody signs in")
+        signIn()
+        for (form in planner.awaitShown()) assertEquals(null, form.text(), form.name)
+        assertNothingReached()
+    }
+
+    /** Nothing is downloaded here that would start the screens again: the next account takes over the tasks of this device. */
+    @Test
+    fun whoeverTakesOverTasksWithoutAnOwnerFindsNoFormOfTheAccountBefore() = databases.migration {
+        credentials.credential = StoredCredential.Active(StoredSession("token", OTHER_ACCOUNT, EMAIL))
+        auth.account = AuthResult.Ok(Account(OTHER_ACCOUNT, EMAIL))
+        process.wipe = removal()
+        uploads.before = { SyncReply.NoAnswer }
+        val draft = storedTitle()
+        process.prepare()
+        process.await("the planner") { gate == PlannerGate.OPEN }
+        val planner = typeInGatedForms()
+        process.cancelAs300()
+        assertEquals(RunOutcome.NOT_BOUND, process.run())
+        process.await("whose the tasks are") { gate == PlannerGate.QUESTION }
+        assertKeptInMemory(planner)
+
+        // "Use a different account"
+        process.ui { signOut() }
+        process.await("nobody's tasks") { gate == PlannerGate.SIGN_IN && joinsDeviceData }
+        uploads.before = { null }
+        enter()
+        for (form in planner.awaitShown()) assertEquals(null, form.text(), form.name)
+        process.await("the upload") { isBound }
+        assertEquals(0, process.epoch.value.value, "nothing was replaced")
+        // The stored draft belongs to the tasks that were taken over.
+        assertNothingReached(draft)
+    }
+
+    @Test
+    fun theFormsComeBackWithTheirAccount() = databases.migration {
+        emptied()
+        val planner = typeInGatedForms()
+        endSession()
+        assertKeptInMemory(planner)
+        signIn()
+        for (form in planner.awaitShown()) assertEquals("Typed", form.text(), form.name)
+    }
+
+    /** What a closed gate does with the planner. */
+    private suspend fun MigrationScene.unsavedForGate() = UnsavedWork(process.epoch, process.restores) { writesLimit }.settleForGate()
+
+    /** The look at the end of the transaction finds what nobody had typed a moment before. */
+    @Test
+    fun whatIsTypedWhileTheFirstDownloadIsWrittenStays() = databases.migration {
+        emptied()
+        var looks = 0
+        process.restores.addEditor(
+            object : OpenEditor {
+                override val hasUnstoredText get() = ++looks > 1
+                override suspend fun store() = DraftFlush.NOTHING
+            },
+        )
+        downloadable()
+        assertEquals(RunOutcome.COMPLETED, process.run())
+        assertEquals(2, looks)
+        assertDownloaded()
+        assertTrue(process.epoch.value.keepsDataSince(0), "the screens go on")
     }
 }

@@ -20,7 +20,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /** The sync protocol version this app speaks (SYNC_PROTOCOL section 15). */
-internal const val SYNC_PROTOCOL = 1
+internal const val SYNC_PROTOCOL = 2
 
 /**
  * How [KtorSyncApi] and [KtorMigrationApi] send one request, as described at [KtorSyncApi]. A request waits [timeoutMillis]

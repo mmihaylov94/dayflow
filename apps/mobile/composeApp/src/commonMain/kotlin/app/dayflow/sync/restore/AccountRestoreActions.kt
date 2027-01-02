@@ -4,7 +4,6 @@ import app.dayflow.account.UnfinishedWork
 import app.dayflow.backup.BackupFileHandle
 import app.dayflow.backup.BackupProblem
 import app.dayflow.backup.BackupSummary
-import app.dayflow.sync.migration.CancelOutcome
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -44,6 +43,9 @@ sealed interface PrepareOutcome {
     /** Nobody is signed in, or this device's data does not belong to the account. */
     data object NotAvailable : PrepareOutcome
 }
+
+/** [REQUESTED]: the server decides, as soon as it can be reached. [TOO_LATE]: the account has the data. */
+enum class CancelOutcome { CANCELLED, REQUESTED, TOO_LATE, NOTHING }
 
 enum class ConfirmRestoreOutcome {
     STARTED,

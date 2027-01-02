@@ -11,6 +11,7 @@ import app.dayflow.account.LogoutProblem
 import app.dayflow.account.LogoutStep
 import app.dayflow.account.SignInOutcome
 import app.dayflow.account.StoredCredential
+import app.dayflow.account.StoredSession
 import app.dayflow.account.WipeStep
 import app.dayflow.data.DataEpoch
 import app.dayflow.data.DataSupersededException
@@ -29,6 +30,7 @@ import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.bootstrap.PlannerGate
 import app.dayflow.sync.bootstrap.RoomAccountSync
 import app.dayflow.sync.bootstrap.RoomBindingCoordinator
+import app.dayflow.sync.migration.SetupAccount
 import app.dayflow.sync.bootstrap.SnapshotServer
 import app.dayflow.sync.pull.ACCOUNT
 import app.dayflow.sync.pull.OTHER_ACCOUNT
@@ -50,6 +52,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -125,7 +128,7 @@ internal class App(
         clock = device.clock,
         random = { 0.0 },
     )
-    private val sync = RoomAccountSync(process.database, coordinator, { coordinator.ensure(session(), null) }, engine, process.scheduler).let {
+    private val sync = RoomAccountSync(process.database, coordinator, { session()?.let { SetupAccount(it, null) } }, engine, process.scheduler).let {
         object : AccountSync by it {
             override suspend fun remove(block: suspend () -> Boolean): Boolean {
                 beforeShutDown()
@@ -191,6 +194,10 @@ class SecondAccountTest {
 
     private suspend fun App.signInAsTheSecond(device: WipeScene) {
         signInAsTheSecond()
+        assertOnlyTheSecond(device)
+    }
+
+    private suspend fun assertOnlyTheSecond(device: WipeScene) {
         val database = device.process.database
         assertEquals(listOf(listOf<String?>("bound", ACCOUNT)), database.rawRows("SELECT binding_state, account_id FROM sync_state"))
         for (table in database.tables() - KEPT_TABLES.keys) {
@@ -224,6 +231,36 @@ class SecondAccountTest {
             }
         }
         assertEquals(tasks, device.process.database.count("tasks"))
+    }
+
+    /** Row 10: the second account is signed in over the tasks of the first. Only these go, and the session stays (AC13). */
+    @Test
+    fun theTasksOfAnotherAccountAreRemovedAndTheSessionStays() = runBlocking {
+        val device = WipeScene(databases).also { it.fill() }
+        with(device.process.credentials) {
+            clear()
+            save(StoredSession(SECOND_TOKEN, ACCOUNT, SECOND_EMAIL))
+        }
+        val onTheServer = planner.rows.toMap()
+        val before = device.process.database.everything()
+        val app = device.open()
+        app.auth.account = AuthResult.Ok(Account(ACCOUNT, SECOND_EMAIL))
+        app.await("another account's tasks") { gate == PlannerGate.FOREIGN }
+        assertEquals(false to SECOND_EMAIL, app.ui { holdsData to (uiState.status as AccountStatus.SignedIn).email })
+        assertEquals(RunOutcome.BLOCKED, app.engine.run(SyncTrigger.MANUAL))
+        assertEquals(before["tasks"], device.process.database.everything()["tasks"])
+        assertEquals(emptyList(), server.tokens, "nothing is asked and nothing sent for either")
+
+        app.ui { removeForeignData() }
+        app.await("its own planner") { gate == PlannerGate.OPEN }
+        assertOnlyTheSecond(device)
+        assertEquals(onTheServer, planner.rows.toMap(), "nothing of the first account was sent")
+        assertEquals(setOf(SECOND_TOKEN), server.tokens.toSet())
+        assertEquals(SECOND_TOKEN, assertIs<StoredCredential.Active>(device.process.credentials.load()).session.token)
+        assertEquals(emptyList(), app.auth.calls, "the session was never in question")
+        assertEquals(emptyList(), device.alarms().map { it.dataString.orEmpty() }.filter { it.endsWith("/shown") || it.endsWith("/t2") })
+        assertEquals(0, device.notificationManager.activeNotifications.size)
+        assertFalse(java.io.File(device.context.noBackupFilesDir, "restore").walk().any { it.isFile }, "private copies go too")
     }
 
     /** The process died between the mark and the last look at what waits, and the user had changed something since the question. */

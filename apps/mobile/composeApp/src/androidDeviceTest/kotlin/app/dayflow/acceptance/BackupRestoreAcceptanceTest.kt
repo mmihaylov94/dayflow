@@ -238,7 +238,7 @@ class BackupRestoreAcceptanceTest {
             .assertTouchTargetIsAtLeast(48f, rule.activity.resources.displayMetrics.density)
 
         systemBack()
-        rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertIsDisplayed()
+        rule.onNodeWithText(PlannerText.MENU_LISTS).assertIsDisplayed()
     }
 
     @Test

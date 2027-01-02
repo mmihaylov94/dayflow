@@ -22,6 +22,7 @@ import app.dayflow.sync.rows.UPDATE
 import app.dayflow.sync.rules.MergeUnits
 import app.dayflow.sync.rules.date
 import app.dayflow.sync.rules.text
+import app.dayflow.sync.wire.completed
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.shiftedReminder
 import kotlin.time.Clock
@@ -147,7 +148,7 @@ internal class RoomConflictResolver(
         if (snapshot != null) {
             val now = snapshot.rows.keys.associateWith { rows.values(it) }
             val changed = change.ops.any { op ->
-                val before = snapshot.rows[op.key] ?: return@any false
+                val before = snapshot.rows[op.key]?.completed(op.key.entity) ?: return@any false
                 val after = now[op.key] ?: return@any op.kind == UPDATE
                 val units = if (op.kind == UPDATE) op.units.keys else MergeUnits.of(op.key.entity).map { it.name }
                 units.mapNotNull { MergeUnits.find(op.key.entity, it) }.any { unit -> unit.columns.any { before[it] != after[it] } }

@@ -66,7 +66,7 @@ internal class RowDto(
     fun toRow(): ServerRow {
         val key = rowKey(entity, id)
         require(deleted == (values == null)) { "A row is neither live nor a tombstone" }
-        return if (values != null) ServerRow.Live(key, revision, values) else ServerRow.Gone(key, revision, tombstoneReason(reason), replacedBy)
+        return if (values != null) ServerRow.Live(key, revision, values.completed(key.entity)) else ServerRow.Gone(key, revision, tombstoneReason(reason), replacedBy)
     }
 }
 

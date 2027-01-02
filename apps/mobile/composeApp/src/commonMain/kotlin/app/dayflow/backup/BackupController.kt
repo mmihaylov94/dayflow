@@ -75,6 +75,9 @@ interface BackupActions {
     /** Reads one consistent snapshot of all data and writes it to [target]. */
     suspend fun export(target: BackupFileHandle): ExportOutcome
 
+    /** For a file that was chosen for an export which nobody waits for any more. */
+    suspend fun discard(target: BackupFileHandle): DiscardedFile = DiscardedFile.KEPT
+
     /**
      * Reads, decodes and validates [source]; writes nothing. While the data belongs to an account it reads no file and
      * answers [RestoreIntoAccount].
@@ -110,6 +113,8 @@ class BackupController(
     private val clock: Clock = Clock.System,
     private val workContext: CoroutineContext = Dispatchers.Default,
 ) : BackupActions {
+    override suspend fun discard(target: BackupFileHandle): DiscardedFile = io.deleteIfEmpty(target)
+
     override suspend fun export(target: BackupFileHandle): ExportOutcome {
         val snapshot = try {
             store.readSnapshot().copy(reminderDelivery = platform.deliveredMarks().sortedBy { it.taskId })
@@ -159,7 +164,7 @@ class BackupController(
             is BackupDecodeResult.Failed -> return LoadOutcome.Invalid(result.problem)
             is BackupDecodeResult.Decoded -> result
         }
-        val counts = when (val validation = withContext(workContext) { validateBackup(decoded.snapshot) }) {
+        val counts = when (val validation = withContext(workContext) { validateBackup(decoded.snapshot, decoded.metadata.formatVersion) }) {
             is BackupValidation.Invalid -> return LoadOutcome.Invalid(validation.problem)
             is BackupValidation.Valid -> validation.counts
         }

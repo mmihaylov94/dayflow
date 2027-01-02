@@ -30,8 +30,7 @@ internal val LATER = LocalDate(2027, 1, 17)
 
 /** Runs [block] on a device whose data belongs to the account, with everything synchronized. */
 internal fun TestDatabases.restoring(block: suspend MigrationScene.() -> Unit) = migration {
-    process.confirm()
-    process.migrations.skipExport()
+    process.prepare()
     assertEquals(RunOutcome.COMPLETED, process.run())
     assertConverged()
     process.notices.open.first().forEach { process.notices.dismiss(it.id) }
@@ -44,7 +43,7 @@ internal suspend fun MigrationScene.snapshot(): BackupSnapshot = database.backup
 /** A backup file of what is here now, with [change]. */
 internal suspend fun MigrationScene.backup(change: (BackupSnapshot) -> BackupSnapshot = { it }): BackupSnapshot {
     val snapshot = change(snapshot())
-    documents.files[BACKUP] = BackupCodec.encode(snapshot, backupMetadata(clock.now(), BackupAppVersion("test", 1), 16), Sha256BackupDigest)
+    documents.files[BACKUP] = BackupCodec.encode(snapshot, backupMetadata(clock.now(), BackupAppVersion("test", 1), 17), Sha256BackupDigest)
     return snapshot
 }
 

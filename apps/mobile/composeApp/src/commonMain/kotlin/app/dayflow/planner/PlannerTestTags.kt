@@ -7,6 +7,9 @@ import kotlinx.datetime.LocalDate
 
 /** Test tags of the planner's gesture surfaces and the controls the shortcuts add (AC-TF45 to AC-TF61). */
 object PlannerTestTags {
+    /** Profile's header with the account, which opens Profile settings. */
+    const val PROFILE_HEADER = "profileHeader"
+
     /** The Weekly date header (range button and chevrons included), a week swipe surface. */
     const val WEEK_HEADER = "weekHeader"
 
@@ -106,10 +109,27 @@ object PlannerTestTags {
     /** The category editor's Name field. */
     const val CATEGORY_NAME_FIELD = "categoryNameField"
 
-    /** The category editor's swatch for the color with [key] ([app.dayflow.task.CategoryColor.key]). */
+    /** The category editor's rows that open the icon and the color dialog. */
+    const val CATEGORY_ICON_ROW = "categoryIconRow"
+    const val CATEGORY_COLOR_ROW = "categoryColorRow"
+
+    /** The category editor's color dialog and its parts; the preview carries [CategoryColorKey] of the selected color. */
+    const val CATEGORY_COLOR_DIALOG = "categoryColorDialog"
+    const val CATEGORY_COLOR_SCROLL = "categoryColorScroll"
+    const val CATEGORY_COLOR_PREVIEW = "categoryColorPreview"
+    const val CATEGORY_COLOR_AREA = "categoryColorArea"
+    const val CATEGORY_COLOR_CODE = "categoryColorCode"
+
+    /** The category editor's icon dialog and its parts; the preview carries [CategoryIconKey] of the selected icon. */
+    const val CATEGORY_ICON_DIALOG = "categoryIconDialog"
+    const val CATEGORY_ICON_PREVIEW = "categoryIconPreview"
+    const val CATEGORY_ICON_SEARCH = "categoryIconSearch"
+    const val CATEGORY_ICON_GRID = "categoryIconGrid"
+
+    /** The color dialog's swatch for the color with [key] ([app.dayflow.task.CategoryColor.key]). */
     fun categoryColorSwatch(key: String) = "categoryColorSwatch:$key"
 
-    /** The category editor's choice for the icon with [key] ([app.dayflow.task.CategoryIcon.key]). */
+    /** The icon dialog's choice for the icon with [key] ([app.dayflow.task.CategoryIcon.key]). */
     fun categoryIconOption(key: String) = "categoryIconOption:$key"
 
     /** A task row's category line (icon and name), shown on the Backlog, the overview and search results (F001 F2). */

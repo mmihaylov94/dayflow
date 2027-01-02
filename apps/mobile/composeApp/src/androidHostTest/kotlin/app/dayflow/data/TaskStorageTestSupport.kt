@@ -23,7 +23,7 @@ import kotlinx.coroutines.withTimeout
  * The current schema version (`DayflowDatabase` `version`): every upgrade test expects a migrated file to end here, so a
  * schema bump changes this one constant.
  */
-internal const val LATEST_SCHEMA_VERSION: Long = 16L
+internal const val LATEST_SCHEMA_VERSION: Long = 17L
 
 /** The ordered tables and the parent column their order is scoped to (null: the whole table). */
 internal val ORDERED_TABLES = mapOf(
@@ -127,8 +127,11 @@ internal class TestDatabases {
     private val opened = mutableListOf<DayflowDatabase>()
     private val names = linkedSetOf<String>()
 
-    /** A database file name unique to this test. */
-    fun newName(): String = "test-${Uuid.random()}.db"
+    /**
+     * A database file name unique to this test. It is short because Robolectric names the directory after the test, and Windows
+     * allows 260 characters for the whole path.
+     */
+    fun newName(): String = "${Uuid.random().toHexString().take(12)}.db"
 
     /** [refused] names a file Room must not open: nothing is written to it here, not even in the capture suite. */
     fun open(name: String, refused: Boolean = false): DayflowDatabase {

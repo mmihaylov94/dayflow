@@ -54,7 +54,17 @@ test('verified Google subject is stable and authority requires Gmail or hosted d
   ] as const) {
     const idToken = await signed({ email: address, hd, iss: 'accounts.google.com' });
     const result = await google.verify({ idToken, nonce }, 'sign_in');
-    assert.deepEqual(result, { email: address.toLowerCase(), sub, authoritative });
+    assert.deepEqual(result, { email: address.toLowerCase(), sub, name: null, authoritative });
+  }
+});
+
+test('D-226: the name claim is optional, normalized and never fails a verified proof', async () => {
+  for (const [name, expected] of [
+    [undefined, null], [null, null], [7, null], [{}, null], ['', null], [' \t ', null], ['a\u0007b', null], ['a\u0000b', null],
+    ['  Ada \n\u00a0 Example ', 'Ada Example'], ['\u{1F33F}'.repeat(120), '\u{1F33F}'.repeat(100)], ['x'.repeat(99) + ' y', 'x'.repeat(99)],
+  ] as const) {
+    const result = await google.verify({ idToken: await signed({ name }), nonce }, 'sign_in');
+    assert.equal(result.name, expected);
   }
 });
 

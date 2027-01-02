@@ -90,6 +90,86 @@ class SyncRetryTest {
         assertEquals(240, waitSeconds())
     }
 
+    /** The wait has grown to minutes, and then the network went too (AS2). */
+    @Test
+    fun theNetworkThatIsBackDoesNotWaitForTheBackoff() = databases.engine {
+        planner.edit(NOTES_TASK, "title" to "Mine")
+        api.onPush = { SyncReply.NoAnswer }
+        repeat(4) { assertEquals(RunOutcome.OFFLINE, run(SyncTrigger.FOREGROUND)) }
+        scheduler.hasNetwork = false
+        assertEquals(RunOutcome.OFFLINE, run(SyncTrigger.FOREGROUND))
+        assertEquals(480, waitSeconds())
+        assertEquals(5, scheduler.retries.size, "each failure plans the next run")
+        api.onPush = { null }
+        assertSilent(RunOutcome.OFFLINE, *automatic)
+        assertEquals(RunOutcome.COMPLETED, run(SyncTrigger.RECONNECT))
+        assertOneBatch(sent = 6)
+        assertEquals(0, runtime().attempt)
+    }
+
+    /** The app was opened a few times without a network, and the first run after that fails too, also in a new process (AS2). */
+    @Test
+    fun failuresWithoutANetworkDoNotLengthenTheWait() = databases.engine {
+        planner.edit(NOTES_TASK, "title" to "Mine")
+        api.onPush = { SyncReply.NoAnswer }
+        scheduler.hasNetwork = false
+        repeat(6) {
+            assertEquals(RunOutcome.OFFLINE, run(SyncTrigger.FOREGROUND))
+            assertEquals(30, waitSeconds())
+            awaitStatus(SyncStatus.Offline(1))
+        }
+        restart()
+        scheduler.hasNetwork = true
+        assertEquals(RunOutcome.OFFLINE, run(SyncTrigger.RECONNECT))
+        assertEquals(30, waitSeconds(), "as after a first failure")
+        assertSilent(RunOutcome.OFFLINE, *automatic)
+        advance(30.seconds)
+        assertEquals(RunOutcome.OFFLINE, run(SyncTrigger.RETRY))
+        assertEquals(60, waitSeconds(), "with a network each failure counts")
+
+        // Losing the network in between neither adds to the backoff nor ends it.
+        scheduler.hasNetwork = false
+        repeat(3) { assertEquals(RunOutcome.OFFLINE, run(SyncTrigger.FOREGROUND)) }
+        scheduler.hasNetwork = true
+        assertEquals(RunOutcome.OFFLINE, run(SyncTrigger.RECONNECT))
+        assertEquals(120, waitSeconds())
+
+        api.onPush = { problem(429, "rate_limited", retryAfter = 600) }
+        assertEquals(RunOutcome.OFFLINE, run(SyncTrigger.MANUAL))
+        assertEquals(600, waitSeconds())
+        api.onPush = { null }
+        assertSilent(RunOutcome.OFFLINE, SyncTrigger.RECONNECT)
+        advance(600.seconds)
+        assertEquals(RunOutcome.COMPLETED, run(SyncTrigger.RETRY))
+        assertEquals(0, runtime().attempt)
+    }
+
+    /** An answer came over a network, whatever the device says a moment later, and a fault of the device has nothing to do with one. */
+    @Test
+    fun onlyAMissingAnswerIsPutDownToTheNetwork() = databases.engine {
+        planner.edit(NOTES_TASK, "title" to "Mine")
+        scheduler.hasNetwork = false
+        api.onPush = { problem(500, "internal") }
+        for (seconds in listOf(30L, 60L)) {
+            assertEquals(RunOutcome.OFFLINE, run(SyncTrigger.FOREGROUND))
+            assertEquals(seconds, waitSeconds())
+        }
+    }
+
+    /** The run that came with the network is used up then, so the retry is planned again. */
+    @Test
+    fun theNetworkThatIsBackStillWaitsForRetryAfter() = databases.engine {
+        api.onPull = { problem(429, "rate_limited", retryAfter = 90) }
+        assertEquals(RunOutcome.OFFLINE, run())
+        scheduler.retries.clear()
+        api.onPull = { null }
+        advance(89.seconds)
+        assertSilent(RunOutcome.OFFLINE, SyncTrigger.RECONNECT)
+        assertEquals(listOf(clock.now() + 1.seconds), scheduler.retries.toList())
+        advance(1.seconds)
+        assertEquals(RunOutcome.COMPLETED, run(SyncTrigger.RETRY))
+    }
+
     @Test
     fun retryAfterHoldsBackEverything() = databases.engine {
         planner.edit(NOTES_TASK, "title" to "Mine")

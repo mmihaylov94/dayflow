@@ -47,7 +47,12 @@ internal fun createSync(application: DayflowApplication, storage: () -> DayflowS
         platform = application.backupPlatform,
         coordinator = application.restoreCoordinator,
     )
-    application.registerActivityLifecycleCallbacks(ForegroundWatch { scope.launch { sync.engine.run(SyncTrigger.FOREGROUND) } })
+    application.registerActivityLifecycleCallbacks(
+        ForegroundWatch {
+            application.accounts?.retryReading()
+            scope.launch { sync.engine.run(SyncTrigger.FOREGROUND) }
+        },
+    )
     scope.launch { sync.start() }
     return sync
 }

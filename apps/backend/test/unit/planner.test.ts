@@ -258,3 +258,28 @@ test('V2.1 · categories accept the expanded icon and color vocabulary and still
     assert.equal(refused.code, 'invalid', JSON.stringify(values));
   }
 });
+
+test('protocol 2: an upload checks goal columns with the backup rules and keeps an unknown color', () => {
+  const id = '10000000-0000-4000-8000-000000000097';
+  const values = { created_at: '2027-01-01T22:15:00.000Z', name: 'Flat', kind: 'outcome', target_hundredths: 0, current_hundredths: 0 };
+  const create = (extra: Partial<Row>) => evaluate(structuredClone(baseline), {
+    kind: 'edit', changes: [{ entity: 'goals', id, action: 'create', values: { ...values, ...extra } }],
+  }, { tolerant: true });
+  for (const extra of [{}, { plan: ' ' }, { description: 'x'.repeat(10_001) }, { start_date: '2027-02-01' }, { status: 'paused' }]) {
+    assert.ok(create(extra).ok, JSON.stringify(extra).slice(0, 60));
+  }
+  for (const [extra, rule] of [
+    [{ target_hundredths: 100 }, 'G1'], [{ unit: 'km' }, 'G1'], [{ kind: 'numeric', target_hundredths: 100, plan: 'How' }, 'G4'],
+    [{ status: 'done' }, 'G5'], [{ start_date: '2027-02-02', target_date: '2027-02-01' }, 'G5'], [{ plan: 7 }, undefined],
+  ] as const) {
+    const result = create(extra);
+    assert.ok(!result.ok, JSON.stringify(extra));
+    assert.equal(result.rule, rule);
+  }
+  for (const color of ['#3A7BD5', '#3a7bd5', 'ultraviolet']) {
+    const result = evaluate(structuredClone(baseline), { kind: 'edit', changes: [{ entity: 'categories', id, action: 'create', values: {
+      created_at: values.created_at, name: 'Custom', icon: 'work', color, sort_key: 'b',
+    } }] }, { tolerant: true });
+    assert.ok(result.ok, color);
+  }
+});

@@ -72,7 +72,7 @@ describe('contract to application', () => {
   });
 
   test('the sync push problems that need no database match the contract, with the protocol range headers', async () => {
-    const cases: [string, number][] = [['0', 426], ['2', 400], ['x', 400]];
+    const cases: [string, number][] = [['0', 426], ['3', 400], ['x', 400]];
     for (const [protocol, status] of cases) {
       const response = await fetch(`${production.baseUrl}/v1/sync/push`, {
         method: 'POST',
@@ -81,7 +81,7 @@ describe('contract to application', () => {
       });
       assert.equal(response.status, status, protocol);
       assert.equal(response.headers.get('dayflow-sync-protocol-min'), '1');
-      assert.equal(response.headers.get('dayflow-sync-protocol-max'), '1');
+      assert.equal(response.headers.get('dayflow-sync-protocol-max'), '2');
       await contract.checkResponse('POST', '/v1/sync/push', response);
     }
   });

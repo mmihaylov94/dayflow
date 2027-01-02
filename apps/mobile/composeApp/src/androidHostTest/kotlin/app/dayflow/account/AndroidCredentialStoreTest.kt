@@ -85,10 +85,10 @@ class AndroidCredentialStoreTest {
         assertIs<StoredCredential.Ended>(load(), "also after the next start")
     }
 
-    /** The session cannot be read now, but its file and the account stay. */
-    private fun assertEndedForNow() {
-        val ended = assertIs<StoredCredential.Ended>(load())
-        assertEquals(listOf(session.accountId, session.email, false), listOf(ended.accountId, ended.email, ended.deleted))
+    /** The session cannot be read now, which says nothing about it; its file and the account stay. */
+    private fun assertUnreadableForNow() {
+        val unreadable = assertIs<StoredCredential.Unreadable>(load())
+        assertEquals(listOf(session.accountId, session.email), listOf(unreadable.accountId, unreadable.email))
         assertTrue(sessionFile.exists())
     }
 
@@ -115,6 +115,39 @@ class AndroidCredentialStoreTest {
         assertEquals(listOf(session.token, session.accountId, session.email), listOf(loaded.token, loaded.accountId, loaded.email))
         directory.listFiles().orEmpty().forEach { assertFalse(session.token in it.readText(Charsets.ISO_8859_1), it.name) }
         assertEquals(setOf("installation-id", "session.bin", "account.json"), directory.list().orEmpty().toSet(), "no partial file stays")
+    }
+
+    /** What version 3.0.0 wrote, byte for byte apart from the encryption. It is read as it is, and reading changes no file. */
+    @Test
+    fun theFilesOfVersion300AreReadAsTheyAre() = runBlocking<Unit> {
+        val installationId = "31cdcd83-af57-4029-b4ac-1dad0982bbda"
+        val token = "T".repeat(43)
+        assertTrue(directory.mkdirs())
+        File(directory, "installation-id").writeText(installationId)
+        sessionFile.writeBytes(
+            cipher.encrypt(
+                """{"token":"$token","accountId":"cccbf39a-ac3b-4db8-a87e-2bcf80a494f2","email":"sam@example.invalid"}""".encodeToByteArray(),
+                installationId.encodeToByteArray(),
+            ),
+        )
+        File(directory, "account.json").writeText("""{"accountId":"cccbf39a-ac3b-4db8-a87e-2bcf80a494f2","email":"sam@example.invalid"}""")
+        val before = files()
+        val loaded = assertIs<StoredCredential.Active>(load()).session
+        assertEquals(
+            listOf(token, "cccbf39a-ac3b-4db8-a87e-2bcf80a494f2", "sam@example.invalid", null),
+            listOf(loaded.token, loaded.accountId, loaded.email, loaded.name),
+        )
+        assertEquals(before, files())
+
+        // The name that the server tells later is kept beside it.
+        store().save(StoredSession(loaded.token, loaded.accountId, loaded.email, "Sam Example"))
+        assertEquals("Sam Example", assertIs<StoredCredential.Active>(load()).session.name)
+        directory.listFiles().orEmpty().forEach { assertFalse("Sam Example" in it.readText(Charsets.ISO_8859_1), it.name) }
+
+        // A session that had ended before the update has still ended.
+        store().clear()
+        File(directory, "account.json").writeText("""{"accountId":"cccbf39a-ac3b-4db8-a87e-2bcf80a494f2","email":"sam@example.invalid","deleted":true}""")
+        assertEquals(true, assertIs<StoredCredential.Ended>(load()).deleted)
     }
 
     @Test
@@ -160,7 +193,7 @@ class AndroidCredentialStoreTest {
     fun aKeystoreFailureKeepsTheSessionForALaterStart() {
         saved()
         cipher.failsToDecryptOnce = true
-        assertEndedForNow()
+        assertUnreadableForNow()
         assertEquals(session.token, assertIs<StoredCredential.Active>(load()).session.token)
     }
 
@@ -172,7 +205,7 @@ class AndroidCredentialStoreTest {
             val file = File(directory, name)
             val bytes = file.readBytes()
             assertTrue(file.delete() && file.mkdir())
-            assertEndedForNow()
+            assertUnreadableForNow()
             assertTrue(file.delete())
             file.writeBytes(bytes)
             assertEquals(session.token, assertIs<StoredCredential.Active>(load(), name).session.token)

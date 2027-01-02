@@ -14,8 +14,8 @@ import kotlinx.serialization.json.Json
  * Losing it only causes an earlier retry or a missed [resync] request. Times are epoch milliseconds.
  *
  * [blocked] is why runs stop, a [SyncBlock] ID (null while they do not); [newer] adds to [SyncBlock.UPGRADE] that this
- * version is ahead of the server, not behind it; [attempt] counts failures since the last complete run and [notBefore] is
- * the earliest next try; [retryAfter] is the part of it that the server asked for, which even Sync now respects; [timeouts]
+ * version is ahead of the server, not behind it; [attempt] counts failures since the last complete run, and [offline] says that
+ * the last of them had no network, so that the next one takes its place in that count; [notBefore] is the earliest next try; [retryAfter] is the part of it that the server asked for, which even Sync now respects; [timeouts]
  * and [serverErrors] count consecutive answers of that kind; [maxChanges] is the current batch limit; [probeAt] is the next
  * retry of a blocked or parked change; [appVersion] is the version whose run last got an answer, which detects an app
  * update. [reset] says that the server asked for a full resynchronization that is not finished. [resync] asks for one by
@@ -27,6 +27,7 @@ internal data class SyncRuntime(
     val blocked: String? = null,
     val newer: Boolean = false,
     val attempt: Int = 0,
+    val offline: Boolean = false,
     val notBefore: Long = 0,
     val retryAfter: Long = 0,
     val timeouts: Int = 0,

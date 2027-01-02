@@ -1,6 +1,8 @@
 package app.dayflow.sync.bootstrap
 
 import app.dayflow.account.BindingState
+import app.dayflow.backup.UnsavedWork
+import app.dayflow.backup.UnsavedWorkException
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.data.DayflowDatabase
 import app.dayflow.data.PlannerWriter
@@ -8,6 +10,7 @@ import app.dayflow.data.WriteScope
 import app.dayflow.sync.SyncRuntimeStore
 import app.dayflow.sync.SyncSession
 import app.dayflow.sync.conflict.ConflictStore
+import app.dayflow.sync.migration.SetupStore
 import app.dayflow.sync.pull.PULL_PAGE_CHANGES
 import app.dayflow.sync.pull.RESET_REQUIRED
 import app.dayflow.sync.pull.StageOutcome
@@ -50,33 +53,62 @@ internal interface Bootstrapper {
 /**
  * [SnapshotStager] downloads, [OutboxReplay] writes the rows. Until the one transaction of [commit], the planner and the
  * outbox are as they were, a frozen batch included. The writes have the data epoch the caller's coroutine carries, and the
- * commit advances it. After a first download the screens start again; after a reset or repair the user goes on.
+ * commit advances it. After a first download the screens start again; after a reset or repair the user goes on. [unsaved] is what
+ * those screens have not stored ([commitFirst]), null where there are none, as in tests.
  */
 internal class RoomBootstrapper(
     private val database: DayflowDatabase,
-    epoch: DataEpochCounter,
+    private val epoch: DataEpochCounter,
     api: SyncApi,
     rowWriter: ServerRowWriter,
     conflicts: ConflictStore,
     private val runtime: SyncRuntimeStore,
     clock: Clock,
     pageRows: Int = PULL_PAGE_CHANGES,
+    private val unsaved: UnsavedWork? = null,
 ) : Bootstrapper {
     private val writer = PlannerWriter(database, epoch)
     private val stager = SnapshotStager(database, epoch, api, pageRows)
     private val replay = OutboxReplay(database, rowWriter, conflicts, clock)
     private val stageDao = database.stageDao()
     private val dao = database.bootstrapDao()
+    private val setups = SetupStore(database, epoch)
 
     override suspend fun run(session: SyncSession, reason: BootstrapReason): BootstrapOutcome {
         if (!isBoundTo(session)) return BootstrapOutcome.WrongAccount
         requireNoBatch(reason)
         requireNoRestore(reason)
         return when (val staged = stage(session)) {
-            is StageOutcome.Complete -> BootstrapOutcome.Done(commit(session, reason, staged.moreWaiting))
+            is StageOutcome.Complete -> BootstrapOutcome.Done(
+                if (reason == BootstrapReason.FIRST && unsaved != null) {
+                    commitFirst(session, staged.moreWaiting, unsaved)
+                } else {
+                    commit(session, reason, staged.moreWaiting)
+                },
+            )
             is StageOutcome.Failed -> BootstrapOutcome.Failed(staged.reply)
             StageOutcome.WrongAccount -> BootstrapOutcome.WrongAccount
         }
+    }
+
+    /**
+     * Whoever has emptied the planner before the first download can be typing in it when that arrives. What can be stored is stored
+     * first, and the screens start again. A form with changes has no stored draft and would hold the account back for as long as it
+     * is open. So while something is not stored the screens go on instead, as after a reset: the data is the same account's.
+     *
+     * That holds only for the recorded owner. What is still open for anyone else was typed by the account that was here before and
+     * has logged out (AC13): it is neither stored nor kept, and the screens start again.
+     */
+    private suspend fun commitFirst(session: SyncSession, moreWaiting: Boolean, unsaved: UnsavedWork): ApplyReport {
+        if (setups.owner() != session.accountId) return commit(session, BootstrapReason.FIRST, moreWaiting)
+        if (unsaved.settle().isStored) try {
+            return epoch.reportingRefused { commit(session, BootstrapReason.FIRST, moreWaiting, last = unsaved::requireSettled) }
+        } catch (_: UnsavedWorkException) {
+            // Something was typed since. Nothing was replaced.
+        }
+        // Once more in the transaction, in which nobody else can change it.
+        val last: suspend () -> Unit = { check(setups.owner() == session.accountId) { "The owner changed since the snapshot was staged" } }
+        return commit(session, BootstrapReason.FIRST, moreWaiting, keepsViews = true, last = last)
     }
 
     /** The download alone. It goes on where an earlier one for the same account stopped. */
@@ -95,19 +127,21 @@ internal class RoomBootstrapper(
     /**
      * The transaction alone, once [stage] is complete. [around] gets the step that replaces the rows, runs it once, and may
      * write before and after it; it returns how many entries it added. [cutoff] is a restore's ([AccountSnapshot.cutoff]).
-     * [last] runs when everything is written, as the last step before the commit; what it throws rolls all back.
+     * [last] runs when everything is written, as the last step before the commit; what it throws rolls all back. [keepsViews]: the
+     * open screens go on. A restore never lets them, because it brings other data.
      */
     suspend fun commit(
         session: SyncSession,
         reason: BootstrapReason,
         moreWaiting: Boolean,
         cutoff: Long? = null,
+        keepsViews: Boolean = reason != BootstrapReason.FIRST,
         last: suspend () -> Unit = {},
         around: suspend WriteScope.(replace: suspend () -> Unit) -> Int = { replace -> replace(); 0 },
     ): ApplyReport {
         // A restore brings other data, as the first download does.
         if (reason == BootstrapReason.RESTORE) return writer.replace { replaceData(session, reason, moreWaiting, cutoff, last, around) }
-        return writer.replace(keepsViews = reason != BootstrapReason.FIRST) { replaceData(session, reason, moreWaiting, cutoff, last, around) }
+        return writer.replace(keepsViews = keepsViews) { replaceData(session, reason, moreWaiting, cutoff, last, around) }
     }
 
     private suspend fun WriteScope.replaceData(

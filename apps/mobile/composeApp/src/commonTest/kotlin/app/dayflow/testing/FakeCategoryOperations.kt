@@ -2,10 +2,10 @@ package app.dayflow.testing
 
 import app.dayflow.data.CategoryOperations
 import app.dayflow.task.Category
-import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.CategoryNameValidation
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.CategoryUsage
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.DeleteCategoryResult
@@ -75,7 +75,7 @@ class FakeCategoryOperations(
         id: CategoryId,
         name: String,
         icon: CategoryIcon,
-        color: CategoryColor,
+        color: CategoryPaint,
     ): CategoryWriteResult {
         writes += "create $id $name"
         beforeWrite()
@@ -98,7 +98,7 @@ class FakeCategoryOperations(
         id: CategoryId,
         name: String,
         icon: CategoryIcon?,
-        color: CategoryColor?,
+        color: CategoryPaint?,
         edit: EditContext<Category>?,
     ): CategoryWriteResult {
         writes += "update $id $name ${icon?.key ?: "-"} ${color?.key ?: "-"}"

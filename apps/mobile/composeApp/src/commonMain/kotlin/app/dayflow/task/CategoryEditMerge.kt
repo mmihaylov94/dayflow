@@ -18,7 +18,7 @@ fun mergeCategoryEdit(edit: EditContext<Category>, mine: Category, stored: Categ
 }
 
 /** [base] with what the editor holds; a null [icon] or [color] is one the user did not pick. */
-fun categoryFrom(base: Category, name: String, icon: CategoryIcon?, color: CategoryColor?): Category = base.copy(
+fun categoryFrom(base: Category, name: String, icon: CategoryIcon?, color: CategoryPaint?): Category = base.copy(
     name = name,
     icon = icon ?: base.icon,
     iconKey = icon?.key ?: base.iconKey,

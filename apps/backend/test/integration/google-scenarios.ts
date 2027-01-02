@@ -28,6 +28,7 @@ const google = '/v1/auth/google';
 const link = '/v1/account/identities/google';
 const deletion = '/v1/account/deletion';
 const account = '/v1/auth/account';
+const rename = '/v1/account';
 const signIn = '/v1/auth/sign-in';
 const register = '/v1/auth/register';
 const reset = '/v1/auth/password-reset/request';
@@ -38,6 +39,7 @@ interface Identity {
   sub: string;
   hd?: string;
   email_verified?: boolean;
+  name?: unknown;
 }
 
 export async function runGoogleScenarios(url: string, schema: string, context: TestContext, redact: (text: string) => string) {
@@ -95,7 +97,7 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       return code;
     }
     async function request(path: string, body?: object, token?: string) {
-      const method = path === account || path === '/v1/auth/devices' ? 'GET' : path === deletion && !body ? 'DELETE' : 'POST';
+      const method = path === rename ? 'PATCH' : path === account || path === '/v1/auth/devices' ? 'GET' : path === deletion && !body ? 'DELETE' : 'POST';
       const headers = new Headers();
       if (token) headers.set('Authorization', 'Bearer ' + token);
       if (body) headers.set('Content-Type', 'application/json');
@@ -713,6 +715,64 @@ export async function runGoogleScenarios(url: string, schema: string, context: T
       const profile = await expect(200, account, undefined, replacement.token) as Account;
       assert.ok(profile.accountId === replacement.accountId && profile.email === outsider.email);
       assert.ok((await session(id)).accountId !== accountId);
+    });
+
+    await scenario('D-226: a verified Google name fills an empty account name at creation, mailbox proof, sign-in and linking, and never replaces one', async () => {
+      const nameOf = async (token: string) => (await expect(200, account, undefined, token) as Account).displayName;
+      // Creation, then a changed claim.
+      const gmail = invite('gmail.com');
+      const created = await session({ ...gmail, name: '  Ada   Example ' });
+      assert.equal(await nameOf(created.token), 'Ada Example');
+      const renamedAtGoogle = await session({ ...gmail, name: 'Other Claim' });
+      assert.equal(await nameOf(renamedAtGoogle.token), 'Ada Example');
+      await expect(200, rename, { displayName: 'Chosen' }, renamedAtGoogle.token);
+      assert.equal(await nameOf((await session({ ...gmail, name: 'Other Claim' })).token), 'Chosen');
+
+      // A missing or unusable claim never fails the sign-in; a later usable one fills the name.
+      const plain = invite('gmail.com');
+      for (const name of [undefined, 7, '', ' \n ', 'a\u0007b', { given: 'Ada' }]) {
+        assert.equal(await nameOf((await session({ ...plain, name })).token), null);
+      }
+      const filled = await session({ ...plain, name: 'x'.repeat(99) + ' ' + 'y'.repeat(50) });
+      assert.equal(await nameOf(filled.token), 'x'.repeat(99), 'a long claim is cut to 100 code points and trimmed');
+
+      // The third-party mailbox proof keeps the name of its own attempt.
+      const third = invite();
+      await begin({ ...third, name: 'First Attempt' });
+      const attempt = await begin({ ...third, name: 'Second Attempt' });
+      assert.equal((await pending(third.email))?.googleName, 'Second Attempt');
+      const proven = await expect(200, complete, attempt) as Session;
+      assert.equal(await nameOf(proven.token), 'Second Attempt');
+      assert.equal((await pending(third.email))?.googleName, null, 'the consumed attempt keeps a name');
+
+      // An authoritative sign-in drops an unproven registration together with its name.
+      const claimed = invite('gmail.com');
+      await expect(202, register, { email: claimed.email, password, displayName: 'Typed by a stranger' });
+      assert.equal(await nameOf((await session(claimed)).token), null);
+
+      // Linking: by an authoritative sign-in and explicitly, filling only an empty name.
+      const byEmail = invite('gmail.com');
+      await activate(byEmail.email);
+      assert.equal(await nameOf((await session({ ...byEmail, name: 'Linked By Email' })).token), 'Linked By Email');
+      for (const own of [null, 'Own Name']) {
+        const id = invite();
+        const { token } = await activate(id.email);
+        if (own) await expect(200, rename, { displayName: own }, token);
+        const body = async (name?: string) => {
+          const { idToken, nonce: used } = await proof({ ...id, ...(name && { name }) }, 'link', token);
+          return { password, idToken, nonce: used };
+        };
+        await expect(204, link, await body(), token);
+        assert.equal(await nameOf(token), own, 'a missing claim changes nothing');
+        await expect(204, link, await body('Linked Name'), token);
+        assert.equal(await nameOf(token), own ?? 'Linked Name');
+      }
+
+      // The same name on another subject is another account, and a name never resolves a conflict.
+      const twin = await session({ ...invite('gmail.com'), name: 'Ada Example' });
+      assert.ok(twin.accountId !== created.accountId);
+      await expect(409, google, await login({ ...gmail, sub: randomUUID(), name: 'Chosen' }), undefined, 'identity_conflict');
+      for (const name of ['Ada Example', 'Second Attempt', 'Linked Name', 'Typed by a stranger']) assert.ok(!log.text().includes(name), 'a name reached the logs');
     });
 
     await scenario('Google and recovery credentials stay out of request and application logs', async () => {

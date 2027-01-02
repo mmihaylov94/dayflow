@@ -39,11 +39,11 @@ class WireColumnCodecTest {
 
     /** A stored value and its wire form by column; `kind` differs per entity and is given apart. */
     private val samples: Map<String, Pair<String, String>> = buildMap {
-        for (name in listOf("title", "name", "notes", "unit")) put(name, " Работа \"1\"\n\uD83C\uDFC3" to "\" Работа \\\"1\\\"\\n\uD83C\uDFC3\"")
+        for (name in listOf("title", "name", "notes", "unit", "description", "plan")) put(name, " Работа \"1\"\n\uD83C\uDFC3" to "\" Работа \\\"1\\\"\\n\uD83C\uDFC3\"")
         for (name in listOf("category_id", "series_id", "goal_id", "chain_id", "task_id", "list_id", "linked_task_id", "source_list_id", "source_item_id")) {
             put(name, "6a0d9e52-1c3b-4f7a-9d2e-8b4c5f6a7d10" to "\"6a0d9e52-1c3b-4f7a-9d2e-8b4c5f6a7d10\"")
         }
-        for (name in listOf("week_start", "due_date", "occurrence_date", "anchor_date", "start_date", "until_date", "generated_through")) {
+        for (name in listOf("week_start", "due_date", "occurrence_date", "anchor_date", "start_date", "until_date", "generated_through", "target_date")) {
             put(name, "2028-02-29" to "\"2028-02-29\"")
         }
         for (name in listOf("created_at", "completed_at", "reopened_at", "checked_at")) put(name, "1798881300007" to "\"2027-01-02T09:15:00.007Z\"")
@@ -54,6 +54,7 @@ class WireColumnCodecTest {
         put("reminder_offset_days", "-6" to "-6")
         put("checked_by_completion", "1" to "true")
         put("priority", "high" to "\"high\"")
+        put("status", "paused" to "\"paused\"")
         put("content_mode", "checklist" to "\"checklist\"")
         put("repeat_rule", "weekdays" to "\"weekdays\"")
         put("weekdays", "1,3,5" to "\"1,3,5\"")
@@ -115,13 +116,22 @@ class WireColumnCodecTest {
     fun theBaselineRowsRoundTrip() {
         val baseline = json(ContractFiles.conformance("baseline.json")).jsonObject
         for (synced in SyncSchema.tables) {
-            for (row in baseline.getValue(synced.table).jsonArray.map { it.jsonObject }) {
+            for (row in baseline.getValue(synced.table).jsonArray.map { it.jsonObject.completed(entity(synced.table)) }) {
                 assertEquals(synced.imageColumns.toSet(), row.keys - "id" - synced.neverCaptured.toSet(), synced.table)
                 for (column in synced.imageColumns) {
                     val stored = codec.toStored(entity(synced.table), column, row.getValue(column))
                     assertEquals(row.getValue(column), codec.toWire(entity(synced.table), column, stored), "${synced.table}.$column")
                 }
             }
+        }
+    }
+
+    /** D-220: a custom color goes both ways unchanged, and so does any text the server kept from an uploaded backup. */
+    @Test
+    fun aColorIsNeverRefused() {
+        for (color in listOf("plum", "#3A7BD5", "ultraviolet", "#3ab")) {
+            assertEquals(JsonPrimitive(color), codec.toWire(SyncEntity.CATEGORY, "color", color))
+            assertEquals(color, codec.toStored(SyncEntity.CATEGORY, "color", JsonPrimitive(color)))
         }
     }
 
@@ -134,6 +144,7 @@ class WireColumnCodecTest {
             "repeat_rule" to listOf(SyncEntity.TASK_SERIES to "repeat_rule"),
             "list_kind" to listOf(SyncEntity.LIST to "kind"),
             "goal_kind" to listOf(SyncEntity.GOAL to "kind"),
+            "goal_status" to listOf(SyncEntity.GOAL to "status"),
         )
         for ((name, uses) in columns) {
             for ((entity, column) in uses) {

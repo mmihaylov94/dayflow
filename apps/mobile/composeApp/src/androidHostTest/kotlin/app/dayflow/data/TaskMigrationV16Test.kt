@@ -22,7 +22,8 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * Upgrade to schema v16 (P-75, AC-SY24): eleven new device-local tables, one `sync_state` row with capture off and the
- * capture triggers; no existing row changes. A version 15 file is built from the committed `15.json` with rows in every
+ * capture triggers; no existing row changes. The app opens such a file on the latest schema, so what a later version adds is
+ * left out of the comparisons here ([TaskMigrationV17Test] covers it). A version 15 file is built from the committed `15.json` with rows in every
  * table. Method names stay short: Robolectric's temporary database paths hit the Windows path limit.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -114,13 +115,14 @@ class TaskMigrationV16Test {
     @Test
     fun v15RowsKept() = runTest {
         val name = createDatabase(15, v15Rows)
-        val tables = entities(15).keys
-        val before = withFile(name) { file -> tables.associateWith { file.rows("SELECT rowid, * FROM `$it` ORDER BY rowid") } }
+        fun columns(entity: JSONObject) = entity.getJSONArray("fields").objects().joinToString { "`${it.getString("columnName")}`" }
+        val selects = entities(15).mapValues { (table, entity) -> "SELECT rowid, ${columns(entity)} FROM `$table` ORDER BY rowid" }
+        val before = withFile(name) { file -> selects.mapValues { file.rows(it.value) } }
         opened(name)
 
-        assertEquals(before, withFile(name) { file -> tables.associateWith { file.rows("SELECT rowid, * FROM `$it` ORDER BY rowid") } })
+        assertEquals(before, withFile(name) { file -> selects.mapValues { file.rows(it.value) } })
         assertTrue(before.values.all { it.size == 2 }, "every table is populated")
-        assertEquals(16L, userVersion(name))
+        assertEquals(LATEST_SCHEMA_VERSION, userVersion(name))
         assertEquals("ok", withFile(name) { it.rows("PRAGMA integrity_check").single().single() })
     }
 
@@ -136,7 +138,7 @@ class TaskMigrationV16Test {
         }
     }
 
-    /** The one definition list is what every file gets, whatever way it came to version 16. */
+    /** The one definition list is what every file gets, whatever way it came to the latest version. */
     @Test
     fun sameTriggers() = runTest {
         val old = "INSERT INTO tasks (id, title, category_id, notes, week_start, created_at, updated_at, completed_at) " +
@@ -147,7 +149,8 @@ class TaskMigrationV16Test {
 
         assertEquals(48, SyncSchema.triggerSql().size)
         listOf(fresh, fromV15, fromV1).forEach { assertEquals(SyncSchema.triggerSql(), triggersOf(it)) }
-        assertEquals(masterOf(fresh), masterOf(fromV15))
+        // The text of `goals` differs: version 17 added its columns to the existing table.
+        assertEquals(masterOf(fresh) - "table goals", masterOf(fromV15) - "table goals")
         assertEquals(masterOf(fresh).keys, masterOf(fromV1).keys)
         val upgraded = databases.open(fromV1)
         assertEquals("Kept", TaskRepository(upgraded, TestClock(Instant.fromEpochMilliseconds(9))).getTask(TaskId("t"))?.notes)
@@ -186,17 +189,17 @@ class TaskMigrationV16Test {
     @Test
     fun newerFileRefused() = runTest {
         val name = opened(createDatabase(15, v15Rows))
-        withFile(name) { it.execSQL("PRAGMA user_version = 17") }
-        val before = withFile(name) { file -> entities(16).keys.associateWith { file.rows("SELECT * FROM `$it`") } }
+        withFile(name) { it.execSQL("PRAGMA user_version = ${LATEST_SCHEMA_VERSION + 1}") }
+        val before = withFile(name) { file -> entities(LATEST_SCHEMA_VERSION.toInt()).keys.associateWith { file.rows("SELECT * FROM `$it`") } }
 
         val newer = databases.open(name)
         val failure = assertFailsWith<IllegalStateException> { newer.count("tasks") }
         databases.close(newer)
 
         val reasons = generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.toList()
-        assertTrue(reasons.any { "from 17 to 16" in it && it.contains("migration", ignoreCase = true) }, "$reasons")
-        assertEquals(17L, userVersion(name), "the stamp is untouched")
-        assertEquals(before, withFile(name) { file -> entities(16).keys.associateWith { file.rows("SELECT * FROM `$it`") } })
+        assertTrue(reasons.any { "from ${LATEST_SCHEMA_VERSION + 1} to $LATEST_SCHEMA_VERSION" in it && it.contains("migration", ignoreCase = true) }, "$reasons")
+        assertEquals(LATEST_SCHEMA_VERSION + 1, userVersion(name), "the stamp is untouched")
+        assertEquals(before, withFile(name) { file -> entities(LATEST_SCHEMA_VERSION.toInt()).keys.associateWith { file.rows("SELECT * FROM `$it`") } })
         assertEquals(SyncSchema.triggerSql(), triggersOf(name))
     }
 

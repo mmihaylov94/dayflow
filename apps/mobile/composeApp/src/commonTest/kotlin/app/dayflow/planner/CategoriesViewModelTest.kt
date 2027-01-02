@@ -7,7 +7,9 @@ import app.dayflow.testing.TestClock
 import app.dayflow.testing.testTask
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.CategoryUsage
+import app.dayflow.task.paint
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -90,11 +92,11 @@ class CategoriesViewModelTest {
         val vm = newViewModel()
         vm.startCreate()
         val fresh = vm.editor()
-        assertEquals(CategoryIcon.LABEL to CategoryColor.PLUM, fresh.icon to fresh.color)
+        assertEquals(CategoryIcon.LABEL to CategoryColor.PLUM.paint, fresh.icon to fresh.color)
 
         vm.updateName("Garden")
         vm.selectIcon(CategoryIcon.ECO)
-        vm.selectColor(CategoryColor.GREEN)
+        vm.selectColor(CategoryColor.GREEN.paint)
         vm.save()
         runCurrent()
 
@@ -109,7 +111,7 @@ class CategoriesViewModelTest {
         val vm = newViewModel()
         vm.startRename(TestCategories.FITNESS.id)
         val opened = vm.editor()
-        assertEquals(CategoryIcon.FITNESS to CategoryColor.PLUM, opened.icon to opened.color)
+        assertEquals(CategoryIcon.FITNESS to CategoryColor.PLUM.paint, opened.icon to opened.color)
         assertEquals(CategoryIcon.FITNESS.key to "plum", opened.initialIconKey to opened.initialColorKey)
 
         vm.selectIcon(CategoryIcon.SPARKLE)
@@ -120,11 +122,11 @@ class CategoriesViewModelTest {
         assertEquals(CategoryIcon.SPARKLE, categories.categories.single { it.id == TestCategories.FITNESS.id }.icon)
 
         vm.startRename(TestCategories.FITNESS.id)
-        vm.selectColor(CategoryColor.CORAL)
+        vm.selectColor(CategoryColor.CORAL.paint)
         vm.save()
         runCurrent()
         val after = categories.categories.single { it.id == TestCategories.FITNESS.id }
-        assertEquals(Triple("Fitness", CategoryIcon.SPARKLE, CategoryColor.CORAL), Triple(after.name, after.icon, after.color))
+        assertEquals(Triple("Fitness", CategoryIcon.SPARKLE, CategoryColor.CORAL.paint), Triple(after.name, after.icon, after.paint))
         assertEquals(TestCategories.FITNESS.position, after.position, "the position stays")
         assertEquals(
             listOf("update fitness Fitness auto_awesome plum", "update fitness Fitness auto_awesome coral"),
@@ -138,7 +140,7 @@ class CategoriesViewModelTest {
         val before = categories.categories
         vm.startRename(TestCategories.EVENTS.id)
         vm.selectIcon(CategoryIcon.EVENT)
-        vm.selectColor(CategoryColor.PLUM)
+        vm.selectColor(CategoryColor.PLUM.paint)
 
         vm.save()
         runCurrent()
@@ -156,7 +158,7 @@ class CategoriesViewModelTest {
         vm.startRename(TestCategories.EVENTS.id)
         val opened = vm.editor()
         assertNull(opened.color, "no swatch is selected")
-        assertEquals(CategoryColor.PLUM, opened.shownColor, "it previews as Plum")
+        assertEquals(CategoryColor.PLUM.paint, opened.shownColor, "it previews as Plum")
         assertEquals("magenta", opened.initialColorKey)
 
         vm.updateName("Parties")
@@ -165,13 +167,39 @@ class CategoriesViewModelTest {
         runCurrent()
         val renamed = categories.categories.single { it.id == TestCategories.EVENTS.id }
         assertEquals(Triple("Parties", CategoryIcon.SPARKLE, "magenta"), Triple(renamed.name, renamed.icon, renamed.colorKey))
-        assertEquals(CategoryColor.PLUM, renamed.color, "rendered as Plum")
+        assertEquals(CategoryColor.PLUM.paint, renamed.paint, "rendered as Plum")
 
         vm.startRename(TestCategories.EVENTS.id)
-        vm.selectColor(CategoryColor.TEAL)
+        vm.selectColor(CategoryColor.TEAL.paint)
         vm.save()
         runCurrent()
         assertEquals("teal", categories.categories.single { it.id == TestCategories.EVENTS.id }.colorKey)
+    }
+
+    /** D-220: a stored custom color is the current choice, is kept by an edit of the name and gives way to a picked color. */
+    @Test
+    fun aCustomStoredColorIsSelectedAndKeptUntilAnotherIsPicked() = runTest {
+        val yellow = CategoryPaint.Custom(0xFFD400)
+        categories.setCategories(TestCategories.all.map { if (it.id == TestCategories.EVENTS.id) it.copy(colorKey = "#FFD400") else it })
+        val vm = newViewModel()
+
+        vm.startRename(TestCategories.EVENTS.id)
+        assertEquals(yellow to yellow, vm.editor().color to vm.editor().shownColor)
+        assertFalse(vm.editor().isChanged)
+        vm.updateName("Parties")
+        vm.save()
+        runCurrent()
+        assertEquals("#FFD400", categories.categories.single { it.id == TestCategories.EVENTS.id }.colorKey)
+
+        vm.startRename(TestCategories.EVENTS.id)
+        vm.selectColor(CategoryColor.TEAL.paint)
+        assertTrue(vm.editor().isChanged)
+        vm.selectColor(yellow)
+        assertFalse(vm.editor().isChanged, "the color it had is no change")
+        vm.selectColor(CategoryPaint.Custom(0x3A7BD5))
+        vm.save()
+        runCurrent()
+        assertEquals("#3A7BD5", categories.categories.single { it.id == TestCategories.EVENTS.id }.colorKey)
     }
 
     /** Repair R1 M1: an unknown stored icon key follows the unknown color rule. */
@@ -199,7 +227,7 @@ class CategoriesViewModelTest {
 
         vm.startRename(events)
         vm.updateName("Parties")
-        vm.selectColor(CategoryColor.CORAL)
+        vm.selectColor(CategoryColor.CORAL.paint)
         vm.save()
         runCurrent()
         val edited = categories.categories.single { it.id == events }
@@ -220,20 +248,20 @@ class CategoriesViewModelTest {
         vm.startRename(TestCategories.SHOPPING.id)
         vm.updateName("Groceries")
         vm.selectIcon(CategoryIcon.LABEL)
-        vm.selectColor(CategoryColor.AMBER)
+        vm.selectColor(CategoryColor.AMBER.paint)
 
         vm.save()
         runCurrent()
 
         val kept = vm.editor()
         assertEquals(CategoryNameError.SaveFailed, kept.error)
-        assertEquals(Triple("Groceries", CategoryIcon.LABEL, CategoryColor.AMBER), Triple(kept.name, kept.icon, kept.color))
+        assertEquals(Triple("Groceries", CategoryIcon.LABEL, CategoryColor.AMBER.paint), Triple(kept.name, kept.icon, kept.color))
         assertEquals(TestCategories.SHOPPING, categories.categories.single { it.id == TestCategories.SHOPPING.id })
 
         val writes = categories.writes.size
         vm.cancelEditor()
         vm.startRename(TestCategories.SHOPPING.id)
-        vm.selectColor(CategoryColor.BLUE)
+        vm.selectColor(CategoryColor.BLUE.paint)
         vm.cancelEditor()
         runCurrent()
         assertNull(vm.uiState.editor)
@@ -247,14 +275,14 @@ class CategoriesViewModelTest {
         categories.writeGate = gate
         val vm = newViewModel()
         vm.startRename(TestCategories.WORK_TASKS.id)
-        vm.selectColor(CategoryColor.SLATE)
+        vm.selectColor(CategoryColor.SLATE.paint)
         vm.save()
         runCurrent()
 
         vm.selectIcon(CategoryIcon.EVENT)
-        vm.selectColor(CategoryColor.BLUE)
+        vm.selectColor(CategoryColor.BLUE.paint)
         val saving = vm.editor()
-        assertEquals(CategoryIcon.WORK to CategoryColor.SLATE, saving.icon to saving.color)
+        assertEquals(CategoryIcon.WORK to CategoryColor.SLATE.paint, saving.icon to saving.color)
 
         gate.complete(Unit)
         runCurrent()
@@ -347,9 +375,9 @@ class CategoriesViewModelTest {
 
         vm.startRename(TestCategories.FITNESS.id)
         assertEquals(TestCategories.FITNESS.id, vm.editor().id)
-        vm.selectColor(CategoryColor.CORAL)
+        vm.selectColor(CategoryColor.CORAL.paint)
         assertTrue(vm.editor().isChanged)
-        vm.selectColor(CategoryColor.PLUM)
+        vm.selectColor(CategoryColor.PLUM.paint)
         assertFalse(vm.editor().isChanged, "a change put back is unchanged")
         assertTrue(vm.back(), "Back closes the unchanged editor")
         assertNull(vm.uiState.editor)
@@ -363,7 +391,7 @@ class CategoriesViewModelTest {
         vm.startRename(TestCategories.SHOPPING.id)
         vm.updateName("Groceries")
         vm.selectIcon(CategoryIcon.SOUP_KITCHEN)
-        vm.selectColor(CategoryColor.MOCHA)
+        vm.selectColor(CategoryColor.MOCHA.paint)
 
         vm.requestCloseEditor()
         assertTrue(vm.editor().confirmingDiscard)
@@ -371,7 +399,7 @@ class CategoriesViewModelTest {
         vm.keepEditing()
         val kept = vm.editor()
         assertFalse(kept.confirmingDiscard)
-        assertEquals(Triple("Groceries", CategoryIcon.SOUP_KITCHEN, CategoryColor.MOCHA), Triple(kept.name, kept.icon, kept.color))
+        assertEquals(Triple("Groceries", CategoryIcon.SOUP_KITCHEN, CategoryColor.MOCHA.paint), Triple(kept.name, kept.icon, kept.color))
 
         // System Back: the question first (as Keep editing), then the editor asks again.
         assertTrue(vm.back())
@@ -391,7 +419,7 @@ class CategoriesViewModelTest {
         vm.startCreate()
         vm.updateName("Cooking")
         vm.selectIcon(CategoryIcon.SOUP_KITCHEN)
-        vm.selectColor(CategoryColor.MOCHA)
+        vm.selectColor(CategoryColor.MOCHA.paint)
         vm.save()
         runCurrent()
         val created = categories.categories.last()
@@ -399,7 +427,7 @@ class CategoriesViewModelTest {
 
         vm.startRename(created.id)
         val opened = vm.editor()
-        assertEquals(CategoryIcon.SOUP_KITCHEN to CategoryColor.MOCHA, opened.icon to opened.color)
+        assertEquals(CategoryIcon.SOUP_KITCHEN to CategoryColor.MOCHA.paint, opened.icon to opened.color)
         vm.save()
         runCurrent()
         assertNull(vm.uiState.editor)
@@ -441,12 +469,12 @@ class CategoriesViewModelTest {
         tasks.seed(testTask("a", category = TestCategories.SHOPPING, weekStart = null))
         val vm = newViewModel()
         vm.startRename(TestCategories.SHOPPING.id)
-        vm.selectColor(CategoryColor.ROSE)
+        vm.selectColor(CategoryColor.ROSE.paint)
         vm.requestDeleteEdited()
         runCurrent()
         assertTrue(assertIs<CategoryDialog.Delete>(vm.uiState.dialog).usage.isUsed)
         vm.dismissDialog()
-        assertEquals(CategoryColor.ROSE, vm.editor().color, "Cancel returns to the editor with its edits")
+        assertEquals(CategoryColor.ROSE.paint, vm.editor().color, "Cancel returns to the editor with its edits")
 
         vm.requestDeleteEdited()
         runCurrent()

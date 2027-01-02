@@ -168,34 +168,58 @@ class LogoutTest {
         assertEquals(0, wipe.wipes)
         assertEquals(listOf("sign-out stored"), api.calls)
         assertEquals(AccountStatus.NotSignedIn, state.status)
-        assertEquals(PlannerGate.OPEN, accounts.gate)
-        assertEquals(AccountMessage.Kind.SIGNED_OUT, state.message?.kind)
+        assertEquals(PlannerGate.SIGN_IN, accounts.gate, "the tasks stay, and nobody may open them")
+        assertEquals(AccountPage.WELCOME to AccountInfo.LOGGED_OUT, form.page to form.info)
+        assertNull(state.message)
         assertNull(state.logout)
     }
 
-    /** The set-up had an answer when it was ended, but a run has sent the upload again before the session could end. */
+    /** Whatever arrived in the account, the tasks stay here and their owner's, so there is nothing to decide. */
     @Test
-    fun anUploadWithoutAnAnswerAtTheLastMomentIsAskedAbout() = accountTest(isBound = false) {
-        sync.work = UnfinishedWork.SETUP
-        sync.isUnclear = true
-        act { signOut() }
-        assertEquals(LogoutStep.UNFINISHED, state.logout?.step)
-        act { continueLogout() }
-        assertEquals(LogoutState(LogoutStep.ASKING, removesData = false, problem = LogoutProblem.UPLOAD_UNCLEAR), state.logout)
-        assertFalse(state.isSigningOut)
-        assertEquals(emptyList(), api.calls.filter { it.startsWith("sign-out") }, "the session is still needed")
-        assertIs<StoredCredential.Active>(store.credential)
+    fun aSetupEndsWithTheLogoutAndAsksNothingMore() {
+        for (exit in SetupExit.entries) accountTest(isBound = false) {
+            sync.work = UnfinishedWork.SETUP
+            var ends = 0
+            sync.onEndSetup = { exit.also { ends++ } }
+            act { logOut() }
+            assertEquals(LogoutState(LogoutStep.ASKING, removesData = false), state.logout)
+            assertEquals(0, ends, "nothing ends before the answer")
+            act { confirmLogout() }
+            assertEquals(1, ends)
+            assertEquals(AccountStatus.NotSignedIn, state.status)
+            assertEquals(1, api.calls.count { it.startsWith("sign-out") })
+            assertEquals(0, wipe.wipes)
+            assertNull(state.logout)
+        }
+    }
 
-        act { cancelLogout() }
-        assertNull(state.logout)
-        assertIs<StoredCredential.Active>(store.credential)
-        act { signOut() }
-        act { continueLogout() }
-        act { confirmLogout() }
-        assertEquals(AccountStatus.NotSignedIn, state.status)
-        assertEquals(1, api.calls.count { it.startsWith("sign-out") })
-        assertEquals(0, wipe.wipes)
-        assertNull(state.logout)
+    /** "Use a different account" in front of a closed planner removes nothing, so it asks nothing. */
+    @Test
+    fun anotherAccountIsAQuestionOnlyWhereDataWouldGo() {
+        accountTest(isBound = false) { test ->
+            sync.states.value = ready.copy(access = PlannerAccess.QUESTION)
+            test.runCurrent()
+            act { signOut() }
+            assertNull(state.logout)
+            assertEquals(AccountStatus.NotSignedIn, state.status)
+            assertNull(state.form, "the first page says nothing about a logout")
+            assertEquals(1, google.forgets)
+            assertEquals(listOf(false), sessions)
+        }
+        accountTest {
+            act { signOut() }
+            assertEquals(asking(), state.logout)
+            assertIs<StoredCredential.Active>(store.credential)
+        }
+        // The device is bound to somebody else, whose changes are neither counted nor removed.
+        accountTest { test ->
+            sync.states.value = ready.copy(access = PlannerAccess.FOREIGN, dataOwner = ACCOUNT_B)
+            test.runCurrent()
+            act { signOut() }
+            assertNull(state.logout)
+            assertEquals(0, wipe.wipes)
+            assertIs<StoredCredential.None>(store.credential)
+        }
     }
 
     @Test
@@ -203,7 +227,7 @@ class LogoutTest {
         restart(canWipe = false)
         act { signOut() }
         assertEquals(AccountStatus.Ended(SAM), state.status)
-        assertEquals(AccountMessage.Kind.SIGNED_OUT, state.message?.kind)
+        assertNull(state.message)
         assertNothingRemoved()
     }
 

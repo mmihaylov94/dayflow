@@ -34,7 +34,7 @@ import app.dayflow.task.compareBytes
 import app.dayflow.task.searchKey
 
 /** The Room schema version a backup records ([DayflowDatabase] `version`); a host test keeps them equal. */
-internal const val BACKUP_ROOM_SCHEMA_VERSION: Int = 16
+internal const val BACKUP_ROOM_SCHEMA_VERSION: Int = 17
 
 /**
  * The `app_preferences` key of the pending-restore marker ([PendingRestoreMarker]); never exported, refused in files.
@@ -76,7 +76,8 @@ internal val BACKUP_EXCLUDED_TABLES: Set<String> = setOf(
  *   then belongs to an account, and replacing it here would lose changes that are not sent yet and leave the account with
  *   other data. Nothing changes, the epoch included. Otherwise it runs with origin [WriteOrigin.REPLACE]: it deletes
  *   every backed-up table's rows and the draft's baseline, inserts the snapshot's without replacing (search keys and the
- *   category name key rebuilt, as the repositories write them), writes the marker and checks every table's count. SQLite's
+ *   category name key rebuilt, as the repositories write them), writes the marker, puts [KEPT_ACCOUNT_KEYS] back and checks
+ *   every table's count. SQLite's
  *   journal rolls everything back on any exception thrown inside (a `CancellationException` included), and on process
  *   death the next open recovers the old data. As observed in host tests (Robolectric) with Room 2.8.5, cancelling the
  *   caller does not interrupt a running transaction, which then commits as a whole (`RoomBackupStoreTest` pins this).
@@ -124,6 +125,8 @@ class RoomBackupStore internal constructor(
                     dao.deleteDraftBaseline()
                     dao.deleteCategories()
                     dao.deleteCollapsedCategories()
+                    // Whose the data is stays: a restore changes the data of this device, not the account it belongs to.
+                    val kept = KEPT_ACCOUNT_KEYS.mapNotNull { key -> dao.preference(key)?.let { AppPreferenceEntity(key, it) } }
                     dao.deleteAppPreferences()
                     dao.deleteGoals()
                     faultInjector.reached(RestorePhase.DELETED, 0)
@@ -158,8 +161,9 @@ class RoomBackupStore internal constructor(
                     insert(snapshot.editorDraft.items.map { it.toEntity() }) { dao.insertDraftItems(it) }
                     insert(snapshot.editorDraft.removedItems.map { it.toEntity() }) { dao.insertDraftRemovedItems(it) }
                     dao.putPreference(PREFERENCE_PENDING_RESTORE, restoreId.toString())
+                    dao.insertAppPreferences(kept)
 
-                    val expected = snapshot.tableCounts(markerRows = 1)
+                    val expected = snapshot.tableCounts(ownRows = 1 + kept.size)
                     val actual = dao.countRows()
                     check(actual == expected) { "Restored row counts $actual differ from the backup's $expected" }
                     faultInjector.reached(RestorePhase.VERIFIED, inserted)
@@ -208,7 +212,8 @@ internal fun <T> sortKeys(
     }
 }
 
-private fun BackupSnapshot.tableCounts(markerRows: Int) = BackupTableCounts(
+/** [ownRows]: preferences that are this device's and not the backup's. */
+private fun BackupSnapshot.tableCounts(ownRows: Int) = BackupTableCounts(
     tasks = tasks.size,
     series = taskSeries.size,
     taskChecklistItems = taskChecklistItems.size,
@@ -222,7 +227,7 @@ private fun BackupSnapshot.tableCounts(markerRows: Int) = BackupTableCounts(
     draftRemovedItems = editorDraft.removedItems.size,
     categories = categories.size,
     collapsedCategories = collapsedCategories.size,
-    appPreferences = appPreferences.size + markerRows,
+    appPreferences = appPreferences.size + ownRows,
     goals = goals.size,
 )
 
@@ -383,9 +388,9 @@ internal fun CategoryRecord.toEntity(sortKey: String) = CategoryEntity(
 )
 
 internal fun GoalEntity.toRecord() = GoalRecord(
-    id, name, kind, targetHundredths, currentHundredths, unit, createdAt, updatedAt,
+    id, name, kind, targetHundredths, currentHundredths, unit, createdAt, updatedAt, status, description, plan, startDate, targetDate,
 )
 
 internal fun GoalRecord.toEntity() = GoalEntity(
-    id, name, kind, targetHundredths, currentHundredths, unit, createdAt, updatedAt,
+    id, name, kind, targetHundredths, currentHundredths, unit, createdAt, updatedAt, status, description, plan, startDate, targetDate,
 )

@@ -22,11 +22,14 @@ import app.dayflow.lists.ui.ListDetailState
 import app.dayflow.lists.ui.ListsViewModel
 import app.dayflow.planner.CategoriesViewModel
 import app.dayflow.planner.CategoryDialog
+import app.dayflow.planner.selectColor
+import app.dayflow.planner.selectIcon
 import app.dayflow.task.Task
 import app.dayflow.task.TaskCreated
 import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.WeekStart
+import app.dayflow.task.paint
 import app.dayflow.testing.TestCategories
 import app.dayflow.testing.TestClock
 import kotlin.test.AfterTest
@@ -321,7 +324,7 @@ class OtherViewModelsEpochResetTest {
                 vm.startRename(TestCategories.FITNESS.id)
                 vm.updateName("Gym")
                 vm.selectIcon(app.dayflow.task.CategoryIcon.LABEL)
-                vm.selectColor(app.dayflow.task.CategoryColor.CORAL)
+                vm.selectColor(app.dayflow.task.CategoryColor.CORAL.paint)
             }
             val restoreGate = gate()
             val restore = async { RoomBackupStore(database, epoch, restoreGate.injector).replaceAll(populatedSnapshot(), 1L) }

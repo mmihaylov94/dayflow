@@ -27,6 +27,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -73,8 +74,8 @@ class KtorAuthApiTest {
         val email = "reader@example.invalid"
         val password = "example phrase only"
         val installation = member("SignIn", "installationId")
-        call(202) { register(email, password) }.value()
-        assertSent("/v1/auth/register", "Register")
+        call(202) { register(email, password, member("RegisterWithName", "displayName")) }.value()
+        assertSent("/v1/auth/register", "RegisterWithName")
         call(200, example("Session")) { verifyEmail(email, password, "012345", installation) }.value()
         assertSent("/v1/auth/verify-email", "VerifyEmail")
         call(202) { resendCode(email) }.value()
@@ -103,10 +104,36 @@ class KtorAuthApiTest {
         val account = call(200, example("Account")) { account(token) }.value()
         assertEquals(member("Account", "accountId"), account.accountId)
         assertEquals("reader@example.invalid", account.email)
+        assertEquals(member("Account", "displayName"), account.name)
         assertSent("/v1/auth/account", exampleName = null)
         call(204) { signOut(token) }.value()
         assertSent("/v1/auth/sign-out", exampleName = null)
         requests.forEach { assertEquals("Bearer $token", it.headers[HttpHeaders.Authorization]) }
+    }
+
+    @Test
+    fun aNameIsSentAloneAndTheAnswerIsTheAccount() {
+        val token = member("Session", "token")
+        val account = call(200, example("Account")) { updateAccount(token, member("UpdateAccount", "displayName")) }.value()
+        assertEquals(listOf(member("Account", "accountId"), member("Account", "displayName")), listOf(account.accountId, account.name))
+        val request = requests.last()
+        assertEquals(HttpMethod.Patch, request.method)
+        assertEquals("https://api.example.invalid/v1/account", request.url.toString())
+        assertEquals(Json.parseToJsonElement(example("UpdateAccount")), Json.parseToJsonElement(assertIs<TextContent>(request.body).text))
+        assertEquals("Bearer $token", request.headers[HttpHeaders.Authorization])
+
+        val errors = Json.parseToJsonElement("""[{"field":"displayName","code":"invalid"}]""")
+        val refused = call(400, with(problem("invalid"), "errors" to errors)) { updateAccount(token, "x") }
+        assertEquals(AuthResult.Problem(AuthProblem.INVALID, null, setOf("displayName")), refused)
+        assertSame(AuthResult.Unexpected, call(404, "") { updateAccount(token, "x") }, "a server that knows no names")
+    }
+
+    /** An account may have no name, and a server from before the names tells none. */
+    @Test
+    fun anAccountWithoutANameIsOneToo() {
+        for (body in listOf(without(example("Account"), "displayName"), with(example("Account"), "displayName" to JsonNull))) {
+            assertNull(call(200, body) { account("t") }.value().name, body)
+        }
     }
 
     @Test
@@ -154,28 +181,28 @@ class KtorAuthApiTest {
         assertSame(AuthResult.Unexpected, call(200, without(example("Account"), "email")) { account("t") })
         assertSame(AuthResult.Unexpected, call(200, with(example("GoogleNonce"), "nonce" to JsonPrimitive("n"))) { googleNonce() })
         assertSame(AuthResult.Unexpected, call(202, with(example("Recovery"), "purgeAt" to JsonPrimitive("soon"))) { signIn("a", "b", "c") })
-        assertSame(AuthResult.Unexpected, call(200) { register("a", "b") }, "only the documented status")
+        assertSame(AuthResult.Unexpected, call(200) { register("a", "b", "c") }, "only the documented status")
     }
 
     @Test
     fun problemsMapByCodeWhateverTheStatus() {
         assertEquals(
             AuthResult.Problem(AuthProblem.REGISTRATION_CLOSED),
-            call(403, example("RegistrationClosed")) { register("a", "b") },
+            call(403, example("RegistrationClosed")) { register("a", "b", "c") },
         )
         for (known in AuthProblem.entries) {
-            assertEquals(AuthResult.Problem(known), call(400, problem(known.code)) { register("a", "b") })
+            assertEquals(AuthResult.Problem(known), call(400, problem(known.code)) { register("a", "b", "c") })
         }
         for (body in listOf(ContractFiles.example("problems/internal-error.json"), problem("new_code"), "{}", "<html>", without(problem("invalid"), "code"))) {
-            assertSame(AuthResult.Unexpected, call(500, body) { register("a", "b") }, body)
+            assertSame(AuthResult.Unexpected, call(500, body) { register("a", "b", "c") }, body)
         }
         val errors = Json.parseToJsonElement("""[{"field":"email","code":"invalid"}]""")
-        assertEquals(setOf("email"), assertIs<AuthResult.Problem>(call(400, with(problem("invalid"), "errors" to errors)) { register("a", "b") }).fields)
+        assertEquals(setOf("email"), assertIs<AuthResult.Problem>(call(400, with(problem("invalid"), "errors" to errors)) { register("a", "b", "c") }).fields)
     }
 
     @Test
     fun theWaitIsReadWhenTheServerNamesOne() {
-        fun wait(header: String?) = runBlocking { api(429, problem("rate_limited", 429), header).register("a", "b") }
+        fun wait(header: String?) = runBlocking { api(429, problem("rate_limited", 429), header).register("a", "b", "c") }
         assertEquals(AuthResult.Problem(AuthProblem.RATE_LIMITED, 20), wait("20"))
         for (header in listOf(null, "0", "-5", "Wed, 21 Oct 2026 07:28:00 GMT")) {
             assertEquals(AuthResult.Problem(AuthProblem.RATE_LIMITED), wait(header))
@@ -184,7 +211,7 @@ class KtorAuthApiTest {
 
     @Test
     fun noAnswerIsOfflineAndARedirectIsNotFollowed() {
-        assertSame(AuthResult.Offline, runBlocking { api { throw IOException("refused") }.register("a", "b") })
+        assertSame(AuthResult.Offline, runBlocking { api { throw IOException("refused") }.register("a", "b", "c") })
         val redirecting = api { respond("", HttpStatusCode.TemporaryRedirect, headersOf(HttpHeaders.Location, "https://elsewhere.example.invalid/")) }
         requests.clear()
         assertSame(AuthResult.Unexpected, runBlocking { redirecting.signOut("token") })
@@ -196,7 +223,7 @@ class KtorAuthApiTest {
         val started = CompletableDeferred<Unit>()
         val api = api { started.complete(Unit); awaitCancellation() }
         var answer: AuthResult<Unit>? = null
-        val call = async { api.register("a", "b").also { answer = it } }
+        val call = async { api.register("a", "b", "c").also { answer = it } }
         started.await()
         call.cancel()
         assertFailsWith<CancellationException> { call.await() }

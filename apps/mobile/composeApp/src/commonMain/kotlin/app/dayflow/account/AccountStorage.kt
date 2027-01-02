@@ -1,7 +1,7 @@
 package app.dayflow.account
 
-/** The session kept on this device. [email] is null until the server told it. Not a data class: see [Session]. */
-class StoredSession(val token: String, val accountId: String, val email: String?) {
+/** The session kept on this device. [email] and [name] are what the server last told, for use offline. Not a data class: see [Session]. */
+class StoredSession(val token: String, val accountId: String, val email: String?, val name: String? = null) {
     override fun toString(): String = "StoredSession(token=<redacted>)"
 }
 
@@ -13,10 +13,16 @@ sealed interface StoredCredential {
     class Active(val session: StoredSession) : StoredCredential
 
     /**
-     * There was a session and it is over: revoked, expired, or unreadable because its key or file is gone. The planner's
+     * Something is stored and could not be read now, because the disk or Keystore failed. It says nothing about the session,
+     * which may be there at the next look. [accountId] and [email] are what could be read of the account.
+     */
+    class Unreadable(val accountId: String?, val email: String?) : StoredCredential
+
+    /**
+     * There was a session and it is over: revoked, expired, or lost for good because its key or file is gone. The planner's
      * data is unaffected. [accountId] is the only account that may sign in again until the user signs out. It is null when
-     * the device belongs to an account that cannot be read, now or for good: then nobody may, unless something else names
-     * the account. [deleted]: the server said the account is being deleted.
+     * nothing tells any more which account that is: then nobody may, unless something else names the account. [deleted]: the
+     * server said the account is being deleted.
      */
     class Ended(val accountId: String?, val email: String?, val deleted: Boolean) : StoredCredential
 }
@@ -86,8 +92,14 @@ enum class BindingState(val id: String) {
     }
 }
 
-/** The part of the device-local `sync_state` that accounts read. */
-class AccountBinding(val state: BindingState, val accountId: String?, val email: String?, val installationId: String?)
+/** The part of the device-local `sync_state` that accounts read. [dataOwner]: whose the data is while nothing is bound, if that is known. */
+class AccountBinding(
+    val state: BindingState,
+    val accountId: String?,
+    val email: String?,
+    val installationId: String?,
+    val dataOwner: String? = null,
+)
 
 /** Reads the binding. This store never changes it: it stays [BindingState.NONE] until synchronization binds the installation. */
 interface AccountBindingStore {
@@ -113,6 +125,9 @@ interface GoogleIdentityProvider {
 
     /** One request bound to the server's single-use [nonce]. */
     suspend fun idToken(nonce: String): GoogleIdentityResult
+
+    /** After a logout: the system forgets which account was chosen, so the next [idToken] lets the user choose again. */
+    suspend fun forgetChoice() = Unit
 }
 
 sealed interface GoogleIdentityResult {

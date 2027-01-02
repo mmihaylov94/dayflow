@@ -18,7 +18,6 @@ import app.dayflow.data.WriteOrigin
 import app.dayflow.sync.SyncEngine
 import app.dayflow.sync.SyncLock
 import app.dayflow.sync.SyncTrigger
-import app.dayflow.sync.migration.CancelOutcome
 import app.dayflow.sync.migration.RoomSyncNotices
 import app.dayflow.sync.migration.SetupAccount
 import app.dayflow.sync.migration.SyncNotice

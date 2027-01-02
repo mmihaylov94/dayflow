@@ -17,7 +17,8 @@ import kotlinx.datetime.LocalDate
 /**
  * Posts and cancels reminder notifications on the "Reminders" channel (high importance). Each notification is tagged
  * with its task ID, so posting again for a task replaces rather than adds. The app module supplies the resources and
- * the intent that opens a task ([openTaskIntent]: `MainActivity` with `dayflow://task/{id}`).
+ * the intent that opens a task ([openTaskIntent]: `MainActivity` with `dayflow://task/{id}`), and for the one notification
+ * that is not about a task its [signInTitle] and the intent that only opens the app ([openAppIntent]).
  *
  * Without notification permission or with notifications turned off, the system drops the post; that is not an error.
  */
@@ -27,6 +28,8 @@ class ReminderNotifications(
     private val channelName: String,
     private val channelDescription: String,
     private val openTaskIntent: (TaskId) -> Intent,
+    private val signInTitle: String,
+    private val openAppIntent: () -> Intent,
 ) {
     private val notificationManager: NotificationManager = context.getSystemService(NotificationManager::class.java)
 
@@ -74,6 +77,31 @@ class ReminderNotifications(
         }
     }
 
+    /**
+     * Says that reminders are paused until the user signs in again. It names no task and no account. Returns false when it
+     * cannot show.
+     */
+    fun postSignIn(): Boolean {
+        ensureChannel()
+        val channel = notificationManager.getNotificationChannel(CHANNEL_ID)
+        if (!notificationManager.areNotificationsEnabled() || channel?.importance == NotificationManager.IMPORTANCE_NONE) return false
+        val content = PendingIntent.getActivity(context, 0, openAppIntent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notification = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(smallIcon)
+            .setContentTitle(signInTitle)
+            .setContentIntent(content)
+            .setAutoCancel(true)
+            .build()
+        return try {
+            notificationManager.notify(SIGN_IN_TAG, SIGN_IN_ID, notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun cancelSignIn() = notificationManager.cancel(SIGN_IN_TAG, SIGN_IN_ID)
+
     /** Read at each post, so a locale change applies to the next notification. */
     private fun currentLocale(): Locale = context.resources.configuration.locales[0]
 
@@ -93,5 +121,9 @@ class ReminderNotifications(
 
         /** Every reminder uses this ID; the tag (task ID) tells them apart. */
         const val NOTIFICATION_ID = 1
+
+        /** Of the one notification that asks to sign in again. */
+        const val SIGN_IN_TAG = "sign-in"
+        const val SIGN_IN_ID = 2
     }
 }

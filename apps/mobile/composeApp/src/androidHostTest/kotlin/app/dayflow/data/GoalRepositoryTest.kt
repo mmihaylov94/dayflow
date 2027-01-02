@@ -1,20 +1,25 @@
 package app.dayflow.data
 
 import app.dayflow.goals.GoalDraft
+import app.dayflow.goals.GoalEditConflicts
 import app.dayflow.goals.GoalId
 import app.dayflow.goals.GoalInputError
 import app.dayflow.goals.GoalInputField
 import app.dayflow.goals.GoalKind
 import app.dayflow.goals.GoalLinkChanged
+import app.dayflow.goals.GoalLinkChanges
 import app.dayflow.goals.GoalLinkGoalMissing
 import app.dayflow.goals.GoalLinkTaskMissing
 import app.dayflow.goals.GoalLinkUnchanged
 import app.dayflow.goals.GoalNotFound
 import app.dayflow.goals.GoalRejected
 import app.dayflow.goals.GoalSaved
+import app.dayflow.goals.GoalStatus
 import app.dayflow.goals.GoalSummary
 import app.dayflow.goals.GoalUnchanged
 import app.dayflow.task.ChangeScope
+import app.dayflow.task.EditContext
+import app.dayflow.task.EditUnit
 import app.dayflow.task.OpenSubtaskChoice
 import app.dayflow.task.Task
 import app.dayflow.task.TaskContentMode
@@ -24,6 +29,8 @@ import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.testing.TestCategories
 import app.dayflow.testing.today
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,8 +43,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
  * Goals on the real database (V2 section 4): linked-task counting (distinct completed linked tasks, also while Show
@@ -338,6 +343,26 @@ class GoalRepositoryTest {
     }
 
     @Test
+    fun aGoalIsSavedWithItsTasksOrNotAtAll() = runTest {
+        val (a, b, c) = listOf("A", "B", "C").map { task(it) }
+        createTasksGoal()
+        link(c)
+        val outcome = GoalId("outcome")
+        val draft = GoalDraft("Find a job", GoalKind.OUTCOME)
+        goals.createGoal(draft, outcome, GoalLinkChanges(setOf(a.id, TaskId("gone")), emptySet()))
+        assertEquals(outcome, runCatchingGoal(a.id))
+
+        // C is on another goal and stays there; B is not linked at all.
+        goals.editGoal(outcome, draft, links = GoalLinkChanges(setOf(b.id), setOf(a.id, c.id)))
+        assertEquals(listOf(null, outcome, tasksGoal), listOf(a, b, c).map { runCatchingGoal(it.id) })
+
+        val links = GoalLinkChanges(setOf(a.id), setOf(b.id))
+        assertIs<GoalRejected>(goals.editGoal(outcome, draft.copy(name = " "), links = links))
+        assertIs<app.dayflow.goals.GoalNotFound>(goals.editGoal(GoalId("none"), draft, links = links))
+        assertEquals(listOf(null, outcome), listOf(a, b).map { runCatchingGoal(it.id) })
+    }
+
+    @Test
     fun validationRejectsBlankNamesNonPositiveTargetsAndNegativeCurrentValues() = runTest {
         val rejected = assertIs<GoalRejected>(
             goals.createGoal(GoalDraft("  ", GoalKind.NUMERIC, "0", currentText = "-1"), GoalId("bad")),
@@ -434,5 +459,96 @@ class GoalRepositoryTest {
         assertEquals(draft, loaded)
         assertEquals(tasksGoal, loaded.goalId)
         assertEquals(EditorReturn.GOALS, loaded.editorReturn)
+    }
+
+    // Outcomes (3.1.0)
+
+    private val outcome = GoalId("goal-outcome")
+    private val outcomeDraft = GoalDraft(
+        "Find a job", GoalKind.OUTCOME, description = "Line 1\nLine 2", plan = "Apply", startDate = date("2027-01-04"), targetDate = date("2027-03-01"),
+    )
+
+    private suspend fun createOutcome() = assertIs<GoalSaved>(goals.createGoal(outcomeDraft, outcome)).goal
+
+    @Test
+    fun anOutcomeIsStoredWithEverythingItHas() = runTest {
+        val goal = createOutcome()
+        assertEquals(GoalKind.OUTCOME to GoalStatus.ACTIVE, goal.kind to goal.status)
+        assertEquals("Line 1\nLine 2" to "Apply", goal.description to goal.plan)
+        assertEquals(date("2027-01-04") to date("2027-03-01"), goal.startDate to goal.targetDate)
+        assertEquals(
+            listOf("outcome", "0", "0", null, "active", "2027-01-04", "2027-03-01"),
+            harness.database.rawRows("SELECT kind, target_hundredths, current_hundredths, unit, status, start_date, target_date FROM goals").single(),
+        )
+        reopen()
+        assertEquals(goal, summary(outcome).goal)
+        assertIs<GoalUnchanged>(goals.editGoal(outcome, outcomeDraft))
+    }
+
+    @Test
+    fun eachDateIsSetAndClearedOnItsOwn() = runTest {
+        createOutcome()
+        for ((start, target) in listOf(null to "2027-03-01", null to null, "2027-02-01" to null, "2027-02-01" to "2027-02-01", "2027-01-04" to "2027-03-01")) {
+            val draft = outcomeDraft.copy(startDate = start?.let(::date), targetDate = target?.let(::date))
+            val saved = assertIs<GoalSaved>(goals.editGoal(outcome, draft)).goal
+            assertEquals(draft.startDate to draft.targetDate, saved.startDate to saved.targetDate)
+            assertEquals("Line 1\nLine 2" to "Apply", saved.description to saved.plan)
+        }
+        val before = summary(outcome).goal
+        val wrong = outcomeDraft.copy(startDate = date("2027-03-02"))
+        assertEquals(listOf<GoalInputError>(GoalInputError.StartAfterTarget), assertIs<GoalRejected>(goals.editGoal(outcome, wrong)).errors)
+        assertEquals(before, summary(outcome).goal)
+    }
+
+    @Test
+    fun theStatusChangesAloneAndAtOnce() = runTest {
+        val goal = createOutcome()
+        harness.clock.advanceBy(5.minutes)
+        for (status in listOf(GoalStatus.PAUSED, GoalStatus.ACTIVE, GoalStatus.ACHIEVED)) {
+            val saved = assertIs<GoalSaved>(goals.setGoalStatus(outcome, status)).goal
+            assertEquals(goal.copy(status = status, updatedAt = saved.updatedAt), saved)
+        }
+        assertIs<GoalUnchanged>(goals.setGoalStatus(outcome, GoalStatus.ACHIEVED))
+        assertIs<GoalNotFound>(goals.setGoalStatus(GoalId("gone"), GoalStatus.PAUSED))
+        createTasksGoal()
+        assertEquals(listOf<GoalInputError>(GoalInputError.NotAnOutcome), assertIs<GoalRejected>(goals.setGoalStatus(tasksGoal, GoalStatus.PAUSED)).errors)
+        assertEquals(GoalStatus.ACTIVE, summary().goal.status)
+    }
+
+    @Test
+    fun noGoalBecomesAnOutcomeOrStopsBeingOne() = runTest {
+        val goal = createOutcome()
+        val other = createTasksGoal()
+        val toNumeric = goals.editGoal(outcome, GoalDraft("Find a job", GoalKind.NUMERIC, "5"))
+        val toOutcome = goals.editGoal(tasksGoal, outcomeDraft)
+        for (result in listOf(toNumeric, toOutcome)) assertEquals(listOf<GoalInputError>(GoalInputError.KindFixed), assertIs<GoalRejected>(result).errors)
+        assertEquals(goal to other, summary(outcome).goal to summary().goal)
+    }
+
+    @Test
+    fun anOutcomeCountsItsTasksAndLeavesThemWhenItIsDeleted() = runTest {
+        createOutcome()
+        val done = task("Write CV")
+        val open = task("Apply")
+        listOf(done, open).forEach { link(it, outcome) }
+        tasks.completeTask(done.id)
+        assertEquals("1 / 2 (2 linked)", totals(outcome))
+        assertEquals(GoalStatus.ACTIVE, summary(outcome).goal.status, "completing tasks never changes the status")
+
+        assertTrue(goals.deleteGoal(outcome))
+        assertEquals(listOf<GoalId?>(null, null), listOf(done, open).map { assertNotNull(tasks.getTask(it.id)).goalId })
+        assertEquals(listOf(done.id), harness.completedTasks().map { it.id })
+    }
+
+    @Test
+    fun anEditKeepsWhatAnotherWriterChangedMeanwhile() = runTest {
+        val opened = createOutcome()
+        goals.setGoalStatus(outcome, GoalStatus.PAUSED)
+        goals.editGoal(outcome, outcomeDraft.copy(status = GoalStatus.PAUSED, targetDate = null))
+
+        val plan = assertIs<GoalSaved>(goals.editGoal(outcome, outcomeDraft.copy(plan = "Apply twice"), EditContext(opened))).goal
+        assertEquals(listOf(GoalStatus.PAUSED, "Apply twice", date("2027-01-04"), null), listOf(plan.status, plan.plan, plan.startDate, plan.targetDate))
+        val dates = goals.editGoal(outcome, outcomeDraft.copy(startDate = null), EditContext(opened))
+        assertEquals(EditUnit.DATES, assertIs<GoalEditConflicts>(dates).units.single().ref.unit)
     }
 }

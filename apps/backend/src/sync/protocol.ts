@@ -4,7 +4,11 @@ import { toEntity } from './wire.js';
 
 // Protocol §15 and plan §2.1, §4. Header checks touch no database.
 
-export const SYNC_PROTOCOL = { min: 1, max: 1 } as const;
+/**
+ * The range this server speaks. Protocol 2 (3.1.0) adds the outcome goal columns and custom
+ * category colors. Each account also has its own minimum: {@link requireAccountProtocol}.
+ */
+export const SYNC_PROTOCOL = { min: 1, max: 2 } as const;
 
 /** Device and batch identifiers, and the idempotency key. */
 export const TOKEN = /^[A-Za-z0-9._:-]{1,64}$/;
@@ -60,9 +64,9 @@ function header(name: string, value: string | undefined): number {
 
 /**
  * Missing or not a decimal integer → 400 `invalid`; below the minimum → 426; above the maximum,
- * whatever its length → 400 `unsupported_protocol`.
+ * whatever its length → 400 `unsupported_protocol`. Returns the protocol of the request.
  */
-export function checkProtocol(value: string | undefined): void {
+export function checkProtocol(value: string | undefined): number {
   const text = value?.trim();
   if (text === undefined || !/^-?\d+$/.test(text)) {
     throw new ProblemException('invalid', undefined, [{ field: 'Dayflow-Sync-Protocol', code: value === undefined ? 'required' : 'invalid' }]);
@@ -70,6 +74,16 @@ export function checkProtocol(value: string | undefined): void {
   const version = BigInt(text);
   if (version < BigInt(SYNC_PROTOCOL.min)) throw new ProblemException('client_upgrade_required');
   if (version > BigInt(SYNC_PROTOCOL.max)) throw new ProblemException('unsupported_protocol');
+  return Number(version);
+}
+
+/**
+ * D-219: 426 when the account holds data this protocol does not know. Call it right after the
+ * session is authenticated and before the data generation, the cursor and any stored answer, so an
+ * old app is told to update and keeps its outbox instead of starting a resync it cannot finish.
+ */
+export function requireAccountProtocol(protocol: number, account: { minProtocol: number }): void {
+  if (protocol < account.minProtocol) throw new ProblemException('client_upgrade_required');
 }
 
 /** `Dayflow-Data-Generation`: an integer of at least 1, else 400 `invalid`. */

@@ -40,6 +40,7 @@ import { runGoogleScenarios } from './google-scenarios.js';
 import { runMigrationScenarios } from './migration-scenarios.js';
 import { runReopenScenarios } from './reopen-scenarios.js';
 import { runSyncBenchSmoke } from './sync-bench-smoke.js';
+import { runProtocolScenarios } from './protocol-scenarios.js';
 import { runSyncConcurrencyScenarios } from './sync-concurrency.js';
 import { runSyncInfrastructureScenarios } from './sync-infrastructure.js';
 import { runSyncPullScenarios } from './sync-pull-scenarios.js';
@@ -483,7 +484,8 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
               const fields = !withMailbox && table === 'email_challenges'
                 ? 'email_key, purpose, code_hash, expires_at, attempts, locked_until, code_history, sent_at, failed_at'
                 : '*';
-              const { rows } = await o.client.query(`SELECT row_to_json(r)::text FROM (SELECT ${fields} FROM ${name}.${table}) r ORDER BY 1`);
+              // The columns of 3.1.0 are nullable and checked to be null below.
+              const { rows } = await o.client.query(`SELECT (to_jsonb(r) - 'display_name' - 'google_name')::text FROM (SELECT ${fields} FROM ${name}.${table}) r ORDER BY 1`);
               assert.equal(rows.length, table === 'email_challenges' || (withMailbox && table === 'accounts') ? 2 : 1);
               values.push(rows);
             }
@@ -500,6 +502,10 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
           const bound = await o.client.query(`SELECT 1 FROM ${name}.email_challenges
             WHERE num_nonnulls(google_attempt_hash, google_email, google_sub, google_installation_id) <> 0`);
           assert.equal(bound.rowCount, withMailbox ? 1 : 0);
+          const named = await o.client.query(`SELECT display_name FROM ${name}.accounts WHERE display_name IS NOT NULL
+            UNION ALL SELECT display_name FROM ${name}.pending_registrations WHERE display_name IS NOT NULL
+            UNION ALL SELECT google_name FROM ${name}.email_challenges WHERE google_name IS NOT NULL`);
+          assert.equal(named.rowCount, 0, 'an upgrade never invents a name');
           const verified = await o.client.query(`SELECT 1 FROM ${name}.accounts a JOIN ${name}.password_identities p
             ON a.id = p.account_id AND a.email = p.email WHERE a.purge_at IS NULL`);
           assert.equal(verified.rowCount, 1);
@@ -570,6 +576,57 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         );
         assert.equal(missing.rowCount, 0, 'an account has no account_sync row');
         assert.equal((await o.client.query(`SELECT 1 FROM ${name}.sync_processed_ops`)).rowCount, 0);
+        assert.deepEqual(await migrationTable(t.url, upgrade), await migrationTable(t.url, migrated));
+        assert.deepEqual(diffCatalogs(migratedCatalog, await readCatalog(t.url, upgrade), 'migrated', 'upgraded'), []);
+      }),
+    );
+
+    // 3.1.0: outcome goals, the account minimum and names on a populated 3.0.0 schema.
+    test(
+      'a populated 3.0.0 upgrade keeps goals and sync state on protocol 1, and the previous version still writes',
+      guarded(async () => {
+        const { target: t, open: o } = ready();
+        assert.ok(migratedCatalog, 'the migrated catalog was not read');
+        const upgrade = runSchema(runId, 'x35');
+        created.add(upgrade);
+        const name = schemaIdentifier(upgrade);
+        const baselines = [
+          '20261217000000_init', '20261219113000_authentication', '20261219180000_google_deletion', '20261219210000_google_mailbox',
+          '20261220010000_planner', '20261220120000_sync_push', '20261223120000_migration_upload',
+        ];
+        const insertGoal = (id: string) => `INSERT INTO ${name}.goals (account_id, id, name, kind, target_hundredths, current_hundredths, unit, created_at, origin_device_id, revision)
+          SELECT id, '${id}', 'Run', 'numeric', 100, 15, 'km', now(), gen_random_uuid(), 7 FROM ${name}.accounts WHERE email = 'rows@example.invalid'`;
+        await o.session.assertHeld();
+        await o.client.query(`CREATE SCHEMA ${name}`);
+        try {
+          await o.client.query(`SET search_path = ${name}`);
+          for (const baseline of baselines) {
+            await o.client.query(readFileSync(path.join(BACKEND_ROOT, 'prisma', 'migrations', baseline, 'migration.sql'), 'utf8'));
+          }
+          await o.client.query(`INSERT INTO accounts (email) VALUES ('rows@example.invalid')`);
+          await o.client.query(insertGoal('g1'));
+          await o.client.query(`INSERT INTO account_sync (account_id, last_revision, data_generation) SELECT id, 7, 3 FROM accounts`);
+        } finally {
+          await o.client.query('RESET search_path');
+        }
+        const stored = `SELECT (to_jsonb(g) - ARRAY['status', 'description', 'plan', 'start_date', 'target_date'])::text AS goal,
+          (SELECT (to_jsonb(s) - 'min_protocol')::text FROM ${name}.account_sync s) AS sync FROM ${name}.goals g`;
+        const before = (await o.client.query(stored)).rows;
+        assert.equal(before.length, 1);
+        for (const baseline of baselines) {
+          const resolve = await prismaAt(upgrade, ['migrate', 'resolve', '--applied', baseline]);
+          assert.equal(resolve.exitCode, 0, resolve.output);
+        }
+        const deploy = await prismaAt(upgrade, ['migrate', 'deploy']);
+        assert.equal(deploy.exitCode, 0, deploy.output);
+        assert.deepEqual((await o.client.query(stored)).rows, before, 'existing rows changed');
+        // `compatible`: the previous backend names its own columns and never the new ones.
+        await o.client.query(insertGoal('g2'));
+        const goals = await o.client.query(`SELECT status, description, plan, start_date, target_date FROM ${name}.goals`);
+        const defaults = { status: 'active', description: null, plan: null, start_date: null, target_date: null };
+        assert.deepEqual(goals.rows, [defaults, defaults]);
+        assert.deepEqual((await o.client.query(`SELECT min_protocol FROM ${name}.account_sync`)).rows, [{ min_protocol: 1 }]);
+        await assert.rejects(o.client.query(`UPDATE ${name}.account_sync SET min_protocol = 0`), /account_sync_min_protocol_check/);
         assert.deepEqual(await migrationTable(t.url, upgrade), await migrationTable(t.url, migrated));
         assert.deepEqual(diffCatalogs(migratedCatalog, await readCatalog(t.url, upgrade), 'migrated', 'upgraded'), []);
       }),
@@ -745,6 +802,17 @@ export function defineDatabaseSuite(name: string, openTarget: () => Promise<Data
         const { target: t, open: o } = ready();
         await o.session.assertHeld();
         await runSyncConcurrencyScenarios(t.url, migrated, context, redact);
+        await o.session.assertHeld();
+        await assertPublicEmpty(o.client);
+      }),
+    );
+
+    test(
+      '3.1.0 account minimum protocol: every route, races, pages, replays across versions, replace and goal dates',
+      guardedTest(async (context) => {
+        const { target: t, open: o } = ready();
+        await o.session.assertHeld();
+        await runProtocolScenarios(t.url, migrated, context, redact);
         await o.session.assertHeld();
         await assertPublicEmpty(o.client);
       }),

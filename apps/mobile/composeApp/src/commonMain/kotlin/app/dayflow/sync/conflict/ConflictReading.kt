@@ -274,7 +274,7 @@ internal class ConflictReading(private val database: DayflowDatabase, private va
     private companion object {
         /** What only the app needs. */
         val HIDDEN = setOf("created_at", "generated_through", "chain_id", "source_list_id", "source_item_id")
-        val DAYS = setOf("week_start", "due_date", "occurrence_date", "anchor_date", "start_date", "until_date")
+        val DAYS = setOf("week_start", "due_date", "occurrence_date", "anchor_date", "start_date", "until_date", "target_date")
         val TIMES = setOf("planned_time", "reminder_time")
         val MOMENTS = setOf("completed_at", "reopened_at", "checked_at")
         val NUMBERS = setOf("target_hundredths", "current_hundredths", "end_count", "due_offset_days", "reminder_offset_days")

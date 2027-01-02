@@ -262,7 +262,7 @@ class GoalsAcceptanceTest {
 
     @Test
     @ForcedDisplay(widthDp = 360, fontScale = 2f)
-    fun atNarrowWidthAndLargeTextTheGoalTypeIsTwoRadioRows() {
+    fun atNarrowWidthAndLargeTextTheGoalTypeIsThreeRadioRows() {
         rule.startApp(fake, preferences = FakePlannerPreferences(), goals = goals)
         rule.waitForIdle()
         openGoals()
@@ -275,10 +275,45 @@ class GoalsAcceptanceTest {
         val completedTasks = rule.onNode(radio and hasText(GoalsText.LINKED_TASKS) and inEditorPage)
         rule.onNode(radio and hasText(GoalsText.NUMERIC) and inEditorPage).assertIsSelected()
         captureScreen("goals-type-stacked")
-        completedTasks.performClick()
+        completedTasks.performScrollTo().performClick()
         rule.waitForIdle()
         completedTasks.assertIsSelected()
         field(GoalsText.TARGET_TASKS).assertExists()
+        val outcome = rule.onNode(radio and hasText(GoalsText.OUTCOME) and inEditorPage)
+        outcome.performScrollTo().performClick()
+        rule.waitForIdle()
+        outcome.assertIsSelected()
+        field(GoalsText.PLAN).assertExists()
+    }
+
+    @Test
+    fun anOutcomeGetsATaskThatIsDoneBeforeTheGoalIsAchieved() {
+        rule.startApp(fake, preferences = FakePlannerPreferences(), goals = goals)
+        rule.waitForIdle()
+        openGoals()
+        rule.awaitText(GoalsText.EMPTY)
+        rule.onNodeWithContentDescription(GoalsText.NEW_GOAL).performClick()
+        awaitEditor(GoalsText.CREATE_GOAL)
+        inEditor(GoalsText.OUTCOME).performScrollTo().performClick()
+        rule.waitForIdle()
+        field(GoalsText.TITLE).performTextInput("Find a job")
+        rule.onNodeWithContentDescription("Set target date").performScrollTo().performClick()
+        inDialog(PlannerText.USE_DATE).performClick()
+        rule.waitUntil(10_000) { hasEditorText(GoalsText.CHANGE) }
+        inEditor(GoalsText.CREATE).performClick()
+        rule.awaitText("Due today")
+        rule.awaitText(GoalsText.NO_TASKS)
+        captureScreen("goals-outcome-empty")
+
+        val goal = goals.stored.single().id
+        fake.seed(testTask("cv", title = "Write the CV", weekStart = week, goalId = goal))
+        rule.awaitText("0 of 1 task completed")
+        rule.onNodeWithContentDescription(PlannerText.completionLabel("Write the CV", false)).performScrollTo().performClick()
+        rule.awaitText("1 of 1 task completed")
+        assertEquals(app.dayflow.goals.GoalStatus.ACTIVE, goals.stored.single().status)
+        rule.onNode(hasText(GoalsText.MARK_ACHIEVED) and hasClickAction()).performScrollTo().performClick()
+        rule.awaitText(GoalsText.REOPEN)
+        captureScreen("goals-outcome-achieved")
     }
 
     // G1: the Edit goal bar
@@ -802,8 +837,8 @@ class GoalsAcceptanceTest {
 
         fun composed(title: String) = rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
 
-        // Item 0 is the goal's header; item n is "Task n".
-        rule.onNodeWithTag(GoalsScreenTestTags.DETAIL_LIST).performScrollToIndex(18)
+        // Items 0 to 3 are the goal's header, progress, buttons and "To do"; item n + 3 is "Task n".
+        rule.onNodeWithTag(GoalsScreenTestTags.DETAIL_LIST).performScrollToIndex(21)
         rule.waitForIdle()
         assertTrue(composed("Task 18"), "scrolled to Task 18")
         assertTrue(!composed("Task 01") && !composed("0 / 30 tasks completed"), "the top is scrolled away")

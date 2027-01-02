@@ -78,8 +78,8 @@ internal fun CategoryChooserSheet(
                     // The category icon in its colour (AC3.4); decorative, the name is read.
                     CategoryGlyph(
                         icon = category.icon,
-                        color = category.color,
-                        modifier = Modifier.semantics { categoryColorKey = category.color.key },
+                        paint = category.paint,
+                        modifier = Modifier.semantics { categoryColorKey = category.paint.key },
                     )
                     Text(
                         text = category.name,

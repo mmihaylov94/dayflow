@@ -37,7 +37,13 @@ interface BackupFileIo {
 
     /** The size of [handle] in bytes as its provider states it, or null when it does not. It can be wrong. */
     suspend fun sizeOf(handle: BackupFileHandle): Long? = null
+
+    /** Deletes the document of [handle] only if it has no content, as one that the save screen has just made. It never throws. */
+    suspend fun deleteIfEmpty(handle: BackupFileHandle): DiscardedFile = DiscardedFile.KEPT
 }
+
+/** [EMPTY]: it has no content, or its provider does not say, and it is still there. [KEPT]: it has content, which was not changed. */
+enum class DiscardedFile { DELETED, EMPTY, KEPT }
 
 /**
  * Starts the system file pickers. The platform host builds it (Android: `MainActivity`'s `CreateDocument` and

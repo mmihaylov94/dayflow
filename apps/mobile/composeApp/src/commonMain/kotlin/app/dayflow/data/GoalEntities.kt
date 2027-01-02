@@ -12,17 +12,22 @@ import app.dayflow.goals.Goal
 import app.dayflow.goals.GoalAmount
 import app.dayflow.goals.GoalId
 import app.dayflow.goals.GoalKind
+import app.dayflow.goals.GoalStatus
 import app.dayflow.goals.GoalSummary
 import kotlin.time.Instant
+import kotlinx.datetime.LocalDate
 
 /**
  * Schema v13 (V2 section 4, P-44) row of the `goals` table. Primitives only.
  *
- * - [kind] is the stable `GoalKind.id` (`numeric`, `linked_tasks`), never the enum name or ordinal.
+ * - [kind] is the stable `GoalKind.id` (`numeric`, `linked_tasks`, `outcome`), never the enum name or ordinal.
  * - [targetHundredths] and [currentHundredths] are amounts in hundredths ([GoalAmount]): 4.5 km is 450. The target is
- *   positive; the current value is the manual value of a numeric goal and is kept, unused, by a linked-tasks goal.
+ *   positive; the current value is the manual value of a numeric goal and is kept, unused, by a linked-tasks goal. An
+ *   outcome has 0 for both.
  * - [unit] is the optional unit of a numeric goal, null when blank.
  * - Instants are epoch milliseconds UTC.
+ * - Schema v17: [status] is a `GoalStatus.id`, [description] and [plan] are null rather than blank, and [startDate] and
+ *   [targetDate] are `yyyy-MM-dd` or null. They belong to an outcome; any other goal keeps their defaults.
  *
  * Tasks link to a goal through `tasks.goal_id`; there is no foreign key (P-17), and [GoalDao] never deletes tasks.
  */
@@ -36,6 +41,11 @@ data class GoalEntity(
     val unit: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(defaultValue = "active") val status: String = GoalStatus.ACTIVE.id,
+    val description: String? = null,
+    val plan: String? = null,
+    @ColumnInfo(name = "start_date") val startDate: String? = null,
+    @ColumnInfo(name = "target_date") val targetDate: String? = null,
 )
 
 /** A goal row with its link counts: tasks linked to it and how many of them are completed. */
@@ -80,18 +90,28 @@ interface GoalDao {
     @Query(
         """
         UPDATE goals SET name = :name, kind = :kind, target_hundredths = :target, current_hundredths = :current,
-            unit = :unit, updated_at = :updatedAt
+            unit = :unit, status = :status, description = :description, plan = :plan, start_date = :startDate,
+            target_date = :targetDate, updated_at = :updatedAt
         WHERE id = :id AND (name IS NOT :name OR kind IS NOT :kind OR target_hundredths IS NOT :target
-            OR current_hundredths IS NOT :current OR unit IS NOT :unit)
+            OR current_hundredths IS NOT :current OR unit IS NOT :unit OR status IS NOT :status
+            OR description IS NOT :description OR plan IS NOT :plan OR start_date IS NOT :startDate
+            OR target_date IS NOT :targetDate)
         """,
     )
-    suspend fun update(id: String, name: String, kind: String, target: Long, current: Long, unit: String?, updatedAt: Long): Int
+    suspend fun update(
+        id: String, name: String, kind: String, target: Long, current: Long, unit: String?, status: String, description: String?,
+        plan: String?, startDate: String?, targetDate: String?, updatedAt: Long,
+    ): Int
+
+    /** Sets the status of an outcome; a goal of another kind has none to set. */
+    @Query("UPDATE goals SET status = :status, updated_at = :updatedAt WHERE id = :id AND kind = 'outcome' AND status IS NOT :status")
+    suspend fun updateStatus(id: String, status: String, updatedAt: Long): Int
 
     @Query("DELETE FROM goals WHERE id = :id")
     suspend fun deleteById(id: String): Int
 }
 
-/** The stored goal; an unknown kind can only come from an out-of-band edit and fails loudly. */
+/** The stored goal; an unknown kind, status or date can only come from an out-of-band edit and fails loudly. */
 internal fun GoalEntity.toGoal(): Goal = Goal(
     id = GoalId(id),
     name = name,
@@ -101,6 +121,11 @@ internal fun GoalEntity.toGoal(): Goal = Goal(
     unit = unit,
     createdAt = Instant.fromEpochMilliseconds(createdAt),
     updatedAt = Instant.fromEpochMilliseconds(updatedAt),
+    status = GoalStatus.fromId(status) ?: throw IllegalStateException("Goal $id has unknown status '$status'"),
+    description = description,
+    plan = plan,
+    startDate = startDate?.let(LocalDate::parse),
+    targetDate = targetDate?.let(LocalDate::parse),
 )
 
 internal fun GoalWithCounts.toSummary(): GoalSummary = GoalSummary(goal.toGoal(), linkedCount, completedCount)

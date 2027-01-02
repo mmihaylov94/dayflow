@@ -5,12 +5,11 @@ import app.dayflow.data.RoomBackupStore
 import app.dayflow.data.TestDatabases
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryId
+import app.dayflow.task.paint
 import app.dayflow.testing.TestClock
-import java.io.File
 import java.security.MessageDigest
 import kotlin.test.AfterTest
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -19,7 +18,6 @@ import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.Assume.assumeTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -30,9 +28,9 @@ private const val V3_FIXTURE_SHA256 = "fbf528952d2755bbe3f4b7875d5662bf869cc723b
 
 /**
  * The version 3 fixture (post-v2 smoke fixes, AC3.6): [v2FixtureSnapshot]'s data with a color on every category (all
- * eight keys and one well-typed unknown key, Q1), committed as bytes and pinned by SHA-256. It owns the "the encoder
- * still writes the committed bytes" check and the opt-in generator (`DAYFLOW_WRITE_BACKUP_FIXTURE=1`, which writes this
- * file only). It must decode to [v3FixtureSnapshot], validate, and restore losslessly (export, restore, export).
+ * eight keys and one well-typed unknown key, Q1), committed as bytes and pinned by SHA-256. Written by the encoder of format
+ * version 3 and frozen since: no encoder writes it any more ([BackupV4FixtureTest] has the current one). It must decode to
+ * [v3FixtureSnapshot], with every goal as one that is no outcome, validate, and restore losslessly.
  */
 @RunWith(RobolectricTestRunner::class)
 class BackupV3FixtureTest {
@@ -46,17 +44,10 @@ class BackupV3FixtureTest {
         assertNotNull(javaClass.classLoader?.getResourceAsStream(V3_FIXTURE_RESOURCE), "$V3_FIXTURE_RESOURCE is committed")
             .use { it.readBytes() }
 
-    private fun encoded() = BackupCodec.encode(v3FixtureSnapshot(), v3FixtureMetadata, Sha256BackupDigest)
-
     @Test
     fun theCommittedFixtureIsPinned() {
         val sha = MessageDigest.getInstance("SHA-256").digest(committedBytes()).joinToString("") { "%02x".format(it) }
         assertEquals(V3_FIXTURE_SHA256, sha)
-    }
-
-    @Test
-    fun theEncoderStillWritesTheCommittedBytes() {
-        assertContentEquals(committedBytes(), encoded())
     }
 
     @Test
@@ -76,30 +67,23 @@ class BackupV3FixtureTest {
             val exported = RoomBackupStore(database).readSnapshot()
             assertEquals(decoded.snapshot.copy(reminderDelivery = emptyList()), exported, "restore then export is lossless")
             val again = assertIs<BackupDecodeResult.Decoded>(
-                BackupCodec.decode(BackupCodec.encode(exported, v3FixtureMetadata, Sha256BackupDigest), Sha256BackupDigest),
+                BackupCodec.decode(BackupCodec.encode(exported, v4FixtureMetadata, Sha256BackupDigest), Sha256BackupDigest),
             )
             assertEquals(exported, again.snapshot)
 
             // The app reads the restored colors: the eight keys as themselves, the unknown key kept and shown as Plum.
             val catalog = CategoryRepository(database, clock).observeCategories().first().associateBy { it.id.value }
-            assertEquals(CategoryColor.CORAL, catalog.getValue("events").color)
+            assertEquals(CategoryColor.CORAL.paint, catalog.getValue("events").paint)
             val odd = catalog.getValue("v2-cat-reading")
-            assertEquals("ultraviolet" to CategoryColor.PLUM, odd.colorKey to odd.color)
+            assertEquals("ultraviolet" to CategoryColor.PLUM.paint, odd.colorKey to odd.paint)
             // The fixture carries the eight original keys (V2.1 added 24 more; the committed fixture is unchanged).
             val originalEight = setOf(
-                CategoryColor.PLUM, CategoryColor.BLUE, CategoryColor.TEAL, CategoryColor.GREEN,
-                CategoryColor.AMBER, CategoryColor.CORAL, CategoryColor.VIOLET, CategoryColor.SLATE,
+                CategoryColor.PLUM.paint, CategoryColor.BLUE.paint, CategoryColor.TEAL.paint, CategoryColor.GREEN.paint,
+                CategoryColor.AMBER.paint, CategoryColor.CORAL.paint, CategoryColor.VIOLET.paint, CategoryColor.SLATE.paint,
             )
-            assertEquals(originalEight, catalog.values.map { it.color }.toSet())
+            assertEquals(originalEight, catalog.values.map { it.paint }.toSet())
             assertEquals(CategoryId("v2-cat-reading"), odd.id)
         }
-    }
-
-    /** Opt-in generator: `DAYFLOW_WRITE_BACKUP_FIXTURE=1` rewrites only the version 3 fixture from [v3FixtureSnapshot]. */
-    @Test
-    fun generate() {
-        assumeTrue(System.getenv("DAYFLOW_WRITE_BACKUP_FIXTURE") == "1")
-        File("src/androidHostTest/resources/$V3_FIXTURE_RESOURCE").writeBytes(encoded())
     }
 }
 

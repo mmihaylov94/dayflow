@@ -5,6 +5,7 @@ import app.dayflow.sync.RowKey
 import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.WireValues
 import app.dayflow.sync.push.UnitChange
+import app.dayflow.sync.wire.completed
 import app.dayflow.task.shiftedReminder
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.JsonElement
@@ -45,6 +46,7 @@ internal object MergeUnits {
         "series_checklist_item.source_list_id" to "provenance",
         "list_item.linked_task_id" to "link",
         "goal.kind" to "measure",
+        "goal.start_date" to "dates",
     )
 
     private val byEntity: Map<SyncEntity, List<MergeUnit>> = SyncEntity.entries.associateWith { entity ->
@@ -133,11 +135,14 @@ internal fun isDerivedShift(schedule: UnitChange, reminder: UnitChange): Boolean
 
 /**
  * The units in which [values] differs from [base], as updates from one to the other: what a create with a `base` means for
- * a row that exists (M7). Create-only columns are not compared. Both must be complete images.
+ * a row that exists (M7). Create-only columns are not compared. Both must be complete images, except for columns that did
+ * not exist yet when they were written, which read as their defaults.
  */
 internal fun changedUnits(entity: SyncEntity, base: WireValues, values: WireValues): Map<String, UnitChange> = buildMap {
+    val from = base.completed(entity)
+    val to = values.completed(entity)
     MergeUnits.of(entity).forEach { unit ->
-        val change = UnitChange(unit.valueIn(base), unit.valueIn(values))
+        val change = UnitChange(unit.valueIn(from), unit.valueIn(to))
         if (change.from != change.to) put(unit.name, change)
     }
 }

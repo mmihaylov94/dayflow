@@ -1110,7 +1110,8 @@ adb -s <emulator-serial> push "<folder>\dayflow-backup-<date>.json" /sdcard/Down
 
 4. Open *Dayflow Dev*. It shows the planner without a sign-in. Restore the file in *Profile → Backup and restore*.
    Write down the counts of the preview.
-5. Install the app that you built in C5 over it:
+5. Install the app that you built in C5 over it. The expectations here and in stage F are those of 3.0.0: 3.1.0 opens
+   on *Welcome to Dayflow* and adds the tasks when you sign in ([V3_1_SPEC](V3_1_SPEC.md), AS5).
 
 ```bat
 adb -s <emulator-serial> install -r "%USERPROFILE%\Programming\Dayflow\apps\mobile\androidApp\build\outputs\apk\dev\debug\androidApp-dev-debug.apk"
@@ -1510,6 +1511,89 @@ Nothing of this deletes data. The volume, the bucket and the images stay and sti
 is final and a decision for another day, after a verified export.
 
 ## Later releases
+
+### 3.1.0
+
+For the [shared server](../infrastructure/shared-staging/README.md), which is what runs today, not for
+[the dedicated deployment](#the-dedicated-deployment). These steps have not been run. The backend goes first.
+**Once the phone runs 3.1.0, neither the backend nor the app should go back.** Until then the backend still can (step 3).
+
+1. **Back up.** Have a current snapshot of the host, the only backup of the database. On the phone, use Profile, Backup
+   and restore, Export backup, and keep the file away from the phone.
+2. **Publish.** After the merge, run **Publish Dayflow backend** on `main` in GitHub Actions.
+3. **Deploy the backend.** On the server, note the image that runs now. The command prints its exact name:
+
+   ```sh
+   cd /opt/dayflow
+   docker inspect --format '{{index .RepoDigests 0}}' "$(docker compose images -q backend)"
+   ```
+
+   If `.env` pins `DAYFLOW_IMAGE`, set it to the new commit tag. 3.1.0 adds no settings.
+
+   ```sh
+   cd /opt/dayflow
+   docker compose pull
+   docker compose stop backend
+   docker compose up -d
+   docker compose ps -a
+   ```
+
+   `migrate` applies `20270101120000_outcome_goals_account_names`, which only adds columns, and exits with code 0.
+   `backend` becomes healthy.
+
+   **If it fails,** look at `docker compose logs migrate backend`. As long as no account holds an outcome goal or a
+   custom color, you can go back: set `DAYFLOW_IMAGE` in `.env` to the name you noted, run `docker compose up -d` and
+   leave the phone on 3.0.0. The old backend works with the added columns. Remove the setting before you try again.
+
+   If `migrate` itself failed, Prisma refuses every later run (error P3009), and the old image can't start that way
+   either. The migration is one transaction, so nothing of it or all of it was applied. Start the old backend without it:
+
+   ```sh
+   docker compose up -d --no-deps backend
+   ```
+
+   Before the next try, set `DAYFLOW_IMAGE` to the 3.1.0 image again and ask what the database still lacks:
+
+   ```sh
+   docker compose run --rm migrate node node_modules/prisma/build/index.js migrate diff --from-config-datasource --to-schema prisma/schema.prisma
+   ```
+
+   If it lists the new columns, such as `display_name`, nothing was applied. Close the failed record, then deploy again:
+
+   ```sh
+   docker compose run --rm migrate node node_modules/prisma/build/index.js migrate resolve --rolled-back 20270101120000_outcome_goals_account_names
+   ```
+
+   If it lists no difference, the migration was applied: use `--applied` instead of `--rolled-back`. If Prisma answers
+   that the migration is already recorded as applied (P3008), only the grants after it failed: run
+   `docker compose up -d` again.
+4. **Check.**
+
+   ```sh
+   curl -si https://dayflow-api.mihaylov.io/health/ready
+   curl -si https://dayflow-api.mihaylov.io/v1/sync/changes
+   ```
+
+   The first answers 200. The second answers 400, because a real app sends more with its request. What counts are the
+   headers `Dayflow-Sync-Protocol-Min: 1` and `Dayflow-Sync-Protocol-Max: 2`. The phone, still on 3.0.0, keeps working as
+   before. It does so until the account holds its first outcome goal or custom color.
+5. **Update the phone.** Build version 3.1.0 (code 3) and install it over the app, as under
+   [Update the phone](../infrastructure/shared-staging/README.md#update-the-phone), with the same computer and signing
+   key. Never uninstall. If the install is refused, stop.
+6. **Look.** If the phone was signed in with sync set up, the planner opens without asking to sign in. Otherwise it
+   asks you to sign in, or asks once whose tasks these are ([V3_1_SPEC](V3_1_SPEC.md), AS5 and AS8). Tasks, subtasks,
+   lists, categories, goals and reminders are there. Profile shows your email, and your name once you add it under
+   Profile settings. The app shows no sync status:
+   a message on the planner or on Profile means something needs you. `docker compose logs backend` shows errors on the
+   server.
+
+From then on the installed app has database version 17, which 3.0.0 can't open, and its backups (format 4) can't be
+restored by 3.0.0. Once the account holds an outcome goal or a custom color, any other 3.0.0 app is asked to update,
+and the backend must not be set back to a 3.0.0 image, which would serve the new data to old apps.
+
+### The dedicated deployment
+
+The list below is for the dedicated AWS deployment, which is historical.
 
 1. Choose a merged revision and give it the next release tag ([B1](#b1-choose-the-revision)). Read what changed in `infrastructure/staging`.
 2. If anything there changed, bring the files to the host first. Pack and copy them as in

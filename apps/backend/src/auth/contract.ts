@@ -7,6 +7,7 @@ import addFormats from 'ajv-formats';
 import { ProblemException } from '../common/problem.js';
 import type { components, operations } from '../generated/api.js';
 import { accepted, requests, responses } from '../generated/schemas.js';
+import { normalizeDisplayName } from './display-name.js';
 
 type Schemas = components['schemas'];
 export type NonceRequest = Schemas['NonceRequest'];
@@ -19,6 +20,7 @@ export type DeletionProof = Schemas['DeletionProof'];
 export type Recovery = Schemas['Recovery'];
 export type Login = Session | Recovery;
 export type Register = Schemas['Register'];
+export type UpdateAccount = Schemas['UpdateAccount'];
 export type Email = Schemas['Email'];
 export type VerifyEmail = Schemas['VerifyEmail'];
 export type SignIn = Schemas['SignIn'];
@@ -52,6 +54,9 @@ export function requestBody<K extends keyof typeof requests>(operation: K) {
     transform(value: unknown): Input<K> {
       if (value && typeof value === 'object' && 'email' in value && typeof value.email === 'string') {
         value.email = value.email.trim().toLowerCase();
+      }
+      if (value && typeof value === 'object' && 'displayName' in value && typeof value.displayName === 'string') {
+        value.displayName = normalizeDisplayName(value.displayName);
       }
       if (!valid(value)) {
         const error = valid.errors?.[0];

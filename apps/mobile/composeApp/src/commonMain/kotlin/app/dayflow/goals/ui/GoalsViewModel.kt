@@ -5,10 +5,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.dayflow.backup.DraftFlush
 import app.dayflow.backup.OpenForm
 import app.dayflow.backup.RestoreCoordinator
+import app.dayflow.backup.RestoreState
+import app.dayflow.data.GoalFormDraft
+import app.dayflow.data.GoalFormDraftStore
 import app.dayflow.data.GoalOperations
 import app.dayflow.data.refuse
+import app.dayflow.goals.GoalDetail
+import app.dayflow.goals.GoalDraft
 import app.dayflow.goals.GoalEditConflicts
 import app.dayflow.goals.GoalId
 import app.dayflow.goals.GoalKind
@@ -20,8 +26,11 @@ import app.dayflow.goals.GoalLinkUnchanged
 import app.dayflow.goals.GoalNotFound
 import app.dayflow.goals.GoalRejected
 import app.dayflow.goals.GoalSaved
+import app.dayflow.goals.GoalStatus
 import app.dayflow.goals.GoalUnchanged
 import app.dayflow.goals.GoalValidation
+import app.dayflow.goals.goalFrom
+import app.dayflow.goals.goalKindMayChange
 import app.dayflow.goals.validateGoalDraft
 import app.dayflow.task.EditContext
 import app.dayflow.task.EditorConflict
@@ -35,11 +44,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import app.dayflow.data.keepsDataSince
 import app.dayflow.data.launchWrite
 import app.dayflow.data.repeatingOnReset
+import kotlinx.datetime.LocalDate
 
 /**
  * Screen state and actions of Goals (V2 section 4), opened from Profile → Goals. State is one immutable [GoalsUiState]
@@ -52,12 +65,19 @@ import app.dayflow.data.repeatingOnReset
  * Writes are guarded against duplicate taps; a storage failure keeps the form open with its values and the failure
  * line, shows inside the open link sheet, or posts [GoalsMessage.WriteFailed]. A changed form asks "Discard changes?"
  * before it closes. Tests pass their own [coroutineScope].
+ *
+ * The open form is kept in [formDrafts] for the account that [formAccount] names (OG11, [GoalFormKeeper]) and comes back with
+ * the next start: [restoredForm] is set, the root shows Goals and calls [openRestoredForm]. [findTask] reads the tasks that
+ * were linked in it.
  */
 class GoalsViewModel(
     private val goals: GoalOperations,
     coroutineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val dataEpoch: StateFlow<Long>? = null,
     private val restore: RestoreCoordinator? = null,
+    private val formDrafts: GoalFormDraftStore? = null,
+    private val formAccount: suspend () -> String? = { null },
+    private val findTask: suspend (TaskId) -> Task? = { null },
 ) : ViewModel(coroutineScope) {
 
     var uiState: GoalsUiState by mutableStateOf(GoalsUiState())
@@ -73,7 +93,16 @@ class GoalsViewModel(
     private val openForm = OpenForm(
         isChanged = { uiState.form?.isChanged == true && !uiState.isDeleting },
         isSaving = { uiState.form?.isSaving == true },
+        keepForm = ::keepForm,
     )
+
+    private val keeper = GoalFormKeeper(formDrafts, formAccount, dataEpoch, launch = { launchWrite(it) }, form = { uiState.form })
+
+    /** The form kept from an earlier process, until [openRestoredForm] opens it. */
+    internal var restoredForm: GoalFormState? by mutableStateOf(null)
+        private set
+
+    private var restoredDraft: GoalFormDraft? = null
 
     override fun onCleared() {
         restore?.removeEditor(openForm)
@@ -107,7 +136,10 @@ class GoalsViewModel(
     }
 
     private fun resetForReplacedData() {
-        reset()
+        // The kept form went with the data it belonged to: no removal may meet what came instead.
+        keeper.forget()
+        restoredForm = null
+        closeAll()
         uiState = uiState.copy(picker = null, deleteConfirmation = null, message = null)
     }
 
@@ -115,6 +147,86 @@ class GoalsViewModel(
         restore?.addEditor(openForm)
         observeDataEpoch()
         observeGoals()
+        readKeptForm()
+    }
+
+    // The form kept over the end of the process (OG11)
+
+    /**
+     * Reads the kept form once at the start, after a restore that runs or still shows its result. It stays closed and
+     * untouched when it belongs to another account.
+     */
+    private fun readKeptForm() {
+        val store = formDrafts ?: return
+        viewModelScope.launch {
+            try {
+                while (true) {
+                    restore?.state?.first { it == RestoreState.Idle }
+                    val epoch = viewEpoch
+                    val draft = store.load()?.takeIf { it.accountId == formAccount() } ?: return@launch
+                    val form = formOf(draft)
+                    if (dataEpoch == null || dataEpoch.value == epoch) {
+                        if (form == null) keeper.remove() else offer(draft, form)
+                        return@launch
+                    }
+                    // Other data came in meanwhile: what was read belongs to the data before it.
+                    yield()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Unreadable now: kept for the next start.
+            }
+        }
+    }
+
+    /** [draft] as a form, or null when the goal has all of it already: its save had ended, only the form had not gone yet. */
+    private suspend fun formOf(draft: GoalFormDraft): GoalFormState? {
+        val stored = goals.observeGoal(draft.goalId ?: draft.newGoalId).first()
+        val linked = draft.links.linked.mapNotNull { findTask(it) }
+        return when {
+            draft.goalId == null -> if (stored == null) draft.toForm(linked) else null
+            stored == null -> draft.values.toFormOfNewGoal(linked)
+            else -> draft.toForm(linked).takeUnless { it.isStoredIn(stored) }
+        }
+    }
+
+    private fun GoalFormState.isStoredIn(stored: GoalDetail): Boolean {
+        val valid = validateGoalDraft(toDraft()) as? GoalValidation.Valid ?: return false
+        val tasks = stored.linkedTasks.map { it.id }
+        return goalFrom(stored.summary.goal, valid) == stored.summary.goal && tasks.containsAll(links.linked) && tasks.none { it in links.unlinked }
+    }
+
+    private fun offer(draft: GoalFormDraft, form: GoalFormState) {
+        // A form the user opened meanwhile is the one to keep.
+        if (uiState.form != null) return
+        restoredDraft = draft
+        restoredForm = form
+    }
+
+    /** Opens [restoredForm], over the details of its goal. Called once Goals shows. */
+    internal fun openRestoredForm() {
+        val form = restoredForm ?: return
+        restoredForm = null
+        if (uiState.form != null) return
+        restoredDraft?.let(keeper::adopt)
+        form.goalId?.let(::openGoal)
+        uiState = uiState.copy(form = form, focusFormOpener = false)
+        if (form.isFromDeletedGoal) keeper.onChanged()
+    }
+
+    /** The app goes to the background: the form is kept at once. */
+    fun flushForm() = keeper.flush()
+
+    /**
+     * Keeps the form for a planner that closes, and waits for it ([OpenForm.keep]). Unlike [OpenForm.store], which
+     * holds back whoever replaces the data, this answers [DraftFlush.STORED] for a form with changes.
+     */
+    internal suspend fun keepForm(): DraftFlush {
+        var flush = if (viewModelScope.isActive) DraftFlush.CANCELLED else DraftFlush.NOTHING
+        // In this scope: a caller that gives up waiting does not stop the write.
+        viewModelScope.launch { flush = keeper.keep() }.join()
+        return flush
     }
 
     /** Try again after the goal list failed to load. */
@@ -149,6 +261,7 @@ class GoalsViewModel(
             state.deleteConfirmation != null -> dismissDelete()
             state.form?.confirmingDiscard == true -> keepEditing()
             state.form?.conflict?.question?.isOpen == true -> dismissConflict()
+            state.form?.picking != null -> dismissDatePicker()
             state.form != null -> requestCloseForm()
             state.openGoalId != null -> closeGoal()
             else -> return false
@@ -175,10 +288,20 @@ class GoalsViewModel(
         )
     }
 
-    /** Leaving Goals (the root resets it whenever the destination changes away): the list shows next time. */
+    /**
+     * Leaving Goals (the root resets it whenever the destination changes away): the list shows next time. An open form is given
+     * up with its kept copy; without one, as at the start, the kept form of the process before stays.
+     */
     fun reset() {
+        if (uiState.form != null) keeper.remove()
+        closeAll()
+    }
+
+    private fun closeAll() {
         closeGoal()
-        uiState = uiState.copy(form = null, pendingLinks = emptySet(), isDeleting = false, focusFormOpener = false)
+        uiState = uiState.copy(
+            form = null, pendingLinks = emptySet(), isDeleting = false, isStatusPending = false, focusFormOpener = false,
+        )
     }
 
     // Form
@@ -193,27 +316,67 @@ class GoalsViewModel(
     fun editOpenGoal() {
         if (uiState.form != null) return
         val goal = (uiState.detail as? GoalDetailState.Loaded)?.detail?.summary?.goal ?: return
-        val stored = GoalFormState(
-            goalId = goal.id,
-            newGoalId = goal.id,
+        val stored = GoalDraft(
             name = goal.name,
             kind = goal.kind,
             targetText = goal.target.format(),
             unit = goal.unit.orEmpty(),
             currentText = goal.current.format(),
+            description = goal.description.orEmpty(),
+            plan = goal.plan.orEmpty(),
+            startDate = goal.startDate,
+            targetDate = goal.targetDate,
+            status = goal.status,
         )
-        uiState = uiState.copy(form = stored.copy(initial = stored.toDraft(), baseline = goal), focusFormOpener = false)
+        uiState = uiState.copy(form = stored.toForm(goal.id, goal.id).copy(baseline = goal), focusFormOpener = false)
     }
 
     fun updateName(name: String) = updateForm { it.copy(name = name) }
 
-    fun selectKind(kind: GoalKind) = updateForm { it.copy(kind = kind) }
+    /** The type, for a new goal; a saved one only changes between the two that count ([goalKindMayChange]). */
+    fun selectKind(kind: GoalKind) = updateForm { if (it.goalId == null || goalKindMayChange(it.kind, kind)) it.copy(kind = kind) else it }
 
     fun updateTarget(text: String) = updateForm { it.copy(targetText = text) }
 
     fun updateUnit(text: String) = updateForm { it.copy(unit = text) }
 
     fun updateCurrent(text: String) = updateForm { it.copy(currentText = text) }
+
+    fun updateDescription(text: String) = updateForm { it.copy(description = text) }
+
+    fun updatePlan(text: String) = updateForm { it.copy(plan = text) }
+
+    fun updateStatus(status: GoalStatus) = updateForm { it.copy(status = status) }
+
+    /** A date row's Set or Change: its calendar. */
+    fun openDatePicker(field: GoalDateField) = updateForm { it.copy(picking = field) }
+
+    fun dismissDatePicker() = updateForm { it.copy(picking = null) }
+
+    /** The calendar's date, for the row that opened it. */
+    fun pickDate(date: LocalDate) = updateForm { form -> form.picking?.let { form.withDate(it, date).copy(picking = null) } ?: form }
+
+    /** A date row's own Clear. */
+    fun clearDate(field: GoalDateField) = updateForm { it.withDate(field, null) }
+
+    private fun GoalFormState.withDate(field: GoalDateField, date: LocalDate?) =
+        if (field == GoalDateField.START) copy(startDate = date) else copy(targetDate = date)
+
+    /** A linked task's Unlink in the form. Save stores it. */
+    fun unlinkInForm(task: Task) = updateForm { form ->
+        form.copy(
+            linked = form.linked.filter { it.id != task.id },
+            unlinked = if (form.goalId != null && task.goalId == form.goalId) form.unlinked + task.id else form.unlinked,
+        )
+    }
+
+    private fun linkInForm(task: Task) = updateForm { form ->
+        when {
+            form.isLinked(task) -> form
+            task.id in form.unlinked -> form.copy(unlinked = form.unlinked - task.id)
+            else -> form.copy(linked = form.linked + task)
+        }
+    }
 
     /**
      * Cancel or Back on the goal editor: an unchanged form (including one changed and then put back) closes at once; a
@@ -248,6 +411,7 @@ class GoalsViewModel(
     }
 
     private fun closeFormUnsaved() {
+        keeper.remove()
         uiState = uiState.copy(form = null, focusFormOpener = true)
     }
 
@@ -258,7 +422,7 @@ class GoalsViewModel(
      * Save (or Create): shows the errors when the input is invalid; otherwise writes. A new goal opens its details after
      * it is stored; an edit returns to the details. Either way focus goes to the details' Edit goal (AC6.8). A storage
      * failure keeps the form open with its values and [GoalFormState.failed], and moves focus to Save; closing it
-     * afterwards still asks while the values differ. Ignored while the delete confirmation shows or a delete runs.
+     * afterwards still asks while the values differ. When the goal is gone, the form becomes one of a new goal. Ignored while the delete confirmation shows or a delete runs.
      */
     fun saveForm() = saveForm(confirmed = false)
 
@@ -283,7 +447,7 @@ class GoalsViewModel(
         val form = uiState.form ?: return
         if (form.isSaving || form.confirmingDiscard || deleteInProgress()) return
         if (validateGoalDraft(form.toDraft()) is GoalValidation.Invalid) {
-            uiState = uiState.copy(form = form.copy(showValidation = true, failed = false))
+            uiState = uiState.copy(form = form.copy(showValidation = true, failed = false, focus = GoalFormFocus.ERROR))
             return
         }
         uiState = uiState.copy(
@@ -293,10 +457,10 @@ class GoalsViewModel(
             val result = try {
                 val editing = form.goalId
                 if (editing == null) {
-                    dataEpoch.repeatingOnReset { goals.createGoal(form.toDraft(), form.newGoalId) }
+                    dataEpoch.repeatingOnReset { goals.createGoal(form.toDraft(), form.newGoalId, form.links) }
                 } else {
                     val answers = form.conflict?.question?.resolutions.orEmpty()
-                    dataEpoch.repeatingOnReset { goals.editGoal(editing, form.toDraft(), form.baseline?.let { EditContext(it, answers) }) }
+                    dataEpoch.repeatingOnReset { goals.editGoal(editing, form.toDraft(), form.baseline?.let { EditContext(it, answers) }, form.links) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -307,16 +471,52 @@ class GoalsViewModel(
             when (result) {
                 is GoalRejected -> updateForm(allowWhileSaving = true) { it.copy(isSaving = false, rejectedErrors = result.errors) }
                 is GoalSaved, is GoalUnchanged -> {
+                    keeper.remove()
                     uiState = uiState.copy(form = null)
                     if (form.goalId == null && result is GoalSaved) openGoal(result.goal.id)
                     uiState = uiState.copy(focusFormOpener = uiState.openGoalId != null)
                 }
-                is GoalNotFound -> uiState = uiState.copy(form = null, message = GoalsMessage.EditedGoalGone(nextMessageId()))
+                is GoalNotFound -> keepTextOfDeletedGoal(form)
                 is GoalEditConflicts -> updateForm(allowWhileSaving = true) {
                     val question = nextConflict(it.conflict?.question, result.units)
                     it.copy(isSaving = false, conflict = GoalConflict(question, result.mine, result.stored))
                 }
             }
+        }
+    }
+
+    /** The goal was deleted elsewhere while its form was open: the form stays, as one of a new goal with the same text. */
+    private fun keepTextOfDeletedGoal(form: GoalFormState) {
+        closeGoal()
+        uiState = uiState.copy(form = form.toDraft().toFormOfNewGoal(form.linked))
+        keeper.onChanged()
+    }
+
+    // Status
+
+    /** The details' Mark as achieved, Pause, Resume and Reopen goal: stored at once. Only the user changes a status (OG8). */
+    fun setStatus(status: GoalStatus) {
+        val goal = uiState.openGoal ?: return
+        if (goal.kind != GoalKind.OUTCOME || goal.status == status) return
+        store(GoalWrite.Status(goal.id, goal.name, status))
+    }
+
+    private fun store(write: GoalWrite.Status) {
+        if (uiState.isStatusPending) return
+        uiState = uiState.copy(isStatusPending = true)
+        launchWrite {
+            val result = try {
+                dataEpoch.repeatingOnReset { goals.setGoalStatus(write.goalId, write.status) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                uiState = uiState.copy(isStatusPending = false, message = GoalsMessage.WriteFailed(nextMessageId(), write))
+                return@launchWrite
+            }
+            uiState = uiState.copy(
+                isStatusPending = false,
+                message = if (result is GoalSaved) GoalsMessage.StatusChanged(nextMessageId(), write.status) else uiState.message,
+            )
         }
     }
 
@@ -377,6 +577,7 @@ class GoalsViewModel(
                 return@launchWrite
             }
             // The same for a confirmed delete and for the snackbar's Retry (AC6.6, AC6.7).
+            if (uiState.form?.goalId == goalId) keeper.remove()
             uiState = uiState.copy(
                 isDeleting = false,
                 deleteConfirmation = null,
@@ -399,6 +600,13 @@ class GoalsViewModel(
         uiState = uiState.copy(picker = GoalPickerState(id))
     }
 
+    /** The editor's "Link task", for an outcome: the same sheet, whose choices wait for Save. */
+    fun openPickerInForm() {
+        val form = uiState.form ?: return
+        if (form.isSaving || form.kind != GoalKind.OUTCOME || uiState.picker != null || deleteInProgress()) return
+        uiState = uiState.copy(picker = GoalPickerState(form.goalId ?: form.newGoalId, inForm = true))
+    }
+
     /** The sheet's Done, Back or a tap outside. */
     fun dismissPicker() {
         uiState = uiState.copy(picker = null)
@@ -412,6 +620,11 @@ class GoalsViewModel(
     fun requestLink(task: Task) {
         val picker = uiState.picker ?: return
         if (picker.replaceConfirmation != null || task.id in uiState.pendingLinks) return
+        if (picker.inForm) {
+            val isElsewhere = task.goalId != null && task.goalId != picker.goalId && uiState.form?.isLinked(task) == false
+            if (isElsewhere) uiState = uiState.copy(picker = picker.copy(replaceConfirmation = task)) else linkInForm(task)
+            return
+        }
         // A new tap on the task supersedes the sheet's notice about it, so an older Retry can never run after it.
         val notice = picker.notice?.takeUnless { it.concerns(task.id) }
         val current = task.goalId
@@ -429,6 +642,7 @@ class GoalsViewModel(
         val picker = uiState.picker ?: return
         val task = picker.replaceConfirmation ?: return
         uiState = uiState.copy(picker = picker.copy(replaceConfirmation = null))
+        if (picker.inForm) return linkInForm(task)
         runLink(GoalWrite.Link(picker.goalId, task.id, task.title, expectedGoal = task.goalId, goalName = goalName(picker.goalId)))
     }
 
@@ -449,7 +663,7 @@ class GoalsViewModel(
         when (val write = failed.write) {
             is GoalWrite.Link -> if (current.goalId == write.expectedGoal) runLink(write) else requestLink(current)
             is GoalWrite.Unlink -> runLink(write)
-            is GoalWrite.Delete -> Unit
+            is GoalWrite.Delete, is GoalWrite.Status -> Unit
         }
     }
 
@@ -476,7 +690,7 @@ class GoalsViewModel(
         val taskId = when (write) {
             is GoalWrite.Link -> write.taskId
             is GoalWrite.Unlink -> write.taskId
-            is GoalWrite.Delete -> return
+            is GoalWrite.Delete, is GoalWrite.Status -> return
         }
         if (taskId in uiState.pendingLinks) return
         uiState = uiState.copy(pendingLinks = uiState.pendingLinks + taskId)
@@ -485,7 +699,7 @@ class GoalsViewModel(
                 when (write) {
                     is GoalWrite.Link -> dataEpoch.repeatingOnReset { goals.linkTask(write.goalId, write.taskId) }
                     is GoalWrite.Unlink -> dataEpoch.repeatingOnReset { goals.unlinkTask(write.taskId) }
-                    is GoalWrite.Delete -> return@launchWrite
+                    is GoalWrite.Delete, is GoalWrite.Status -> return@launchWrite
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -562,6 +776,7 @@ class GoalsViewModel(
                 if (linked.any { it.id == write.taskId }) runLink(write)
             }
             is GoalWrite.Link -> Unit
+            is GoalWrite.Status -> store(write)
         }
     }
 
@@ -603,7 +818,9 @@ class GoalsViewModel(
     private inline fun updateForm(allowWhileSaving: Boolean = false, change: (GoalFormState) -> GoalFormState) {
         val form = uiState.form ?: return
         if ((form.isSaving || uiState.isDeleting) && !allowWhileSaving) return
-        uiState = uiState.copy(form = change(form))
+        val changed = change(form)
+        uiState = uiState.copy(form = changed)
+        if (changed.toDraft() != form.toDraft() || changed.links != form.links) keeper.onChanged()
     }
 
     private fun nextMessageId(): Long = ++lastMessageId

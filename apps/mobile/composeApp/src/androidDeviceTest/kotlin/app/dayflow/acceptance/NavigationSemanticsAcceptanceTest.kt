@@ -1,7 +1,6 @@
 package app.dayflow.acceptance
 
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
@@ -17,15 +16,13 @@ import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.testTask
-import kotlin.test.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
  * The bottom bar and the Profile page on a device (AC-TF9, AC-TF10): Inbox, Weekly and Profile are selectable tabs;
- * the Profile page shows "Dayflow user", enabled Lists, History and Review rows, disabled Categories, Profile settings
- * and Log out rows that do nothing when tapped; Back from Review returns to Profile, then to the tab Profile was
+ * the Profile page shows enabled Lists, History, Review and Categories rows; Back from Review returns to Profile, then to the tab Profile was
  * opened from.
  */
 @RunWith(AndroidJUnit4::class)
@@ -79,12 +76,9 @@ class NavigationSemanticsAcceptanceTest {
 
         tab(PlannerText.PROFILE).assertIsSelected()
         tab(PlannerText.WEEKLY).assertIsNotSelected()
-        rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertExists()
+        rule.onNodeWithText(PlannerText.MENU_LISTS).assertExists()
         listOf(PlannerText.MENU_LISTS, PlannerText.MENU_HISTORY, PlannerText.MENU_REVIEW, PlannerText.MENU_CATEGORIES).forEach {
             rule.onNodeWithText(it).assertIsEnabled()
-        }
-        listOf(PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT).forEach {
-            rule.onNodeWithText(it).assertIsNotEnabled()
         }
         captureScreen("navigation-profile-page")
     }
@@ -100,24 +94,8 @@ class NavigationSemanticsAcceptanceTest {
         rule.onNodeWithTag(PlannerTestTags.CATEGORY_LIST).assertExists()
         rule.pressSystemBack()
         rule.waitForIdle()
-        rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertExists()
+        rule.onNodeWithText(PlannerText.MENU_LISTS).assertExists()
         tab(PlannerText.PROFILE).assertIsSelected()
-    }
-
-    @Test
-    fun tappingProfileSettingsOrLogOutChangesNothing() {
-        val fake = start()
-        val observed = rule.onFake(fake) { observedWeeks.toList() }
-        openProfile()
-
-        listOf(PlannerText.MENU_PROFILE_SETTINGS, PlannerText.LOG_OUT).forEach {
-            rule.onNodeWithText(it).performClick()
-            rule.waitForIdle()
-            tab(PlannerText.PROFILE).assertIsSelected()
-            rule.onNodeWithText(PlannerText.MENU_REVIEW).assertIsEnabled()
-        }
-        assertEquals(0, rule.onFake(fake) { createCalls + editCalls + moveCalls })
-        assertEquals(observed, rule.onFake(fake) { observedWeeks.toList() }, "nothing was observed or changed")
     }
 
     @Test
@@ -145,7 +123,7 @@ class NavigationSemanticsAcceptanceTest {
         rule.onNodeWithContentDescription(PlannerText.BACK).performClick()
         rule.waitForIdle()
         tab(PlannerText.PROFILE).assertIsSelected()
-        rule.onNodeWithText(PlannerText.PROFILE_NAME_FALLBACK).assertExists()
+        rule.onNodeWithText(PlannerText.MENU_LISTS).assertExists()
 
         systemBack()
         tab(PlannerText.INBOX).assertIsSelected()

@@ -108,7 +108,7 @@ fun draftReminderFitsTemplate(draft: TaskDraft): Boolean {
 }
 
 /**
- * Why a reminder check runs. Only [Boot], [TimeZoneChanged] and [TimeChanged] deliver missed reminders
+ * Why a reminder check runs. Only [Boot], [TimeZoneChanged], [TimeChanged] and [SignedIn] deliver missed reminders
  * ([deliversMissed]); every other check never delivers late, and leaves a passed reminder that may still fire pending
  * ([ReminderPlan.pending]).
  */
@@ -119,6 +119,9 @@ enum class ReconcileReason(val deliversMissed: Boolean = false) {
     Boot(deliversMissed = true),
     TimeZoneChanged(deliversMissed = true),
     TimeChanged(deliversMissed = true),
+
+    /** A session was stored, which ends a pause. */
+    SignedIn(deliversMissed = true),
     PackageReplaced,
     ExactPermissionChanged,
     AlarmFired,

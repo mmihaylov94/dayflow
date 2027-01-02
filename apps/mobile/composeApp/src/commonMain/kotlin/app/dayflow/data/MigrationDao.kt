@@ -65,20 +65,12 @@ interface MigrationDao {
     )
     suspend fun clearSeenLinksToNothing(): Int
 
-    /** With the conflicts that wait for a decision, read together ([SyncStateDao.findOpenConflictIds]). */
-    @Query(
-        """
-        SELECT (SELECT value FROM app_preferences WHERE `key` = '$PREFERENCE_SYNC_NOTICES') AS notices,
-            (SELECT COUNT(*) FROM sync_conflicts WHERE kind != 'notice') AS conflicts
-        """,
-    )
-    fun observeNotices(): Flow<NoticesRow>
+    @Query("SELECT value FROM app_preferences WHERE `key` = '$PREFERENCE_SYNC_NOTICES'")
+    fun observeNotices(): Flow<String?>
 
     @Query("DELETE FROM app_preferences WHERE `key` = '$PREFERENCE_SYNC_NOTICES'")
     suspend fun deleteNotices(): Int
 }
-
-data class NoticesRow(val notices: String?, val conflicts: Int)
 
 data class MigrationRow(
     @ColumnInfo(name = "binding_state") val bindingState: String,

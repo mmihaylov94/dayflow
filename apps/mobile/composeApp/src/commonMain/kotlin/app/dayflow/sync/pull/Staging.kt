@@ -8,6 +8,7 @@ import app.dayflow.sync.RowKey
 import app.dayflow.sync.ServerRow
 import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.TombstoneReason
+import app.dayflow.sync.wire.completed
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 
@@ -70,6 +71,6 @@ internal suspend fun StageDao.readRows(): List<ServerRow> = findStagedRows().map
         val reason = TombstoneReason.entries.single { it.name.lowercase() == row.reason }
         ServerRow.Gone(key, row.revision, reason, row.replacedBy)
     } else {
-        ServerRow.Live(key, row.revision, Json.parseToJsonElement(checkNotNull(row.rowValues)).jsonObject)
+        ServerRow.Live(key, row.revision, Json.parseToJsonElement(checkNotNull(row.rowValues)).jsonObject.completed(key.entity))
     }
 }

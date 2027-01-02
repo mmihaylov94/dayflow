@@ -31,6 +31,7 @@ import app.dayflow.task.TaskId
 import app.dayflow.task.TaskPriority
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.WeekStart
+import app.dayflow.task.paint
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.deleteCategoryAsShown
 import kotlin.test.assertIs
@@ -70,8 +71,8 @@ internal suspend fun runPlannerScenario(
         tasks.getTask(TaskId(database.rawRows("SELECT id FROM tasks WHERE occurrence_date = '$day' AND title LIKE 'Vitamins%'").single()[0]!!)),
     )
 
-    write("create category") { categories.createCategory(CategoryId("garden"), "Garden", CategoryIcon.LABEL, CategoryColor.TEAL) }
-    write("edit category") { categories.updateCategory(CategoryId("garden"), "Yard", CategoryIcon.WORK, CategoryColor.CORAL) }
+    write("create category") { categories.createCategory(CategoryId("garden"), "Garden", CategoryIcon.LABEL, CategoryColor.TEAL.paint) }
+    write("edit category") { categories.updateCategory(CategoryId("garden"), "Yard", CategoryIcon.WORK, CategoryColor.CORAL.paint) }
     write("move category") { categories.moveCategory(CategoryId("garden"), 1) }
     write("create goal") { goals.createGoal(GoalDraft("Run", GoalKind.NUMERIC, "50", "km", "5"), GoalId("g-run")) }
     write("create second goal") { goals.createGoal(GoalDraft("Read", GoalKind.LINKED_TASKS, "3"), GoalId("g-read")) }

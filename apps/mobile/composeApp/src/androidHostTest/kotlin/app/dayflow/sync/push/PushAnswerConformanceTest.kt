@@ -46,6 +46,8 @@ class PushAnswerConformanceTest {
         "A protocol below the supported range is 426 and nothing is written",
         "A protocol above the supported range is 400 unsupported_protocol and nothing is written",
         "A data generation other than the stored one is 409 resetRequired with the generation and account",
+        "protocol 2: an outcome goal raises the account and protocol 1 then needs an upgrade",
+        "protocol 2: a batch frozen by protocol 1 replays its stored answer after the raise, with header 2 only",
     )
     private val malformed = "The device never sends such a change; the tests of refused changes use the answer itself." to listOf(
         "A dependent anywhere but schedule, with another column, or beside a reminder unit is invalid per op",
@@ -67,6 +69,7 @@ class PushAnswerConformanceTest {
         "The same unit changed differently conflicts and shows both values" to "FIELD field_conflict",
         "Monday 10:00: a cleared day then a moved time conflicts and applies no part of the unit" to "FIELD field_conflict",
         "Monday 10:00: a moved time then a cleared day conflicts in the other order" to "FIELD field_conflict",
+        "M3: two devices that change different goal dates conflict on the whole unit" to "FIELD field_conflict",
         "One op with a conflicting unit and a free unit applies the free one" to "FIELD field_conflict",
         "A derived reminder shift is not applied when its schedule unit conflicts" to "FIELD field_conflict",
         "A series group on a chain that moved is rejected chain_changed and returns the chain" to "SERIES chain_changed",
@@ -77,6 +80,7 @@ class PushAnswerConformanceTest {
         "A null-base delete of an unknown ID writes a tombstone and a later create of that ID is rejected deleted" to "DELETED deleted",
         "A task whose series does not exist is an invariant_conflict (T7)" to "INVARIANT T7",
         "Complete all is one group; a second device completing at another instant is a noop that keeps the server instant; a reopen is rejected" to "NOTICE completion_changed",
+        "G4 and G5: invalid goal columns are rejected per operation and leave the account on protocol 1" to "INVALID invalid, INVARIANT G4, INVARIANT G5",
         "A planned day outside the week is an invariant_conflict and applies nothing" to "INVARIANT T2",
         "A category replacement chain that ends at nothing falls back to the first category and is adjusted category_replaced" to "NOTICE category_replaced",
         "A later write that references a deleted category is rewritten and adjusted" to "NOTICE category_replaced",
@@ -147,7 +151,8 @@ class PushAnswerConformanceTest {
             val once = scene.planner.everything()
             scene.apply(batch, answer)
             if (scene.planner.everything() != once) add("step $step: the second apply changed something")
-            entries += scene.entries().map { "${it.kind} ${it.code}" }
+            // Entries of one answer have the same time, so their own order is by chance.
+            entries += scene.entries().map { "${it.kind} ${it.code}" }.sorted()
             scene.pushAll()
             if (scene.runtime.value.resync) {
                 entries += "resync"

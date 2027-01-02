@@ -7,7 +7,10 @@ import app.dayflow.goals.GoalDetail
 import app.dayflow.goals.GoalDraft
 import app.dayflow.goals.GoalEditConflicts
 import app.dayflow.goals.GoalId
+import app.dayflow.goals.GoalInputError
+import app.dayflow.goals.GoalKind
 import app.dayflow.goals.GoalLinkChanged
+import app.dayflow.goals.GoalLinkChanges
 import app.dayflow.goals.GoalLinkGoalMissing
 import app.dayflow.goals.GoalLinkResult
 import app.dayflow.goals.GoalLinkTaskMissing
@@ -15,11 +18,13 @@ import app.dayflow.goals.GoalLinkUnchanged
 import app.dayflow.goals.GoalNotFound
 import app.dayflow.goals.GoalRejected
 import app.dayflow.goals.GoalSaved
+import app.dayflow.goals.GoalStatus
 import app.dayflow.goals.GoalSummary
 import app.dayflow.goals.GoalUnchanged
 import app.dayflow.goals.GoalValidation
 import app.dayflow.goals.GoalWriteResult
 import app.dayflow.goals.goalFrom
+import app.dayflow.goals.goalKindMayChange
 import app.dayflow.goals.mergeGoalEdit
 import app.dayflow.goals.validateGoalDraft
 import app.dayflow.task.EditContext
@@ -69,7 +74,7 @@ class GoalRepository internal constructor(
             }
             .distinctUntilChanged()
 
-    override suspend fun createGoal(draft: GoalDraft, id: GoalId): GoalWriteResult {
+    override suspend fun createGoal(draft: GoalDraft, id: GoalId, links: GoalLinkChanges): GoalWriteResult {
         val valid = when (val result = validateGoalDraft(draft)) {
             is GoalValidation.Invalid -> return GoalRejected(result.errors)
             is GoalValidation.Valid -> result
@@ -86,13 +91,19 @@ class GoalRepository internal constructor(
                 unit = valid.unit,
                 createdAt = now,
                 updatedAt = now,
+                status = valid.status.id,
+                description = valid.description,
+                plan = valid.plan,
+                startDate = valid.startDate?.toStorage(),
+                targetDate = valid.targetDate?.toStorage(),
             )
             goalDao.insert(entity)
+            applyLinks(id, links)
             GoalSaved(entity.toGoal())
         }
     }
 
-    override suspend fun editGoal(id: GoalId, draft: GoalDraft, edit: EditContext<Goal>?): GoalWriteResult {
+    override suspend fun editGoal(id: GoalId, draft: GoalDraft, edit: EditContext<Goal>?, links: GoalLinkChanges): GoalWriteResult {
         val valid = when (val result = validateGoalDraft(draft)) {
             is GoalValidation.Invalid -> return GoalRejected(result.errors)
             is GoalValidation.Valid -> result
@@ -100,6 +111,7 @@ class GoalRepository internal constructor(
         return write {
             val stored = goalDao.findById(id.value) ?: return@write GoalNotFound(id)
             val before = stored.toGoal()
+            if (!goalKindMayChange(before.kind, valid.kind)) return@write GoalRejected(listOf(GoalInputError.KindFixed))
             val edited = when (val merge = edit?.let { mergeGoalEdit(it, valid, before) }) {
                 null -> goalFrom(before, valid)
                 is MergeOutcome.Merged -> merge.value
@@ -112,11 +124,31 @@ class GoalRepository internal constructor(
                 target = edited.target.hundredths,
                 current = edited.current.hundredths,
                 unit = edited.unit,
+                status = edited.status.id,
+                description = edited.description,
+                plan = edited.plan,
+                startDate = edited.startDate?.toStorage(),
+                targetDate = edited.targetDate?.toStorage(),
                 updatedAt = clock.nowForStorage().toStorage(),
             )
+            applyLinks(id, links)
             val goal = checkNotNull(goalDao.findById(id.value)).toGoal()
             if (changed > 0) GoalSaved(goal) else GoalUnchanged(goal)
         }
+    }
+
+    /** The [links] of a form for goal [id], inside the caller's transaction and after the goal itself. */
+    private suspend fun applyLinks(id: GoalId, links: GoalLinkChanges) {
+        for (task in links.linked) setLink(task, id)
+        for (task in links.unlinked) if (taskDao.findById(task.value)?.goalId == id.value) setLink(task, null)
+    }
+
+    override suspend fun setGoalStatus(id: GoalId, status: GoalStatus): GoalWriteResult = write {
+        val stored = goalDao.findById(id.value) ?: return@write GoalNotFound(id)
+        if (stored.kind != GoalKind.OUTCOME.id) return@write GoalRejected(listOf(GoalInputError.NotAnOutcome))
+        val changed = goalDao.updateStatus(id.value, status.id, clock.nowForStorage().toStorage())
+        val goal = checkNotNull(goalDao.findById(id.value)).toGoal()
+        if (changed > 0) GoalSaved(goal) else GoalUnchanged(goal)
     }
 
     override suspend fun deleteGoal(id: GoalId): Boolean = write {

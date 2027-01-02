@@ -24,8 +24,13 @@ kotlin {
             }
         }
         minSdk = libs.versions.android.minSdk.get().toInt()
+        // For Google's G (D-230), whose image shared code may neither draw again nor tint.
+        androidResources { enable = true }
         // Compiles and runs commonTest on the JVM host (testAndroidHostTest).
-        withHostTest {}
+        withHostTest {
+            // For host tests of Compose screens, which need the resources of Compose itself.
+            isIncludeAndroidResources = true
+        }
         // Test-only acceptance harness (androidDeviceTest), run manually on a named emulator; never in a production APK.
         // The "test" tree lets it use commonTest's FakeTaskOperations and TestClock.
         withDeviceTestBuilder {
@@ -67,6 +72,8 @@ kotlin {
             implementation(libs.ktor.client.mock)
             // The real connection of the live two-client tests.
             implementation(libs.ktor.client.android)
+            implementation(libs.compose.ui.test.junit4)
+            implementation(libs.androidx.activity.compose)
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.test.runner)

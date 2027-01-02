@@ -2,6 +2,12 @@
 
 > **Current staging (31 December 2026).** [Shared EC2 setup](../infrastructure/shared-staging/README.md) supersedes the dedicated AWS deployment and separate activation gate. GitHub Packages, Compose, local `.env` and shared PostgreSQL are the deployment path. Everyday now connects over HTTPS. Earlier rollout steps below are historical wherever they differ.
 
+> **3.1.0.** Both apps have accounts, and the planner opens only for a signed-in person, also a planner from before
+> accounts (D-224, D-225; [V3_1_SPEC](V3_1_SPEC.md)). An ended session closes the planner and keeps its data. There is
+> no *Sync now* and no sync status. Where this document says that the planner stays usable without a sign-in, that a
+> banner asks to sign in, or that the everyday app has no accounts, it describes 3.0.0 or earlier.
+> [Android in 3.1.0](ARCHITECTURE.md#android-in-310) describes the gate.
+
 V3-04 implements backend email accounts and sessions. V3-05 adds server-side Google sign-in, linking, deletion and recovery. V3-14 adds accounts and sign-in to the Android dev app. V3-15 and V3-16 add synchronization, binding of a fresh installation and the account controls to the dev app; they were run on two emulators with a test stand-in for Google. Real Google sign-in, mail delivery and staging are release checks. The everyday app has no accounts until V3-19.
 
 ## 1. Status and scope
@@ -16,7 +22,7 @@ The everyday Android application stays offline. The owner approved P-64, P-65, P
 
 | Requirement | Decision |
 | --- | --- |
-| A Dayflow account is mandatory; there is no anonymous or guest mode. A planner from before accounts stays usable on its device until its data is moved | D-159, D-209 |
+| A Dayflow account is mandatory; there is no anonymous or guest mode. A planner from before accounts is kept and opens after sign-in (3.1.0) | D-159, D-225 |
 | First use requires an internet connection | D-159 |
 | Google sign-in supports registration and returning users | D-159 |
 | A previously authenticated user keeps offline planner functionality | D-159, D-165 |
@@ -99,6 +105,10 @@ Approved P-66 realizing D-159. One flow registers a new user and signs in a retu
 - **Nonce.** The app gets a single-use nonce from `POST /v1/auth/google/nonce` and passes it unchanged to the credential request. Specify `purpose` as `sign_in`, `link` or `deletion`. The latter two require a valid session and bind the proof to its token digest. Each 256-bit random challenge expires in five minutes. Present both `idToken` and `nonce`. After signature and nonce comparison, one conditional database delete consumes the digest for this purpose and session. A later account or password failure cannot roll that consumption back. Always fetch a fresh challenge for a retry.
 - **Server verification.** The backend verifies the ID token's signature against Google's keys, `aud` (the web client ID), `iss`, `exp` and the nonce, using [jose](https://github.com/panva/jose) with RS256 and Google’s rotating public keys from a fixed JWKS endpoint ([Verify the Google ID token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)). Require a non-future issue time, a single matching audience, a valid subject and a verified email on every proof. Invalid proofs return `invalid_credentials` without payload details. The identity key is (`google`, `sub`), never the email. `email_verified` and `hd` are read for linking ([section 6](#6-account-linking-and-duplicate-prevention)).
 - **New accounts.** Require a verified Google email and a current invitation. Verified Gmail and Workspace addresses can register directly. For other verified addresses, require [fresh mailbox proof](#third-party-mailbox-proof). Reject unverified claims. A returning linked subject skips mailbox proof.
+- **Account name (D-226).** The account has an optional name that is only shown. It is never unique, never compared with an identity and never used to find, link or merge accounts.
+  - **Google name.** It is read from the `name` claim of the verified ID token, never from a value the app sends, and stored only while the account has no name: when the account is created, when a third-party mailbox is proven (the attempt keeps its own name until then), at a later sign-in and when Google is linked. A changed Google name never replaces a stored one. A missing, blank or unusable claim is ignored and never fails the sign-in; a long one is cut.
+  - **Chosen name.** Registration with a password may send `displayName`; it reaches the account when the email is verified. A new registration for the same address replaces it, or clears it when it sends none, and an authoritative Google sign-in drops it with the unproven registration. `PATCH /v1/account` replaces any stored name, from either source.
+  - **Form.** Runs of whitespace become one space and the ends are trimmed. The rest is 1 to 100 code points without control characters; otherwise the request is 400 `invalid`. Names are never logged.
 - **Registration restriction** applies when a Google sign-in would create an account ([section 12](#12-registration-during-private-use)).
 - **Rejected:** a browser OAuth redirect (worse experience, redirect handling, the OAuth-state abuse class in [section 14](#14-threats-and-mitigations)).
 
@@ -203,7 +213,7 @@ P-70 and P-71, approved on 2026-12-27 (D-197, D-200). Logout is implemented in t
 **Logout with pending changes (P-71).**
 
 1. Logout first tries to sync.
-2. If changes are still pending or conflicts are unresolved, the user sees the counts with **Sync now**, **Export backup**, **Log out and delete local data** and **Cancel**. With nothing waiting, the app still asks: **Log out** or **Cancel**.
+2. If changes are still pending or conflicts are unresolved, the user sees the counts with **Try again** (when sending them is possible), **Export backup**, **Log out and lose them** and **Cancel**. With nothing waiting, the app still asks: **Log out** or **Cancel**. Since 3.1.0, tasks that had not joined the account stay on the device instead of being removed, and only their owner can open them (D-224).
 3. Logging out wipes the device and revokes this device's session when the server is reachable. The wipe covers: the database (synced, device-local, staging and journal tables), drafts, preferences, alarms, notifications, the token, the sync state, the automatic pre-migration backup, the upload snapshot file and the restore payload directory (`noBackupFilesDir/restore/`, `.tmp` directories included). Files the user exported are untouched (AC-AU12). The wipe is a whole-data replace and advances the data epoch ([Data epoch](SYNC_PROTOCOL.md#data-epoch)).
 4. The welcome screen opens.
 
@@ -285,7 +295,7 @@ The [OpenAPI document](../packages/contracts/openapi/openapi.yaml) defines the i
 
 | Operation | Route | Authentication | Task |
 | --- | --- | --- | --- |
-| Register with email and password (creates a pending account, sends a code) | `POST /v1/auth/register` | None | V3-04 |
+| Register with email and password, optionally with a name (creates a pending account, sends a code) | `POST /v1/auth/register` | None | V3-04 |
 | Verify the email code (creates the first session) | `POST /v1/auth/verify-email` | None | V3-04 |
 | Resend a code | `POST /v1/auth/codes/resend` | None | V3-04 |
 | Sign in with email and password | `POST /v1/auth/sign-in` | None | V3-04 |
@@ -298,13 +308,14 @@ The [OpenAPI document](../packages/contracts/openapi/openapi.yaml) defines the i
 | Sign in or register with a Google ID token, or request a new registration code | `POST /v1/auth/google` | None | V3-05 |
 | Complete third-party mailbox verification | `POST /v1/auth/google/verify` | Attempt handle, installation and code | V3-05 |
 | Link Google to the signed-in account | `POST /v1/account/identities/google` | Bearer | V3-05 |
-| Read the signed-in account (account ID and email) | `GET /v1/auth/account` | Bearer | V3-04 |
+| Read the signed-in account (account ID, email and name, null while none is stored) | `GET /v1/auth/account` | Bearer | V3-04 |
+| Change the account name | `PATCH /v1/account` | Bearer | 3.1.0 |
 | List active installations | `GET /v1/auth/devices` | Bearer | V3-04 |
 | Request a deletion code | `POST /v1/account/deletion/code` | Bearer | V3-05 |
 | Request account deletion (with re-authentication) | `POST /v1/account/deletion` | Bearer | V3-05 |
 | Cancel deletion during the grace period | `DELETE /v1/account/deletion` | Cancellation bearer only | V3-05 |
 
-Error codes named by this specification: `registration_closed` ([section 12](#12-registration-during-private-use)), `session_revoked` and `account_deleted` ([section 7](#7-sessions)). `client_upgrade_required` is defined in [API versioning and compatibility](ARCHITECTURE.md#api-versioning-and-compatibility). The sync and migration endpoints are in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). The dev app uses these operations since V3-14 and, for device listing, signing out other devices, adding Google, deletion and cancellation, since V3-16.
+Error codes named by this specification: `registration_closed` ([section 12](#12-registration-during-private-use)), `session_revoked` and `account_deleted` ([section 7](#7-sessions)). `client_upgrade_required` is defined in [API versioning and compatibility](ARCHITECTURE.md#api-versioning-and-compatibility). The sync and migration endpoints are in [SYNC_PROTOCOL](SYNC_PROTOCOL.md). `PATCH /v1/account` takes `{displayName}`, answers the account as `GET /v1/auth/account` does and shares the per-address limit of 120 requests per minute per operation. The dev app uses these operations since V3-14 and, for device listing, signing out other devices, adding Google, deletion and cancellation, since V3-16.
 
 ## 14. Threats and mitigations
 
@@ -443,12 +454,12 @@ flowchart TD
     P -- No --> Q["Ask: Log out or Cancel"]
     Q -- "Log out" --> R
     Q -- Cancel --> K
-    P -- Yes --> D["Show counts: Sync now, Export backup, Log out and delete local data, Cancel"]
-    D -- "Sync now" --> T
+    P -- Yes --> D["Show counts: Try again, Export backup, Log out and lose them, Cancel"]
+    D -- "Try again" --> T
     D -- "Export backup" --> E["Save picker, then back to the choice"]
     E --> D
     D -- Cancel --> K["Stay signed in"]
-    D -- "Log out and delete local data" --> R{"Count and clear in one transaction: something else waiting than was shown?"}
+    D -- "Log out and lose them" --> R{"Count and clear in one transaction: something else waiting than was shown?"}
     R -- "Yes, nothing is removed" --> D
     R -- No --> W["Planner data is gone; revoke session if online; clear the rest"]
     W --> H["Welcome screen"]

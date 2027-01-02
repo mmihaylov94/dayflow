@@ -11,7 +11,7 @@ import { isLockTimeout } from '../database/savepoint.js';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { MailService, type Purpose } from '../mail/mail.service.js';
 import { Challenges } from './challenges.js';
-import type { Account, ChangePassword, ConfirmReset, DeletionProof, Devices, Email, GoogleLink, GoogleNonce, GoogleSignIn, Login, MailboxVerificationRequired, NonceRequest, Register, Session, SignIn, VerifyEmail, VerifyGoogle } from './contract.js';
+import type { Account, ChangePassword, ConfirmReset, DeletionProof, Devices, Email, GoogleLink, GoogleNonce, GoogleSignIn, Login, MailboxVerificationRequired, NonceRequest, Register, Session, SignIn, UpdateAccount, VerifyEmail, VerifyGoogle } from './contract.js';
 import { hashPassword, matchesPassword } from './credentials.js';
 import { GoogleService } from './google.js';
 import { RegistrationPolicy } from './registration-policy.js';
@@ -37,7 +37,7 @@ export class AuthService {
     private readonly google: GoogleService,
   ) {}
 
-  async register({ email, password }: Register): Promise<void> {
+  async register({ email, password, displayName }: Register): Promise<void> {
     this.policy.requireInvitation(email);
     const passwordHash = await hashPassword(password);
     const code = await this.prisma.$transaction(async (tx) => {
@@ -46,7 +46,9 @@ export class AuthService {
       const code = await this.challenges.issue(tx, email, 'verification', !identity);
       if (code) {
         // Never replace a pending password when the corresponding code was denied.
-        await tx.pendingRegistration.upsert({ where: { email }, create: { email, passwordHash }, update: { passwordHash } });
+        // The name belongs to this password, so a registration without one clears the earlier name.
+        const registration = { passwordHash, displayName: displayName ?? null };
+        await tx.pendingRegistration.upsert({ where: { email }, create: { email, ...registration }, update: registration });
       }
       return code;
     });
@@ -80,7 +82,7 @@ export class AuthService {
       const matches = await matchesPassword(password, pending?.passwordHash);
       const proof = await this.challenges.consume(tx, email, 'verification', code, matches);
       if (proof !== 'verified' || !pending) return proof;
-      const { id } = await tx.account.create({ data: { email } });
+      const { id } = await tx.account.create({ data: { email, displayName: pending.displayName } });
       await tx.passwordIdentity.create({ data: { accountId: id, email, passwordHash: pending.passwordHash } });
       await tx.pendingRegistration.delete({ where: { email } });
       return this.sessions.create(tx, installationId, id);
@@ -126,13 +128,21 @@ export class AuthService {
     return session;
   }
 
+  /** D-226: a verified Google name fills an empty account name and never replaces one. Call under lockEmail. */
+  private async fillName(tx: Tx, accountId: string, name: string | null): Promise<void> {
+    if (!name) return;
+    await tx.account.updateMany({
+      where: { id: accountId, displayName: null, purgeAt: null }, data: { displayName: name, updatedAt: this.clock.now() },
+    });
+  }
+
   async googleNonce({ purpose }: NonceRequest, authorization?: string): Promise<GoogleNonce> {
     if (purpose !== 'sign_in') await this.prisma.$transaction((tx) => this.sessions.authenticate(tx, authorization));
     return this.google.issue(purpose, authorization);
   }
 
   async googleSignIn(input: GoogleSignIn): Promise<Login | MailboxVerificationRequired> {
-    const { sub, email, authoritative } = await this.google.verify(input, 'sign_in');
+    const { sub, email, name, authoritative } = await this.google.verify(input, 'sign_in');
     const result = await this.prisma.$transaction(async (tx) => {
       await lockSubject(tx, sub);
       // A purge may remove the subject and account together before we hold the email lock.
@@ -144,6 +154,7 @@ export class AuthService {
         await lockEmail(tx, known.email);
         const account = await tx.account.findUnique({ where: { id: known.id } });
         if (!account) throw new ProblemException('account_deleted');
+        await this.fillName(tx, account.id, name);
         return this.sessions.login(tx, input.installationId, account);
       }
 
@@ -152,6 +163,7 @@ export class AuthService {
       if (existing) {
         if (existing.purgeAt || existing.google || !authoritative) throw new ProblemException('identity_conflict');
         await tx.googleIdentity.create({ data: { sub, accountId: existing.id } });
+        await this.fillName(tx, existing.id, name);
         return this.sessions.login(tx, input.installationId, existing);
       }
 
@@ -164,7 +176,7 @@ export class AuthService {
         const challengeToken = randomBytes(32).toString('base64url');
         const attemptHash = keyedDigest(this.config.authSecret, 'google-attempt', challengeToken);
         const code = await this.challenges.issue(tx, email, 'verification', true, {
-          attemptHash, sub, installationId: input.installationId,
+          attemptHash, sub, name, installationId: input.installationId,
         });
         return { challengeToken, code };
       }
@@ -174,7 +186,8 @@ export class AuthService {
           where: { emailKey: keyedDigest(this.config.authSecret, 'email', email), purpose: 'verification' },
         });
       }
-      const account = await tx.account.create({ data: { email, google: { create: { sub } } } });
+      // A name typed into the unproven registration above is dropped with it.
+      const account = await tx.account.create({ data: { email, displayName: name, google: { create: { sub } } } });
       return this.sessions.create(tx, input.installationId, account.id);
     });
     if (!('challengeToken' in result)) return result;
@@ -186,10 +199,11 @@ export class AuthService {
     const attemptHash = keyedDigest(this.config.authSecret, 'google-attempt', challengeToken);
     const hint = await this.prisma.emailChallenge.findUnique({
       where: { googleAttemptHash: attemptHash },
-      select: { googleEmail: true, googleSub: true },
+      select: { googleEmail: true, googleSub: true, googleName: true },
     });
     if (!hint?.googleEmail || !hint.googleSub) throw new ProblemException('invalid_code');
-    const { googleEmail: email, googleSub: sub } = hint;
+    // The name never decides anything, so the attempt digest is enough to bind it.
+    const { googleEmail: email, googleSub: sub, googleName: name } = hint;
     const result = await this.prisma.$transaction(async (tx) => {
       await lockSubject(tx, sub);
       await lockEmail(tx, email);
@@ -202,7 +216,7 @@ export class AuthService {
       if (await tx.googleIdentity.findUnique({ where: { sub } }) ||
           await tx.account.findUnique({ where: { email } }) ||
           await tx.pendingRegistration.findUnique({ where: { email } })) return 'identity_conflict';
-      const account = await tx.account.create({ data: { email, google: { create: { sub } } } });
+      const account = await tx.account.create({ data: { email, displayName: name, google: { create: { sub } } } });
       return this.sessions.create(tx, installationId, account.id);
     });
     // Commit failed attempts, locks and consumption before reporting refusal.
@@ -213,7 +227,7 @@ export class AuthService {
   }
 
   async linkGoogle(input: GoogleLink, authorization?: string): Promise<void> {
-    const { sub, email } = await this.google.verify(input, 'link', authorization);
+    const { sub, email, name } = await this.google.verify(input, 'link', authorization);
     const error = await this.prisma.$transaction(async (tx) => {
       await lockSubject(tx, sub);
       const { identity } = await this.sessions.authenticate(tx, authorization);
@@ -222,9 +236,14 @@ export class AuthService {
       const { accountId } = identity;
       if (email !== identity.email) return 'identity_conflict';
       const owner = await tx.googleIdentity.findUnique({ where: { sub } });
-      if (owner) return owner.accountId === accountId ? null : 'identity_conflict';
+      if (owner) {
+        if (owner.accountId !== accountId) return 'identity_conflict';
+        await this.fillName(tx, accountId, name);
+        return null;
+      }
       if (await tx.googleIdentity.findUnique({ where: { accountId } })) return 'identity_conflict';
       await tx.googleIdentity.create({ data: { sub, accountId } });
+      await this.fillName(tx, accountId, name);
       return null;
     });
     if (error) throw new ProblemException(error);
@@ -286,7 +305,17 @@ export class AuthService {
   account(authorization?: string): Promise<Account> {
     return this.prisma.$transaction(async (tx) => {
       const { identity } = await this.sessions.authenticate(tx, authorization);
-      return { accountId: identity.accountId, email: identity.email };
+      const { accountId, email, displayName } = identity;
+      return { accountId, email, displayName };
+    });
+  }
+
+  /** The user's own name always wins: it replaces any stored one, and Google never overwrites it. */
+  updateAccount({ displayName }: UpdateAccount, authorization?: string): Promise<Account> {
+    return this.prisma.$transaction(async (tx) => {
+      const { identity: { accountId, email } } = await this.sessions.authenticate(tx, authorization);
+      await tx.account.update({ where: { id: accountId }, data: { displayName, updatedAt: this.clock.now() } });
+      return { accountId, email, displayName };
     });
   }
 

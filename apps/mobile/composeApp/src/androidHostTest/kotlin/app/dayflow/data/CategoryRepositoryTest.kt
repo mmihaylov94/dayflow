@@ -4,8 +4,10 @@ import app.dayflow.task.Category
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
+import app.dayflow.task.CategoryPaint
 import app.dayflow.task.CategoryWriteResult
 import app.dayflow.task.SortKeys
+import app.dayflow.task.paint
 import app.dayflow.testing.TestCategories
 import app.dayflow.testing.TestClock
 import kotlin.test.AfterTest
@@ -296,7 +298,7 @@ class CategoryRepositoryTest {
     @Test
     fun aCreatedCategoryStoresTheChosenIconAndColorAndDefaultsToLabelAndPlum() = runTest {
         val chosen = CategoryId.random()
-        val saved = assertIs<CategoryWriteResult.Saved>(categories.createCategory(chosen, "Garden", CategoryIcon.ECO, CategoryColor.GREEN))
+        val saved = assertIs<CategoryWriteResult.Saved>(categories.createCategory(chosen, "Garden", CategoryIcon.ECO, CategoryColor.GREEN.paint))
         assertEquals(Category(chosen, "Garden", CategoryIcon.ECO, 6, "green"), saved.category)
         assertEquals(listOf("Garden", "garden", "eco", "green", "6"), stored(chosen).take(5))
 
@@ -309,11 +311,11 @@ class CategoryRepositoryTest {
     fun anIconOnlyAndAColorOnlyEditSaveAtomicallyOnASeededCategory() = runTest {
         val fitness = TestCategories.FITNESS.id
         clock.advanceBy(5.minutes)
-        val icon = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(fitness, "Fitness", CategoryIcon.SPARKLE, CategoryColor.PLUM))
+        val icon = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(fitness, "Fitness", CategoryIcon.SPARKLE, CategoryColor.PLUM.paint))
         assertEquals(TestCategories.FITNESS.copy(icon = CategoryIcon.SPARKLE, iconKey = CategoryIcon.SPARKLE.key), icon.category)
-        val color = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(fitness, "Fitness", CategoryIcon.SPARKLE, CategoryColor.AMBER))
+        val color = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(fitness, "Fitness", CategoryIcon.SPARKLE, CategoryColor.AMBER.paint))
         assertEquals(TestCategories.FITNESS.copy(icon = CategoryIcon.SPARKLE, iconKey = CategoryIcon.SPARKLE.key, colorKey = "amber"), color.category)
-        val all = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(fitness, " Gym ", CategoryIcon.WORK, CategoryColor.VIOLET))
+        val all = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(fitness, " Gym ", CategoryIcon.WORK, CategoryColor.VIOLET.paint))
         assertEquals(Category(fitness, "Gym", CategoryIcon.WORK, 2, "violet"), all.category)
         assertEquals(listOf("Gym", "gym", "work", "violet", "2"), stored(fitness).take(5), "id and position stay")
 
@@ -327,37 +329,37 @@ class CategoryRepositoryTest {
         val before = rows()
         clock.advanceBy(5.minutes)
 
-        assertIs<CategoryWriteResult.Unchanged>(categories.updateCategory(events, "Events", CategoryIcon.EVENT, CategoryColor.PLUM))
+        assertIs<CategoryWriteResult.Unchanged>(categories.updateCategory(events, "Events", CategoryIcon.EVENT, CategoryColor.PLUM.paint))
         assertIs<CategoryWriteResult.Unchanged>(categories.updateCategory(events, " Events ", CategoryIcon.EVENT, null))
-        assertEquals(CategoryWriteResult.NameBlank, categories.updateCategory(events, " ", CategoryIcon.LABEL, CategoryColor.BLUE))
+        assertEquals(CategoryWriteResult.NameBlank, categories.updateCategory(events, " ", CategoryIcon.LABEL, CategoryColor.BLUE.paint))
         assertEquals(
             CategoryWriteResult.NameDuplicate("Work Tasks"),
-            categories.updateCategory(events, "WORK tasks", CategoryIcon.LABEL, CategoryColor.BLUE),
+            categories.updateCategory(events, "WORK tasks", CategoryIcon.LABEL, CategoryColor.BLUE.paint),
         )
-        assertEquals(CategoryWriteResult.NotFound, categories.updateCategory(CategoryId("missing"), "X", CategoryIcon.LABEL, CategoryColor.BLUE))
+        assertEquals(CategoryWriteResult.NotFound, categories.updateCategory(CategoryId("missing"), "X", CategoryIcon.LABEL, CategoryColor.BLUE.paint))
         assertEquals(before, rows(), "nothing was written, not even updated_at")
     }
 
     /**
      * V2.1 (D-188, D-189): a create and an edit with keys added in V2.1 store them as is, and they survive reopening and
-     * a version 3 backup round trip (Room, export, encode, decode, validate, restore into a clean database).
+     * a backup round trip (Room, export, encode, decode, validate, restore into a clean database).
      */
     @Test
     fun keysAddedInV21AreStoredAndSurviveReopeningAndABackupRoundTrip() = runTest {
         val cooking = CategoryId("v21-cooking")
         val events = TestCategories.EVENTS.id
-        assertIs<CategoryWriteResult.Saved>(categories.createCategory(cooking, "Cooking", CategoryIcon.SOUP_KITCHEN, CategoryColor.MOCHA))
-        assertIs<CategoryWriteResult.Saved>(categories.updateCategory(events, "Events", CategoryIcon.CELEBRATION, CategoryColor.TERRACOTTA))
+        assertIs<CategoryWriteResult.Saved>(categories.createCategory(cooking, "Cooking", CategoryIcon.SOUP_KITCHEN, CategoryColor.MOCHA.paint))
+        assertIs<CategoryWriteResult.Saved>(categories.updateCategory(events, "Events", CategoryIcon.CELEBRATION, CategoryColor.TERRACOTTA.paint))
         assertEquals(listOf("Cooking", "cooking", "soup_kitchen", "mocha"), stored(cooking).take(4))
         assertEquals(listOf("Events", "events", "celebration", "terracotta"), stored(events).take(4))
 
         reopen()
         val reopened = catalog().associateBy { it.id }
-        assertEquals(CategoryIcon.SOUP_KITCHEN to CategoryColor.MOCHA, reopened.getValue(cooking).let { it.knownIcon to it.color })
-        assertEquals(CategoryIcon.CELEBRATION to CategoryColor.TERRACOTTA, reopened.getValue(events).let { it.knownIcon to it.color })
+        assertEquals(CategoryIcon.SOUP_KITCHEN to CategoryColor.MOCHA.paint, reopened.getValue(cooking).let { it.knownIcon to it.paint })
+        assertEquals(CategoryIcon.CELEBRATION to CategoryColor.TERRACOTTA.paint, reopened.getValue(events).let { it.knownIcon to it.paint })
 
         val snapshot = RoomBackupStore(database).readSnapshot()
-        val bytes = app.dayflow.backup.BackupCodec.encode(snapshot, app.dayflow.backup.v3FixtureMetadata, app.dayflow.backup.Sha256BackupDigest)
+        val bytes = app.dayflow.backup.BackupCodec.encode(snapshot, app.dayflow.backup.v4FixtureMetadata, app.dayflow.backup.Sha256BackupDigest)
         val decoded = assertIs<app.dayflow.backup.BackupDecodeResult.Decoded>(
             app.dayflow.backup.BackupCodec.decode(bytes, app.dayflow.backup.Sha256BackupDigest),
         )
@@ -367,6 +369,24 @@ class CategoryRepositoryTest {
         val restored = CategoryRepository(restoredDatabase, clock).observeCategories().first().associateBy { it.id }
         assertEquals(Triple("Cooking", "soup_kitchen", "mocha"), restored.getValue(cooking).let { Triple(it.name, it.iconKey, it.colorKey) })
         assertEquals(Triple("Events", "celebration", "terracotta"), restored.getValue(events).let { Triple(it.name, it.iconKey, it.colorKey) })
+    }
+
+    /** D-220: a custom color is stored as its code, a preset by its name, and both survive a restart. */
+    @Test
+    fun aCustomColorIsStoredAsItsCode() = runTest {
+        val garden = CategoryId.random()
+        val events = TestCategories.EVENTS.id
+        val saved = assertIs<CategoryWriteResult.Saved>(categories.createCategory(garden, "Garden", CategoryIcon.ECO, CategoryPaint.Custom(0xFFD400)))
+        assertEquals(Category(garden, "Garden", CategoryIcon.ECO, 6, "#FFD400"), saved.category)
+        assertIs<CategoryWriteResult.Saved>(categories.updateCategory(events, "Events", null, CategoryPaint.Custom(0x00000A)))
+        assertIs<CategoryWriteResult.Unchanged>(categories.updateCategory(events, "Events", null, CategoryPaint.Custom(0x00000A)))
+        categories.updateCategory(events, "Parties", null, null)
+
+        reopen()
+        assertEquals("#FFD400" to "#00000A", stored(garden)[3] to stored(events)[3])
+        assertEquals(CategoryPaint.Custom(0x00000A), assertNotNull(categories.getCategory(events)).paint)
+        categories.updateCategory(events, "Parties", null, CategoryColor.RED.paint)
+        assertEquals("red", stored(events)[3])
     }
 
     /** AC3.10: an unknown stored key stays on a name-only, icon-only or rename write, and a picked color replaces it. */
@@ -383,7 +403,7 @@ class CategoryRepositoryTest {
             )
         }
         val loaded = assertNotNull(categories.getCategory(shopping))
-        assertEquals("magenta" to CategoryColor.PLUM, loaded.colorKey to loaded.color)
+        assertEquals("magenta" to CategoryColor.PLUM.paint, loaded.colorKey to loaded.paint)
 
         categories.updateCategory(shopping, "Groceries", CategoryIcon.LABEL, null)
         assertEquals(listOf("Groceries", "groceries", "label", "magenta"), stored(shopping).take(4))
@@ -391,7 +411,7 @@ class CategoryRepositoryTest {
         assertEquals(listOf("Market", "market", "label", "magenta"), stored(shopping).take(4))
         assertIs<CategoryWriteResult.Unchanged>(categories.updateCategory(shopping, "Market", CategoryIcon.LABEL, null))
 
-        categories.updateCategory(shopping, "Market", CategoryIcon.LABEL, CategoryColor.TEAL)
+        categories.updateCategory(shopping, "Market", CategoryIcon.LABEL, CategoryColor.TEAL.paint)
         assertEquals("teal", stored(shopping)[3])
     }
 
@@ -421,7 +441,7 @@ class CategoryRepositoryTest {
 
         categories.updateCategory(shopping, "Groceries", null, null)
         assertEquals(listOf("Groceries", "groceries", "sparkles", "plum"), stored(shopping).take(4))
-        categories.updateCategory(shopping, "Groceries", null, CategoryColor.CORAL)
+        categories.updateCategory(shopping, "Groceries", null, CategoryColor.CORAL.paint)
         assertEquals(listOf("Groceries", "groceries", "sparkles", "coral"), stored(shopping).take(4))
         categories.renameCategory(shopping, "Market")
         assertEquals("sparkles", stored(shopping)[2])

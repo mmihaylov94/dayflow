@@ -73,6 +73,8 @@ class SyncPushConformanceTest {
             "A protocol below the supported range is 426 and nothing is written",
             "A protocol above the supported range is 400 unsupported_protocol and nothing is written",
             "A data generation other than the stored one is 409 resetRequired with the generation and account",
+            "protocol 2: an outcome goal raises the account and protocol 1 then needs an upgrade",
+            "protocol 2: a batch frozen by protocol 1 replays its stored answer after the raise, with header 2 only",
         ),
     )
 

@@ -49,7 +49,6 @@ class PlannerConformanceTest {
             "Reject standalone list item with invalid key",
             "Invalid list kind on create",
             "Reject invalid icon",
-            "Reject invalid color",
         ),
         "The shape of a pushed group: the batch builder makes it (S4a), and only the server checks it." to listOf(
             "Reject conversion without its new task",

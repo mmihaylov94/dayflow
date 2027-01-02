@@ -56,6 +56,7 @@ class AccountControllerTest {
             else -> page
         }
         accounts.goTo(form)
+        accounts.setName("Sam Carter")
         accounts.setEmail(email)
         accounts.setPassword(password)
         if (form != page) {
@@ -94,7 +95,7 @@ class AccountControllerTest {
         assertEquals(AccountStatus.SignedIn(email), accounts.uiState.status)
         assertEquals("token-a", store.session?.token)
         assertNull(accounts.uiState.form)
-        assertEquals(AccountMessage.Kind.SIGNED_IN, accounts.uiState.message?.kind)
+        assertNull(accounts.uiState.message, "the planner itself says it")
     }
 
     @Test
@@ -311,6 +312,7 @@ class AccountControllerTest {
 
         assertEquals(emptyList(), errors("  Sam@Example.invalid ", "\uD83C\uDF3F".repeat(12)).toList(), "code points count, not chars")
         assertTrue(api.calls.single().startsWith("register $email "))
+        assertTrue(api.calls.single().endsWith(" Sam Carter"))
     }
 
     // ---- Rule 4: problems ----
@@ -456,6 +458,102 @@ class AccountControllerTest {
         assertNull(accounts.uiState.form)
     }
 
+    // ---- The name (D-226) ----
+
+    @Test
+    fun aNameIsCleanedCheckedAndSentWithTheRegistration() = runTest {
+        val accounts = at(AccountPage.REGISTER)
+        fun error(name: String): AccountFieldError? {
+            accounts.setName(name)
+            submit(accounts)
+            return accounts.form.errors[AccountField.NAME]
+        }
+        assertEquals(AccountFieldError.NAME_MISSING, error(" \u00A0\t "))
+        assertEquals(AccountField.NAME, accounts.form.focus, "the first field comes first")
+        assertEquals(AccountFieldError.NAME_LONG, error("x".repeat(101)))
+        assertEquals(emptyList(), api.calls)
+        api.register = problem(AuthProblem.INVALID, null, "displayName")
+        assertEquals(AccountFieldError.NAME_LONG, error("  Sam \n  Carter\u0007 "))
+        assertEquals("register $email $password Sam Carter", api.calls.single())
+        api.register = AuthResult.Ok(Unit)
+        assertNull(error("\uD83C\uDF3F".repeat(100)), "code points count, not chars")
+        assertEquals(AccountPage.CODE, accounts.form.page)
+    }
+
+    /** It is shown without a connection, and asked for again without anybody waiting for it. */
+    @Test
+    fun theNameIsKeptForOfflineUseAndRefreshed() = runTest {
+        store.credential = StoredCredential.Active(StoredSession("stored", ACCOUNT_A, email, "Sam"))
+        api.account = AuthResult.Offline
+        val accounts = controller()
+        assertEquals(AccountStatus.SignedIn(email, name = "Sam"), accounts.uiState.status)
+        assertEquals(emptyList(), api.calls, "a start asks nothing")
+        accounts.refresh()
+        runCurrent()
+        assertEquals(AccountStatus.SignedIn(email, isOffline = true, name = "Sam"), accounts.uiState.status)
+
+        api.account = AuthResult.Ok(Account(ACCOUNT_A, email, "Sam Carter"))
+        accounts.refresh()
+        runCurrent()
+        assertEquals(AccountStatus.SignedIn(email, name = "Sam Carter"), accounts.uiState.status)
+        assertEquals("Sam Carter", store.session?.name)
+        assertEquals(AccountStatus.SignedIn(email, name = "Sam Carter"), controller().uiState.status)
+    }
+
+    @Test
+    fun theNameCanBeAddedAndChanged() = runTest {
+        store.credential = active()
+        val accounts = controller()
+        accounts.openAccount(AccountPage.NAME)
+        assertEquals("" to AccountField.NAME, accounts.form.name to accounts.form.focus)
+        submit(accounts)
+        assertEquals(AccountFieldError.NAME_MISSING, accounts.form.errors[AccountField.NAME])
+        accounts.setName(" Sam  Carter ")
+        for ((answer, alert) in listOf(AuthResult.Offline to AccountAlert.OFFLINE, problem(AuthProblem.RATE_LIMITED) to AccountAlert.RATE_LIMITED)) {
+            api.updateAccount = answer
+            submit(accounts)
+            assertEquals(alert, accounts.form.alert)
+            assertEquals("Sam Carter", accounts.form.name, "nothing typed is lost")
+            assertNull(store.session?.name)
+        }
+        api.updateAccount = problem(AuthProblem.INVALID, null, "displayName")
+        submit(accounts)
+        assertEquals(AccountFieldError.NAME_LONG, accounts.form.errors[AccountField.NAME])
+
+        api.updateAccount = null
+        submit(accounts)
+        assertEquals("update-account stored Sam Carter", api.calls.last())
+        assertEquals(AccountPage.ACCOUNT to AccountInfo.NAME_SAVED, accounts.form.page to accounts.form.info)
+        assertEquals(AccountStatus.SignedIn(email, name = "Sam Carter"), accounts.uiState.status)
+        assertEquals("Sam Carter", store.session?.name)
+        accounts.openAccount(AccountPage.NAME)
+        assertEquals("Sam Carter", accounts.form.name)
+    }
+
+    @Test
+    fun aNameThatMeetsAnEndedSessionEndsIt() = runTest {
+        store.credential = active()
+        val accounts = controller()
+        accounts.openAccount(AccountPage.NAME)
+        accounts.setName("Sam")
+        api.updateAccount = problem(AuthProblem.SESSION_REVOKED)
+        submit(accounts)
+        assertEquals(AccountStatus.Ended(email), accounts.uiState.status)
+        assertNull(accounts.uiState.form)
+    }
+
+    /** The name never says who somebody is. */
+    @Test
+    fun theSameNameIsNotTheSameAccount() = runTest {
+        store.credential = ended()
+        api.account = AuthResult.Ok(Account(ACCOUNT_B, "kim@example.invalid", "Sam"))
+        api.signIn = AuthResult.Ok(SignInOutcome.Verified(FakeAuthApi.session(ACCOUNT_B, "token-b")))
+        val accounts = at(AccountPage.SIGN_IN)
+        submit(accounts)
+        assertIs<AccountStatus.Ended>(accounts.uiState.status)
+        assertNotNull(accounts.uiState.notice)
+    }
+
     // ---- Rule 6: one account ----
 
     @Test
@@ -478,7 +576,7 @@ class AccountControllerTest {
         assertEquals(listOf("sign-out stored"), api.calls)
         assertEquals(AccountStatus.NotSignedIn, accounts.uiState.status)
         assertIs<StoredCredential.None>(store.credential)
-        assertEquals(AccountMessage.Kind.SIGNED_OUT, accounts.uiState.message?.kind)
+        assertNull(accounts.uiState.message, "the first page follows")
     }
 
     @Test
@@ -606,27 +704,32 @@ class AccountControllerTest {
             override suspend fun load() = if (fails) throw IllegalStateException("read error") else store.load()
         }
         fun start() = AccountController(api, failing, bindings, google, backgroundScope, clock).also { runCurrent() }
-        val accounts = at(AccountPage.SIGN_IN, start())
-        assertEquals(AccountStatus.Ended(null, isAccountReadable = false), accounts.uiState.status)
-        submit(accounts)
-        assertEquals(AccountNotice.ACCOUNT_UNREADABLE, accounts.uiState.notice, "still failing")
+        val accounts = start()
+        assertEquals(AccountStatus.Unreadable(null), accounts.uiState.status, "nobody knows whether there is a session")
+        accounts.open()
+        assertNull(accounts.uiState.form, "so nobody may sign in over it")
+        advanceTimeBy(6_000)
+        assertEquals(AccountStatus.Unreadable(null), accounts.uiState.status, "still failing")
 
         // It was a fresh installation after all.
         fails = false
-        accounts.setPassword(password)
+        advanceTimeBy(6_000)
+        assertEquals(AccountStatus.NotSignedIn, accounts.uiState.status)
+        at(AccountPage.SIGN_IN, accounts)
         submit(accounts)
         assertIs<AccountStatus.SignedIn>(accounts.uiState.status)
     }
 
     @Test
-    fun anAccountFoundToBeDeletedLeavesOnlySignOut() = runTest {
+    fun anAccountFoundToBeDeletedIsStillNotGivenToAnother() = runTest {
         store.credential = ended(id = null)
         val accounts = at(AccountPage.SIGN_IN)
         store.credential = StoredCredential.Ended(ACCOUNT_B, email, deleted = true)
         submit(accounts)
         assertEquals(AccountStatus.Deleted(email), accounts.uiState.status)
         assertEquals(AccountNotice.REFUSED_NEW_ACCOUNT, accounts.uiState.notice)
-        assertNull(accounts.uiState.form)
+        assertEquals(AccountPage.SIGN_IN, accounts.uiState.form?.page, "signing in to the deleted account is still a way on")
+        assertIs<StoredCredential.Ended>(store.credential)
     }
 
     @Test
@@ -681,7 +784,7 @@ class AccountControllerTest {
         assertTrue(accounts.uiState.isSigningOut)
         runCurrent()
         assertIs<StoredCredential.None>(store.credential)
-        assertEquals(AccountMessage.Kind.SIGNED_OUT_OFFLINE, accounts.uiState.message?.kind)
+        assertNull(accounts.uiState.message)
     }
 
     @Test
@@ -734,7 +837,7 @@ class AccountControllerTest {
         val accounts = controller()
         accounts.restore(SavedAccountForm(AccountPage.REGISTER, email))
         runCurrent()
-        assertEquals(AccountForm(AccountPage.REGISTER, email = email, focus = AccountField.PASSWORD), accounts.form)
+        assertEquals(AccountForm(AccountPage.REGISTER, email = email, focus = AccountField.NAME), accounts.form)
     }
 
     // ---- Rule 12 ----

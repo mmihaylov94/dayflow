@@ -63,11 +63,15 @@ v1.1 keeps the weekly planner as the home screen. It still has no daily planning
 
 ## Planned v3 — Accounts and synchronization
 
-On first use, users must connect to the internet and create a Dayflow account or sign in to an existing one. Sign in with Google must support both paths. There is no guest mode. Preserve existing local data during the upgrade (D-159); a planner from before accounts stays usable without signing in until its data is moved (D-209).
+On first use, users must connect to the internet and create a Dayflow account or sign in to an existing one. Sign in with Google must support both paths. There is no guest mode. Preserve existing local data during the upgrade (D-159); a planner from before accounts stays usable without signing in until its data is moved (D-209; replaced in 3.1.0 by D-225).
 
 After sign-in, users can reopen the planner, read their data and make changes offline, including during a backend outage. Sync pending changes automatically when connectivity returns. See the [roadmap](ROADMAP.md) for later releases.
 
 Existing local data is preserved during the migration to Dayflow accounts, and one account can be used on multiple devices (D-164). The planner keeps reading and writing the local database, so normal planning never depends on the network; synchronization never relies only on device clocks or silent last-write-wins and never loses data silently, and some data (such as Show completed, collapsed categories and editor drafts) stays on the device (D-165). The everyday installation keeps the v2 behavior until the backend and migration are ready (D-166). The requirements and acceptance criteria are in the [v3 specification](V3_SPEC.md); the mechanisms are in [AUTHENTICATION](AUTHENTICATION.md) and [SYNC_PROTOCOL](SYNC_PROTOCOL.md). V3-04 implements email accounts on the backend. V3-05 implements backend Google sign-in, linking, deletion and recovery. V3-06 adds the [backend planner model](DATA_MODEL.md#backend-planner-v3-06). V3-07 to V3-09 add the server sync and migration upload endpoints. V3-11 to V3-14 add the Android storage for sync, safe editing and sign-in in the dev app. Android synchronization, migration and the connected everyday app remain planned.
+
+## Version 3.1
+
+In 3.1.0, [V3_1_SPEC](V3_1_SPEC.md) adds outcome goals and the category color and icon dialogs, and changes the account rules above: the planner opens only for a signed-in person, also on a device that already held a planner (this replaces D-209's exception), and synchronization runs by itself, with nothing to set up or start.
 
 ## Success criteria
 

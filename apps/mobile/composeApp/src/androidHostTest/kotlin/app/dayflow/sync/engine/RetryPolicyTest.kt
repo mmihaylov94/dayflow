@@ -2,6 +2,7 @@ package app.dayflow.sync.engine
 
 import app.dayflow.sync.LONGEST_WAIT
 import app.dayflow.sync.PROBE_INTERVAL
+import app.dayflow.sync.PlannedRetry
 import app.dayflow.sync.RunOutcome
 import app.dayflow.sync.SyncBlock
 import app.dayflow.sync.SyncFailure
@@ -14,6 +15,7 @@ import app.dayflow.sync.afterRun
 import app.dayflow.sync.afterStop
 import app.dayflow.sync.backoffMillis
 import app.dayflow.sync.isProbeDue
+import app.dayflow.sync.plannedRetry
 import app.dayflow.sync.refusal
 import app.dayflow.sync.retriesParked
 import app.dayflow.sync.verdictOf
@@ -24,6 +26,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /** The retry policy as pure rules, against `docs/SYNC_PROTOCOL.md` section 8. */
 class RetryPolicyTest {
@@ -92,6 +98,9 @@ class RetryPolicyTest {
     }
 
     private val automatic = listOf(SyncTrigger.EDIT, SyncTrigger.PERIODIC, SyncTrigger.RETRY)
+
+    /** Of these, the one that has just got a network has no reason to wait. None of them helps against a block. */
+    private val unattended = automatic + SyncTrigger.RECONNECT
     private val opened = listOf(SyncTrigger.START, SyncTrigger.FOREGROUND)
 
     /** The triggers that may send with [this] state. */
@@ -104,8 +113,8 @@ class RetryPolicyTest {
         assertEquals(all, SyncRuntime().allowed())
 
         val upgrade = SyncRuntime().afterStop(SyncBlock.UPGRADE, now, appVersion = 1)
-        assertEquals(all - automatic.toSet(), upgrade.allowed())
-        assertEquals(all - automatic.toSet(), upgrade.allowed(at = now + PROBE_INTERVAL - 1))
+        assertEquals(all - unattended.toSet(), upgrade.allowed())
+        assertEquals(all - unattended.toSet(), upgrade.allowed(at = now + PROBE_INTERVAL - 1))
         assertEquals(all, upgrade.allowed(at = now + PROBE_INTERVAL))
         assertEquals(all, upgrade.allowed(appVersion = 2))
 
@@ -135,6 +144,17 @@ class RetryPolicyTest {
         val asked = SyncRuntime().afterFailure(Verdict.Retry(SyncFailure.BUSY, 90), now, 0.0)
         assertEquals(emptySet(), asked.allowed(at = now + 89_999), "nothing comes before Retry-After")
         assertEquals(SyncTrigger.entries.toSet(), asked.allowed(at = now + 90_000))
+    }
+
+    /** Without a network the wait for the server makes no sense; with one it stays (AS2). */
+    @Test
+    fun theRunAfterAFailureComesWithTheNetworkOrAfterTheWait() {
+        val now = Instant.fromEpochMilliseconds(this.now)
+        for (wait in listOf(30.seconds, 1.hours)) {
+            assertEquals(PlannedRetry(SyncTrigger.RETRY, wait), plannedRetry(now + wait, now, hasNetwork = true))
+            assertEquals(PlannedRetry(SyncTrigger.RECONNECT, 10.seconds), plannedRetry(now + wait, now, hasNetwork = false))
+        }
+        assertEquals(PlannedRetry(SyncTrigger.RETRY, Duration.ZERO), plannedRetry(now - 1.seconds, now, hasNetwork = true))
     }
 
     @Test

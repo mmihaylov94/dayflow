@@ -38,12 +38,12 @@ export class MigrationController {
     @Headers('dayflow-sync-protocol') protocol: string | undefined,
     @Headers('authorization') authorization: string | undefined,
   ): Promise<void> {
-    checkProtocol(protocol);
+    const version = checkProtocol(protocol);
     if (mediaType(request) !== 'application/json') {
       throw new ProblemException('unsupported_media_type', 'The request body must be application/json.');
     }
     const body = openBody.transform(request.body) as OpenRequest;
-    const outcome = await this.uploads.open(authorization, body, requestIdOf(request));
+    const outcome = await this.uploads.open(authorization, version, body, requestIdOf(request));
     send(response, outcome.status, outcome.body);
   }
 
@@ -56,12 +56,12 @@ export class MigrationController {
     @Headers('dayflow-sync-protocol') protocol: string | undefined,
     @Headers('authorization') authorization: string | undefined,
   ): Promise<void> {
-    checkProtocol(protocol);
+    const version = checkProtocol(protocol);
     if (mediaType(request) !== 'application/octet-stream' || !Buffer.isBuffer(request.body)) {
       throw new ProblemException('unsupported_media_type', 'The request body must be application/octet-stream.');
     }
     if (!/^(0|[1-9][0-9]{0,8})$/.test(index)) throw new ProblemException('invalid', undefined, [{ field: 'index', code: 'invalid_format' }]);
-    send(response, 200, await this.uploads.putChunk(authorization, uploadId, Number(index), request.body, requestIdOf(request)));
+    send(response, 200, await this.uploads.putChunk(authorization, version, uploadId, Number(index), request.body, requestIdOf(request)));
   }
 
   @Post(':uploadId/commit')
@@ -72,8 +72,8 @@ export class MigrationController {
     @Headers('dayflow-sync-protocol') protocol: string | undefined,
     @Headers('authorization') authorization: string | undefined,
   ): Promise<void> {
-    checkProtocol(protocol);
-    send(response, 200, await this.uploads.commit(authorization, uploadId, requestIdOf(request)));
+    const version = checkProtocol(protocol);
+    send(response, 200, await this.uploads.commit(authorization, version, uploadId, requestIdOf(request)));
   }
 
   @Post(':uploadId/abort')
@@ -84,7 +84,7 @@ export class MigrationController {
     @Headers('dayflow-sync-protocol') protocol: string | undefined,
     @Headers('authorization') authorization: string | undefined,
   ): Promise<void> {
-    checkProtocol(protocol);
-    send(response, 200, await this.uploads.abort(authorization, uploadId, requestIdOf(request)));
+    const version = checkProtocol(protocol);
+    send(response, 200, await this.uploads.abort(authorization, version, uploadId, requestIdOf(request)));
   }
 }

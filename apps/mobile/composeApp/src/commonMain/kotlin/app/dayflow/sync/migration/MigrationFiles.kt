@@ -5,7 +5,6 @@ import androidx.room.useReaderConnection
 import app.dayflow.backup.BackupAppVersion
 import app.dayflow.backup.BackupDigest
 import app.dayflow.backup.BackupFormat
-import app.dayflow.backup.BackupSummary
 import app.dayflow.backup.ComposedBackup
 import app.dayflow.backup.DeliveredMark
 import app.dayflow.backup.PrivateDirectory
@@ -20,7 +19,7 @@ import app.dayflow.data.toSnapshot
 import kotlin.time.Clock
 
 /** The files of a migration cannot be made from the data as it is. */
-internal class PreparationException(val outcome: ConfirmOutcome) : Exception("The migration cannot be prepared")
+internal class PreparationException(val outcome: Preparation) : Exception("The migration cannot be prepared")
 
 /**
  * The automatic backup and the upload document of a migration, below [directory]: one directory each, named as
@@ -33,7 +32,7 @@ internal class MigrationFiles(
     private val clock: Clock,
     private val appVersion: BackupAppVersion,
 ) {
-    class Prepared(val backup: StoredFile, val upload: StoredFile, val summary: BackupSummary)
+    class Prepared(val backup: StoredFile, val upload: StoredFile)
 
     /**
      * Writes both files from one read of the planner, inside the caller's transaction, so what is captured afterwards starts
@@ -43,28 +42,28 @@ internal class MigrationFiles(
         val rows = database.backupDao().readPlanner()
         val backup = compose(rows, marks)
         val document = uploadDocument(rows.synced())
-        if (document.size > MAX_UPLOAD_BYTES) throw PreparationException(ConfirmOutcome.TooLarge)
+        if (document.size > MAX_UPLOAD_BYTES) throw PreparationException(Preparation.TOO_LARGE)
         val draft = "$id$UNFINISHED"
         val backupSeal = directory.write("$draft/$BACKUP", backup.bytes)
         val uploadSeal = directory.write("$draft/$UPLOAD", document)
         directory.publish(draft, id)
-        return Prepared(StoredFile("$id/$BACKUP", backupSeal), StoredFile("$id/$UPLOAD", uploadSeal), backup.summary)
+        return Prepared(StoredFile("$id/$BACKUP", backupSeal), StoredFile("$id/$UPLOAD", uploadSeal))
     }
 
     /** Writes a backup of the data as it is now into the directory [id]. [name] is one that no record names yet. */
-    suspend fun renewBackup(id: String, name: String, marks: List<DeliveredMark>): Pair<StoredFile, BackupSummary> {
+    suspend fun renewBackup(id: String, name: String, marks: List<DeliveredMark>): StoredFile {
         val rows = database.useReaderConnection { it.deferredTransaction { database.backupDao().readPlanner() } }
         val backup = compose(rows, marks)
         val path = "$id/backup-$name.json"
-        return StoredFile(path, directory.write(path, backup.bytes)) to backup.summary
+        return StoredFile(path, directory.write(path, backup.bytes))
     }
 
     private fun compose(rows: PlannerRows, marks: List<DeliveredMark>): ComposedBackup.Ready {
         val snapshot = rows.toSnapshot().copy(reminderDelivery = marks.sortedBy { it.taskId })
         return when (val composed = composeBackup(snapshot, backupMetadata(clock.now(), appVersion, BACKUP_ROOM_SCHEMA_VERSION), digest)) {
             is ComposedBackup.Ready -> composed
-            is ComposedBackup.TooLarge -> throw PreparationException(ConfirmOutcome.TooLarge)
-            is ComposedBackup.Unrestorable -> throw PreparationException(ConfirmOutcome.Unrestorable(composed.problem))
+            is ComposedBackup.TooLarge -> throw PreparationException(Preparation.TOO_LARGE)
+            is ComposedBackup.Unrestorable -> throw PreparationException(Preparation.UNRESTORABLE)
         }
     }
 

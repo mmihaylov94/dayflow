@@ -3,6 +3,8 @@ package app.dayflow.planner
 import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryIconGroup
+import app.dayflow.task.CategoryPaint
+import kotlin.math.roundToInt
 
 /**
  * The category Create/Edit strings (post-v2 smoke fixes; the full-screen editor since V2.1, D-187), kept apart from
@@ -23,20 +25,72 @@ object CategoryText {
     /** The spoken name of the Edit category editor's top-bar delete action. */
     const val DELETE_CATEGORY = "Delete category"
 
-    /** The heading of the icon choices. */
+    /** The editor's icon row. */
     const val ICON = "Icon"
 
-    /** The heading of the color swatches. */
+    /** The editor's color row. */
     const val COLOR = "Color"
 
-    /** Beside the Color heading when the stored color key is not in the vocabulary and no swatch is picked (AC3.10). */
-    const val NO_COLOR_SELECTED = "None selected"
+    /** Takes the icon or color picked in a dialog over into the editor. */
+    const val APPLY = "Apply"
 
-    /** Under the swatches in that case. */
-    const val UNKNOWN_COLOR_HELP = "The saved color isn’t one of these, so it shows as Plum. Choose a color to replace it."
+    /** The color dialog's title. */
+    const val CHOOSE_COLOR = "Choose a color"
+    const val SELECTED_COLOR = "Selected color"
+
+    /** The heading over the color area and the hue bar. */
+    const val MIX_COLOR = "Or mix your own"
+
+    /** The spoken names of the color dialog's sliders. "Strength" is the saturation. */
+    const val COLOR_STRENGTH = "Color strength"
+    const val BRIGHTNESS = "Brightness"
+    const val HUE = "Hue"
+    const val COLOR_CODE = "Color code (optional)"
+    const val COLOR_CODE_ERROR = "Use 6 letters or digits, like #2F5EA8."
+
+    /** The icon dialog's title. */
+    const val CHOOSE_ICON = "Choose an icon"
+    const val SELECTED_ICON = "Selected icon"
+    const val SEARCH_ICONS = "Search icons"
+    const val NO_ICONS = "No icons found"
+    const val NO_ICONS_HELP = "Try another word, like home, money or travel."
 
     /** The preview's text while the name is blank. */
     const val PREVIEW_PLACEHOLDER = "Category name"
+
+    /** The name of a category's color, or what a stored key that is neither a name nor a custom color (null) looks like (AC3.10). */
+    fun shownColorName(paint: CategoryPaint?): String = paint?.let(::colorName) ?: "Shown as ${colorName(CategoryPaint.DEFAULT)}"
+
+    /** The name of a category's icon, or what an unknown stored key (null) looks like. */
+    fun shownIconName(icon: CategoryIcon?): String = icon?.let(::iconName) ?: "Shown as ${iconName(CategoryIcon.DEFAULT)}"
+
+    /** Where the hue slider stands, in words and in [degrees]. */
+    fun hue(degrees: Double): String {
+        val name = when (degrees) {
+            in 15.0..<45.0 -> "Orange"
+            in 45.0..<70.0 -> "Yellow"
+            in 70.0..<160.0 -> "Green"
+            in 160.0..<200.0 -> "Turquoise"
+            in 200.0..<255.0 -> "Blue"
+            in 255.0..<290.0 -> "Purple"
+            in 290.0..<345.0 -> "Pink"
+            else -> "Red"
+        }
+        return "$name, ${degrees.roundToInt()} degrees"
+    }
+
+    /** The spoken number of icons a search found. */
+    fun iconCount(count: Int): String = when (count) {
+        0 -> NO_ICONS
+        1 -> "1 icon"
+        else -> "$count icons"
+    }
+
+    /** The spoken and shown name of [paint]: the color's name, or "Custom #FFD400". */
+    fun colorName(paint: CategoryPaint): String = when (paint) {
+        is CategoryPaint.Named -> colorName(paint.color)
+        is CategoryPaint.Custom -> "Custom ${paint.key}"
+    }
 
     /** The spoken and shown name of [color]'s swatch. */
     fun colorName(color: CategoryColor): String = when (color) {

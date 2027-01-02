@@ -1,11 +1,12 @@
 {
-  "rules": ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "S1", "S2", "S3", "S4", "S5", "C1", "C2", "C3", "C4", "C5", "C6", "G1", "G2", "G3"],
+  "rules": ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "S1", "S2", "S3", "S4", "S5", "C1", "C2", "C3", "C4", "C5", "C6", "G1", "G2", "G3", "G4", "G5"],
   "vocabulary": {
     "priority": ["high", "medium", "low"],
     "content_mode": ["notes", "checklist"],
     "repeat_rule": ["daily", "weekly", "weekdays"],
     "list_kind": ["list", "checklist"],
-    "goal_kind": ["numeric", "linked_tasks"],
+    "goal_kind": ["numeric", "linked_tasks", "outcome"],
+    "goal_status": ["active", "paused", "achieved"],
     "icon": ["work", "eco", "fitness_center", "event", "shopping_cart", "auto_awesome", "label", "groups",
       "assignment", "task_alt", "lightbulb", "folder", "schedule", "call", "home", "cleaning_services",
       "local_laundry_service", "handyman", "yard", "kitchen", "bed", "directions_run", "directions_bike", "pool",
@@ -23,7 +24,8 @@
       "pink", "rose", "terracotta", "brown", "mocha", "khaki", "stone", "graphite"],
     "seed": ["work_tasks", "personal_development", "fitness", "events", "shopping", "random"]
   },
-  "limits": { "name": 200, "category": 40, "unit": 20, "notes": 10000, "hundredths": 99999999999, "count": 999 },
+  "limits": { "name": 200, "category": 40, "unit": 20, "notes": 10000, "goal_text": 10000, "hundredths": 99999999999, "count": 999 },
+  "patterns": { "color": "^#[0-9A-F]{6}$" },
   "alphabet": "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
   "entities": {
     "tasks": {
@@ -89,9 +91,14 @@
     },
     "goals": {
       "createOnly": ["created_at"],
-      "units": { "measure": ["kind", "target_hundredths", "unit"] },
-      "independent": ["name", "current_hundredths"],
-      "defaults": { "unit": null }
+      "units": {
+        "measure": ["kind", "target_hundredths", "unit"],
+        "dates": ["start_date", "target_date"]
+      },
+      "independent": ["name", "current_hundredths", "status", "description", "plan"],
+      "defaults": {
+        "unit": null, "status": "active", "description": null, "plan": null, "start_date": null, "target_date": null
+      }
     }
   }
 }

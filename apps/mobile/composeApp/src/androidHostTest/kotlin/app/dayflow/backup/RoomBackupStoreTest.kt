@@ -5,6 +5,8 @@ import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import app.dayflow.data.BACKUP_ROOM_SCHEMA_VERSION
 import app.dayflow.data.DayflowDatabase
+import app.dayflow.data.exec
+import app.dayflow.data.rawRows
 import app.dayflow.data.LATEST_SCHEMA_VERSION
 import app.dayflow.data.ListItemEntity
 import app.dayflow.data.ListRepository
@@ -120,6 +122,34 @@ class RoomBackupStoreTest {
         assertEquals(source.tableDump(), target.tableDump())
         val leftovers = listOf("Gym 💪 b", "Legacy row b", "Errands b", "Edited ✏️ b", "id=b-", "title=Old")
         assertTrue(target.tableDump().values.flatten().none { row -> leftovers.any { it in row } }, "no leftover rows")
+    }
+
+    /** Whose the data is and what its account was found to hold are about this device: no backup carries them, and no restore removes them. */
+    @Test
+    fun aRestoreKeepsWhoseTheDataIs() = runBlocking<Unit> {
+        suspend fun DayflowDatabase.keep(owner: String, setup: String) =
+            exec("INSERT INTO app_preferences (`key`, value) VALUES ('account.data_owner', '$owner'), ('account.setup', '$setup')")
+        suspend fun DayflowDatabase.kept() = rawRows("SELECT `key`, value FROM app_preferences WHERE `key` LIKE 'account.%' ORDER BY `key`")
+
+        val (_, source) = newDatabase()
+        seedPopulated(source, clock, tag = "a")
+        source.keep("theirs", "{}")
+        val snapshot = throughFile(RoomBackupStore(source).readSnapshot())
+        assertTrue(snapshot.appPreferences.none { it.key.startsWith("account.") })
+
+        val (_, target) = newDatabase()
+        seedPopulated(target, clock, tag = "b")
+        target.keep("mine", "{\"account\":\"mine\",\"notEmpty\":true}")
+        val before = target.kept()
+        assertEquals(2, before.size)
+        RoomBackupStore(target).replaceAll(snapshot, 1L)
+        assertEquals(before, target.kept())
+        assertEquals(source.tableDump() - "app_preferences", target.tableDump() - "app_preferences")
+
+        // One of them alone, as on a device whose account has nothing stored about it.
+        target.exec("DELETE FROM app_preferences WHERE `key` = 'account.setup'")
+        RoomBackupStore(target).replaceAll(snapshot, 2L)
+        assertEquals(before.take(1), target.kept())
     }
 
     private suspend fun assertRolledBack(target: DayflowDatabase, snapshot: BackupSnapshot, store: RoomBackupStore) {

@@ -22,22 +22,18 @@ import app.dayflow.backup.ui.FakeBackupActions
 import app.dayflow.data.DataEpochCounter
 import app.dayflow.leftExportText
 import app.dayflow.sync.SyncStatus
-import app.dayflow.sync.migration.CancelOutcome
+import app.dayflow.sync.migration.FakeMigration
 import app.dayflow.sync.migration.SyncNotice
-import app.dayflow.sync.migration.ui.FakeMigration
-import app.dayflow.sync.migration.ui.SetupLine
-import app.dayflow.sync.migration.ui.SetupText
-import app.dayflow.sync.migration.ui.SetupViewModel
-import app.dayflow.sync.restore.AccountRestoreActions
 import app.dayflow.sync.restore.AccountRestorePhase
 import app.dayflow.sync.restore.AccountRestoreState
+import app.dayflow.sync.restore.CancelOutcome
 import app.dayflow.sync.restore.ConfirmRestoreOutcome
 import app.dayflow.sync.restore.DeviceSection
+import app.dayflow.sync.restore.FakeRestore
 import app.dayflow.sync.restore.PrepareOutcome
-import app.dayflow.sync.ui.AccountCardModel
-import app.dayflow.sync.ui.ConflictCounts
+import app.dayflow.sync.ui.AccountDataViewModel
 import app.dayflow.sync.ui.LogoutText
-import app.dayflow.sync.ui.TIMES
+import app.dayflow.sync.ui.NoticeText
 import app.dayflow.sync.ui.engine
 import app.dayflow.sync.ui.labels
 import app.dayflow.sync.ui.logoutOf
@@ -61,33 +57,18 @@ import kotlinx.datetime.TimeZone
 private const val SAM = "sam@example.invalid"
 private val OFFLINE = SyncStatus.Offline(1)
 
-/** Restoring into the account: what the Backup page asks, and what the card on Profile says until it is over. */
+/** Restoring into the account: what the Backup page asks, and what it says until it is over. */
 class RestoreScreensTest {
     private val restore = FakeRestore()
     private val clock = TestClock(Instant.parse("2026-12-28T10:00:00Z"))
-
-    private class FakeRestore : AccountRestoreActions {
-        override val state = MutableStateFlow(AccountRestoreState())
-        val calls = mutableListOf<String>()
-        var prepared: suspend () -> PrepareOutcome = { PrepareOutcome.Ready("one", FakeBackupActions.summary, pending = 2, SAM) }
-        var confirmed: suspend () -> ConfirmRestoreOutcome = { ConfirmRestoreOutcome.STARTED }
-        var cancelled = CancelOutcome.CANCELLED
-        override suspend fun prepare(source: BackupFileHandle) = prepared().also { calls += "prepare ${source.value}" }
-        override suspend fun discard(id: String) {
-            calls += "discard $id"
-        }
-        override suspend fun confirm(id: String) = confirmed().also { calls += "confirm $id" }
-        override suspend fun cancel() = cancelled.also { calls += "cancel" }
-    }
 
     // ---- The Backup page ----
 
     private inner class Page(private val test: TestScope, isBound: Boolean = true) {
         val coordinator = RestoreCoordinator(DataEpochCounter().value, clock)
         val local = FakeBackupActions(coordinator, MutableStateFlow(0))
-        var started = 0
         val model = BackupViewModel(
-            local, clock, { TimeZone.UTC }, coordinator, accountRestore = restore, isBound = { isBound }, onAccountRestoreStarted = { started++ },
+            local, clock, { TimeZone.UTC }, coordinator, accountRestore = restore, isBound = { isBound },
             coroutineScope = test.backgroundScope,
         )
         private var results = 0L
@@ -139,8 +120,7 @@ class RestoreScreensTest {
         assertTrue(preview.isStarting)
         confirmed.complete(ConfirmRestoreOutcome.STARTED)
         test.runCurrent()
-        assertEquals(BackupPhase.Idle, model.uiState.phase)
-        assertEquals(1, started)
+        assertEquals(BackupPhase.Idle, model.uiState.phase, "the page goes on with the restore")
         assertEquals(listOf("prepare file", "confirm one"), restore.calls)
         assertEquals(emptyList(), local.calls, "nothing was restored on this device alone")
     }
@@ -163,7 +143,6 @@ class RestoreScreensTest {
         test.runCurrent()
         assertEquals(BackupPhase.NotNow(RestoreText.CHANGED), model.uiState.phase)
         assertTrue(model.uiState.canStart)
-        assertEquals(0, started)
     }
 
     @Test
@@ -239,7 +218,7 @@ class RestoreScreensTest {
         assertTrue(preview.isConfirming)
         model.confirmAccountRestore()
         test.runCurrent()
-        assertEquals(1, started)
+        assertEquals("confirm one", restore.calls.last())
     }
 
     /** The one of a preview that was left still runs, so the next confirmation cannot start another. */
@@ -300,24 +279,25 @@ class RestoreScreensTest {
             assertEquals(if (isLeft) BackupPhase.Idle else shown, preview.export, "said once")
             model.confirmAccountRestore()
             test.runCurrent()
-            assertEquals(1, started)
             assertEquals(listOf("prepare file", "confirm one"), restore.calls)
         }
     }
 
-    // ---- Profile ----
+    // ---- While it is under way ----
 
-    private lateinit var setup: SetupViewModel
+    private lateinit var data: AccountDataViewModel
     private var runs = 0
-    private val notices = FakeMigration()
+    private val migration = FakeMigration()
 
-    private fun profile(block: suspend AccountScene.(TestScope) -> Unit) = accountTest { test ->
-        setup = SetupViewModel(notices, notices, { runs++ }, restore, clock, { TimeZone.UTC }, test.backgroundScope)
+    private fun signedIn(block: suspend AccountScene.(TestScope) -> Unit) = accountTest { test ->
+        data = AccountDataViewModel(migration, migration, { runs++ }, restore, clock, { TimeZone.UTC }, test.backgroundScope)
         test.runCurrent()
         block(test)
     }
 
-    private fun AccountScene.card() = AccountCardModel(accounts, ConflictCounts(0, 0), TIMES, setup, null)
+    private fun AccountScene.card() = data.restoreCard(accounts.overview?.status)
+
+    private val RestoreCardModel.title get() = RestoreText.line(line!!).first
 
     private fun TestScope.show(phase: AccountRestorePhase, percent: Int? = null, needsStorage: Boolean = false, isUnsaved: Boolean = false) {
         restore.state.value = AccountRestoreState(phase, percent, needsStorage, isUnsaved)
@@ -325,75 +305,75 @@ class RestoreScreensTest {
     }
 
     @Test
-    fun theCardSaysHowFarARestoreIsInsteadOfTheSync() = profile { test ->
+    fun theCardSaysHowFarARestoreIs() = signedIn { test ->
         engine(test, SyncStatus.Syncing, pending = 2)
-        assertNotNull(card().sync)
+        assertNull(card())
         val cases = listOf(
-            Triple(AccountRestorePhase.UPLOAD, SyncStatus.Syncing, "Uploading the backup…"),
+            Triple(AccountRestorePhase.UPLOAD, SyncStatus.Syncing, "Restoring your backup…"),
             Triple(AccountRestorePhase.UPLOAD, OFFLINE, "The restore waits for a connection"),
             Triple(AccountRestorePhase.CANCELLING, OFFLINE, "The restore is cancelled when you're online again"),
             Triple(AccountRestorePhase.DEVICE, SyncStatus.Syncing, "Replacing the data on this device…"),
             Triple(AccountRestorePhase.DEVICE, OFFLINE, "The restore waits for a connection"),
             Triple(AccountRestorePhase.DEVICE, SyncStatus.Error, "Couldn't finish the restore"),
-            Triple(AccountRestorePhase.UPLOAD, SyncStatus.UpgradeRequired(isNewer = false), SetupText.line(SetupLine.UPGRADE).first),
-            Triple(AccountRestorePhase.UPLOAD, SyncStatus.UpgradeRequired(isNewer = true), "This version can't sync yet"),
+            Triple(AccountRestorePhase.UPLOAD, SyncStatus.UpgradeRequired(isNewer = false), "Update Dayflow to finish the restore"),
+            Triple(AccountRestorePhase.UPLOAD, SyncStatus.UpgradeRequired(isNewer = true), "The restore waits"),
         )
         for ((phase, status, title) in cases) {
             engine(test, status, pending = 2)
             test.show(phase, percent = 40)
-            val card = card()
-            assertEquals(title, card.setupStatus?.title, "$phase $status")
-            assertNull(card.sync)
-            assertFalse(card.actions.single { it.label == "Sync now" }.isEnabled)
+            val card = assertNotNull(card())
+            assertEquals(title, card.title, "$phase $status")
             assertEquals(phase == AccountRestorePhase.UPLOAD, "Cancel restore" in card.actions.labels)
-            assertEquals(40.takeIf { title == "Uploading the backup…" }, card.setupStatus?.percent)
-            assertPlain(card.setupStatus!!.text)
+            assertEquals(40.takeIf { title == "Restoring your backup…" }, card.percent)
         }
-        assertEquals(
-            "It's newer than the Dayflow service. The restore goes on by itself once the service is updated. You can keep planning.",
-            card().setupStatus?.text,
-        )
         engine(test, SyncStatus.Error, pending = 2)
         test.show(AccountRestorePhase.DEVICE, needsStorage = true)
-        assertEquals("Not enough free storage", card().setupStatus?.title)
-        card().actions.tap("Try again")
+        assertEquals("Not enough free storage", card()?.title)
+        card()!!.actions.tap("Try again")
         test.runCurrent()
         assertEquals(1, runs)
         // F001-1: the last try waited for something that could not be stored. That is no matter of the connection.
         for (status in listOf(OFFLINE, SyncStatus.Error)) {
             engine(test, status, pending = 2)
             test.show(AccountRestorePhase.DEVICE, isUnsaved = true)
-            assertEquals("The restore waits for your last change", card().setupStatus?.title)
-            assertFalse("Cancel restore" in card().actions.labels)
+            assertEquals("The restore waits for your last change", card()?.title)
+            assertFalse("Cancel restore" in card()!!.actions.labels)
         }
-        card().actions.tap("Try again")
+        card()!!.actions.tap("Try again")
         test.runCurrent()
         assertEquals(2, runs)
         test.show(AccountRestorePhase.DEVICE, needsStorage = true, isUnsaved = true)
-        assertEquals("Not enough free storage", card().setupStatus?.title, "why it could not be stored")
+        assertEquals("Not enough free storage", card()?.title, "why it could not be stored")
         RestoreLine.entries.map(RestoreText::line).forEach { (title, text) -> assertPlain(title); assertPlain(text) }
         test.show(AccountRestorePhase.NONE)
-        assertNotNull(card().sync)
-        assertNull(card().setupStatus)
+        assertNull(card())
     }
 
     @Test
-    fun aCancelThatEndsHereIsSaidAtOnce() = profile { test ->
+    fun aCancelThatEndsHereIsSaidAtOnce() = signedIn { test ->
         test.show(AccountRestorePhase.UPLOAD)
-        card().actions.tap("Cancel restore")
+        val answer = CompletableDeferred<CancelOutcome>()
+        restore.cancelled = { answer.await() }
+        repeat(2) { card()!!.actions.takeIf { it.single().isEnabled }?.tap("Cancel restore"); test.runCurrent() }
+        assertFalse(card()!!.actions.single().isEnabled)
+        answer.complete(CancelOutcome.CANCELLED)
         test.runCurrent()
-        assertEquals("The restore was cancelled", setup.uiState.message)
-        setup.onMessageShown()
-        restore.cancelled = CancelOutcome.REQUESTED
-        card().actions.tap("Cancel restore")
+        assertEquals("The restore was cancelled", data.uiState.message)
+        data.onMessageShown()
+        restore.cancelled = { CancelOutcome.REQUESTED }
+        card()!!.actions.tap("Cancel restore")
         test.runCurrent()
-        assertNull(setup.uiState.message, "the account has the last word")
-        assertEquals(listOf("cancel", "cancel"), restore.calls)
+        assertNull(data.uiState.message, "the account has the last word")
+        restore.cancelled = { throw IllegalStateException("storage") }
+        card()!!.actions.tap("Cancel restore")
+        test.runCurrent()
+        assertTrue(card()!!.actions.single().isEnabled, "it can be tried again")
+        assertEquals(listOf("cancel", "cancel", "cancel"), restore.calls)
     }
 
     @Test
     fun theNoticeNamesWhatStayed() {
-        fun text(vararg sections: DeviceSection) = SetupText.notice(SyncNotice("n", SyncNotice.Kind.RESTORE_KEPT, sections.sumOf { it.flag })).second
+        fun text(vararg sections: DeviceSection) = NoticeText.notice(SyncNotice("n", SyncNotice.Kind.RESTORE_KEPT, sections.sumOf { it.flag })).second
         assertEquals("Your newer task draft stays as it was, because you changed it after confirming the restore.", text(DeviceSection.DRAFT))
         assertEquals("Your collapsed categories stay as they were, because you changed them after confirming the restore.", text(DeviceSection.COLLAPSED))
         assertEquals(
@@ -409,7 +389,7 @@ class RestoreScreensTest {
     // ---- Log out ----
 
     @Test
-    fun aLogoutNamesTheUnfinishedWorkFirst() = profile { test ->
+    fun aLogoutNamesTheUnfinishedWorkFirst() = signedIn { test ->
         engine(test, OFFLINE, pending = 1)
         sync.waiting = WaitingChanges(pending = 1, restoreId = "one")
         sync.work = UnfinishedWork.RESTORE
@@ -430,8 +410,9 @@ class RestoreScreensTest {
         val asked = assertNotNull(accounts.uiState.logout)
         assertEquals(LogoutStep.ASKING to LogoutProblem.RESTORE_UNCLEAR, asked.step to asked.problem)
         assertNotNull(logoutOf(accounts, null)).let { shown ->
-            assertTrue(LogoutText.RESTORE_DISCARDED in shown.lines + listOfNotNull(shown.afterLost), "$shown")
-            assertFalse("Sync now" in shown.actions.labels)
+            assertEquals(listOf(LogoutText.RESTORE_UNCLEAR), shown.lines)
+            assertEquals(LogoutText.LOSES, shown.afterLost)
+            assertEquals(listOf("Log out and lose them", "Cancel"), shown.actions.labels, "nothing can be sent before the restore has ended")
         }
 
         // Once it has ended, the usual question follows.

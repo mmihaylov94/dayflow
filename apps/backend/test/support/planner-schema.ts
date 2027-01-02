@@ -44,7 +44,8 @@ export const PLANNER_PROPERTIES = `
   ALTER TABLE account_sync
     ADD CONSTRAINT account_sync_last_revision_check CHECK (last_revision >= 0),
     ADD CONSTRAINT account_sync_data_generation_check CHECK (data_generation >= 1),
-    ADD CONSTRAINT account_sync_pruned_through_check CHECK (pruned_through >= 0 AND pruned_through <= last_revision);
+    ADD CONSTRAINT account_sync_pruned_through_check CHECK (pruned_through >= 0 AND pruned_through <= last_revision),
+    ADD CONSTRAINT account_sync_min_protocol_check CHECK (min_protocol >= 1);
   ALTER TABLE sync_processed_ops
     ADD CONSTRAINT sync_processed_ops_request_hash_check CHECK (octet_length(request_hash) = 32),
     ADD CONSTRAINT sync_processed_ops_revision_check CHECK (revision IS NULL OR revision > 0),

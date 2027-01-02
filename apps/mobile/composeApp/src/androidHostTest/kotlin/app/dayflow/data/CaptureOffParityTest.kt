@@ -16,7 +16,8 @@ import org.robolectric.RobolectricTestRunner
  * With capture off, schema 16 behaves as phase 1 (schema 15) did: the golden file was recorded by this very test on the
  * phase 1 commit (4878125), before the writer, the triggers and the deterministic ids existed. It holds the rows every
  * step of [runPlannerScenario] wrote (SQLite's `total_changes()` on the writer connection, which also counts rows
- * written by triggers and to device-local tables) and every row at the end, with random ids masked.
+ * written by triggers and to device-local tables) and every row at the end, with random ids masked. A column that a later
+ * version added is compared only when it has another value than its default.
  */
 @RunWith(RobolectricTestRunner::class)
 class CaptureOffParityTest {
@@ -36,6 +37,8 @@ class CaptureOffParityTest {
         val columns = rawRows("PRAGMA table_info($table)").map { it[1]!! }
         rawRows("SELECT * FROM $table").map { row ->
             columns.zip(row).filterNot { (column, _) -> table == "categories" && column.endsWith("_at") }
+                // Columns that later versions added; no step sets one, so each must still have its default.
+                .filterNot { (column, value) -> LATER[table].orEmpty().let { column in it && it[column] == value } }
                 .joinToString(", ", "$table: ") { (column, value) -> "$column=${value?.replace(UUID, "#")}" }
         }.sorted()
     }
@@ -72,6 +75,7 @@ class CaptureOffParityTest {
     }
 
     private companion object {
+        val LATER = SyncSchema.tables.associate { it.table to it.added }
         val UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
         val TABLES = listOf(
             "tasks", "task_series", "task_checklist_items", "series_checklist_items", "lists", "list_items", "categories", "goals",

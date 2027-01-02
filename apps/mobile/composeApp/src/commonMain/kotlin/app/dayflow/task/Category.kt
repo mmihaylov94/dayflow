@@ -178,7 +178,8 @@ enum class CategoryIcon(val key: String, val group: CategoryIconGroup) {
 }
 
 /**
- * The fixed color vocabulary of a category's icon tint (post-v2 smoke fixes, schema v14; 32 colors since V2.1, D-188),
+ * The named colors of a category's icon tint (post-v2 smoke fixes, schema v14; 32 colors since V2.1, D-188), which are what
+ * [CategoryPaint.Named] can hold,
  * persisted by [key] and declared in picker order (by hue, then the earth and neutral tones). The eight original keys
  * (`plum`, `blue`, `teal`, `green`, `amber`, `coral`, `violet`, `slate`) keep their keys and tints. Every category the
  * user creates, every category of an upgraded install and every category restored from a format 1 or 2 backup gets
@@ -234,14 +235,14 @@ enum class CategoryColor(val key: String) {
 /**
  * One user-managed category, as the single catalog ([app.dayflow.data.CategoryOperations.observeCategories]) lists it:
  * [name] is trimmed, [position] is its 0-based place in the catalog order (display, grouping and sort order).
- * [colorKey] is the stored color key as is: a restored file may carry a key that is not in the vocabulary, which renders
- * as [CategoryColor.DEFAULT] ([color]) and is kept until the user picks a color (AC3.10). [iconKey] is the stored icon
+ * [colorKey] is the stored color key as is: a restored file may carry a key that is neither a name nor a custom color, which
+ * renders as Plum ([paint]) and is kept until the user picks a color (AC3.10). [iconKey] is the stored icon
  * key as is, under the same rule (repair R1 M1): [icon] is what renders ([CategoryIcon.fromKey] of [iconKey], so an
  * unknown key renders as [CategoryIcon.DEFAULT]), and the key is kept until the user picks an icon. Construct it with a
  * known [icon] and leave [iconKey] to its default, or keep the two consistent.
  *
  * Tasks refer to a category by [id] only, so a rename or reorder never touches a task. A task whose id is not in the
- * catalog renders with [UNKNOWN_CATEGORY_NAME], [CategoryIcon.DEFAULT] and [CategoryColor.DEFAULT] and is never dropped
+ * catalog renders with [UNKNOWN_CATEGORY_NAME], [CategoryIcon.DEFAULT] and [CategoryPaint.DEFAULT] and is never dropped
  * (AC-CS14).
  */
 data class Category(
@@ -255,8 +256,8 @@ data class Category(
     /** The icon [iconKey] names when it is in the vocabulary, otherwise null (an unknown stored key). */
     val knownIcon: CategoryIcon? get() = CategoryIcon.knownOrNull(iconKey)
 
-    /** The rendered color: [colorKey] when it is in the vocabulary, otherwise [CategoryColor.DEFAULT]. */
-    val color: CategoryColor get() = CategoryColor.fromKey(colorKey)
+    /** The rendered color: what [colorKey] names, otherwise [CategoryPaint.DEFAULT]. */
+    val paint: CategoryPaint get() = CategoryPaint.parse(colorKey)
 }
 
 /** Inclusive category-name limit, in Unicode code points, measured after trimming (counted like the task title). */
@@ -310,8 +311,8 @@ fun List<Category>.categoryName(id: CategoryId): String = categoryOf(id)?.name ?
 /** The icon of [id]: its catalog icon, or [CategoryIcon.DEFAULT] (AC-CS14). */
 fun List<Category>.categoryIcon(id: CategoryId): CategoryIcon = categoryOf(id)?.icon ?: CategoryIcon.DEFAULT
 
-/** The rendered color of [id]: its catalog color, or [CategoryColor.DEFAULT] (AC-CS14, AC3.4). */
-fun List<Category>.categoryColor(id: CategoryId): CategoryColor = categoryOf(id)?.color ?: CategoryColor.DEFAULT
+/** The rendered color of [id]: its catalog color, or [CategoryPaint.DEFAULT] (AC-CS14, AC3.4). */
+fun List<Category>.categoryPaint(id: CategoryId): CategoryPaint = categoryOf(id)?.paint ?: CategoryPaint.DEFAULT
 
 /**
  * The sort position of each category id in this catalog, for [taskDisplayOrder] and [taskReviewOrder]: its

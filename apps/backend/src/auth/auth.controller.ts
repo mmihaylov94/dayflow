@@ -1,9 +1,9 @@
 import type { ServerResponse } from 'node:http';
 
-import { Controller, Delete, Get, Header, Headers, HttpCode, Post, Res } from '@nestjs/common';
+import { Controller, Delete, Get, Header, Headers, HttpCode, Patch, Post, Res } from '@nestjs/common';
 
 import { AuthService } from './auth.service.js';
-import { JsonBody, recoveryBody, requestBody, responseBody, type ChangePassword, type ConfirmReset, type Email, type GoogleLink, type GoogleSignIn, type NonceRequest, type DeletionProof, type Register, type SignIn, type VerifyGoogle, type VerifyEmail } from './contract.js';
+import { JsonBody, recoveryBody, requestBody, responseBody, type ChangePassword, type ConfirmReset, type Email, type GoogleLink, type GoogleSignIn, type NonceRequest, type DeletionProof, type Register, type SignIn, type UpdateAccount, type VerifyGoogle, type VerifyEmail } from './contract.js';
 
 const passwordRecovery = recoveryBody('signIn');
 const googleAccepted = recoveryBody('googleSignIn');
@@ -13,6 +13,7 @@ const googleSignIn = responseBody('googleSignIn');
 const verified = responseBody('verifyEmail');
 const signedIn = responseBody('signIn');
 const account = responseBody('account');
+const updatedAccount = responseBody('updateAccount');
 const devices = responseBody('devices');
 
 @Controller('auth')
@@ -120,6 +121,12 @@ export class AuthController {
 @Controller('account')
 export class AccountController {
   constructor(private readonly auth: AuthService) {}
+
+  @Patch()
+  @Header('Cache-Control', 'no-store')
+  async updateAccount(@JsonBody(requestBody('updateAccount')) body: UpdateAccount, @Headers('authorization') authorization?: string) {
+    return updatedAccount(await this.auth.updateAccount(body, authorization));
+  }
 
   @Post('identities/google')
   @HttpCode(204)

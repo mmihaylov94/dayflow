@@ -42,6 +42,7 @@ import app.dayflow.task.TaskUnchanged
 import app.dayflow.task.TaskUpdated
 import app.dayflow.task.UnitRef
 import app.dayflow.task.canonicalUnit
+import app.dayflow.task.paint
 import app.dayflow.task.taskBaseline
 import app.dayflow.testing.TestCategories
 import app.dayflow.testing.today
@@ -509,13 +510,13 @@ class EditorMergeRepositoryTest {
         val categories = CategoryRepository(harness.database, harness.clock)
         val opened = TestCategories.EVENTS.let { c -> awaitMatching(categories.observeCategories()) { it.isNotEmpty() }.first { it.id == c.id } }
         val icon = CategoryIcon.entries.first { it != opened.icon }
-        val color = CategoryColor.entries.first { it != opened.color }
+        val color = CategoryColor.entries.map { it.paint }.first { it != opened.paint }
         categories.updateCategory(opened.id, "Theirs", null, null)
         val saved = assertIs<CategoryWriteResult.Saved>(categories.updateCategory(opened.id, opened.name, icon, null, EditContext(opened))).category
         assertEquals(listOf<Any>("Theirs", icon, opened.colorKey), listOf<Any>(saved.name, saved.icon, saved.colorKey))
         categories.updateCategory(opened.id, "Theirs", null, color)
         val asked = assertIs<CategoryWriteResult.Conflicts>(
-            categories.updateCategory(opened.id, "Mine", CategoryIcon.entries.last { it != icon && it != opened.icon }, CategoryColor.entries.last { it != color && it != opened.color }, EditContext(opened)),
+            categories.updateCategory(opened.id, "Mine", CategoryIcon.entries.last { it != icon && it != opened.icon }, CategoryColor.entries.map { it.paint }.last { it != color && it != opened.paint }, EditContext(opened)),
         )
         assertEquals(listOf(EditUnit.NAME, EditUnit.ICON, EditUnit.COLOR), asked.units.map { it.ref.unit })
     }

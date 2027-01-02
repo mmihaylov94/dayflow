@@ -74,6 +74,19 @@ class AndroidAccountWipe internal constructor(
         isCleared
     }
 
+    /** One transaction takes all the data, so there is nothing to go on with after a crash. The start of the app removes left copies. */
+    override suspend fun clearForeign(): Boolean = withContext(io) {
+        planner.awaitWrites()
+        var isCleared = false
+        try {
+            reminders.clearAll { planner.clear().also { isCleared = it } }
+        } catch (e: Exception) {
+            if (!isCleared) throw e
+        }
+        if (isCleared) copies.forEach { it.deleteRecursively() }
+        isCleared
+    }
+
     override suspend fun wipe() = withContext(io) {
         marker.begin()
         // Together, so that no check or local restore comes in between.
@@ -92,8 +105,7 @@ class AndroidAccountWipe internal constructor(
 }
 
 /**
- * The [AccountWipe] over the app's one [storage], [reminders], [credentials] and [restores], for the dev channel only; everyday
- * calls nothing of it. [reminders] and [credentials] must pause while a [LogoutMarker] is set.
+ * The [AccountWipe] over the app's one [storage], [reminders], [credentials] and [restores], for a build with accounts. [reminders] and [credentials] must pause while a [LogoutMarker] is set.
  */
 fun createAccountWipe(
     context: Context,

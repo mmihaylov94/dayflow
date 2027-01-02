@@ -7,6 +7,7 @@ import app.dayflow.task.CategoryColor
 import app.dayflow.task.CategoryIcon
 import app.dayflow.task.CategoryId
 import app.dayflow.task.TaskId
+import app.dayflow.task.paint
 import app.dayflow.task.searchKey
 import app.dayflow.testing.TestClock
 import java.io.File
@@ -167,7 +168,7 @@ class TaskMigrationV14Test {
         )
         val catalog = CategoryRepository(database, clock).observeCategories().first()
         assertEquals(listOf("random", "work_tasks", garden, "fitness"), catalog.map { it.id.value }, "not reseeded, order kept")
-        assertTrue(catalog.all { it.color == CategoryColor.PLUM && it.colorKey == "plum" })
+        assertTrue(catalog.all { it.paint == CategoryColor.PLUM.paint && it.colorKey == "plum" })
         assertEquals(CategoryIcon.DEFAULT, catalog.single { it.id.value == "fitness" }.icon, "an unknown icon key still reads as Label")
         assertEquals(
             listOf(listOf<String?>("sparkles")),
@@ -181,13 +182,13 @@ class TaskMigrationV14Test {
     @Test
     fun editAfterUpgrade() = runTest {
         val (name, _, first) = upgraded()
-        val saved = CategoryRepository(first, clock).updateCategory(CategoryId(garden), "Градина", CategoryIcon.ECO, CategoryColor.GREEN)
+        val saved = CategoryRepository(first, clock).updateCategory(CategoryId(garden), "Градина", CategoryIcon.ECO, CategoryColor.GREEN.paint)
         assertIs<app.dayflow.task.CategoryWriteResult.Saved>(saved)
         databases.close(first)
 
         val reopened = databases.open(name)
         val garden = assertNotNull(CategoryRepository(reopened, clock).getCategory(CategoryId(garden)))
-        assertEquals(Triple("Градина", CategoryIcon.ECO, CategoryColor.GREEN), Triple(garden.name, garden.icon, garden.color))
+        assertEquals(Triple("Градина", CategoryIcon.ECO, CategoryColor.GREEN.paint), Triple(garden.name, garden.icon, garden.paint))
         assertEquals(2, garden.position)
     }
 

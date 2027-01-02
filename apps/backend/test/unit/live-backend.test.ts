@@ -357,7 +357,7 @@ test('the application runs on loopback with its test doubles, without the contro
     return { nonce, idToken: await actions.googleToken(persona, nonce) };
   };
   const first = await proof('user1');
-  assert.deepEqual(await google.verify(first, 'sign_in'), { sub: 'live-user1', email: 'user1@example.invalid', authoritative: false });
+  assert.deepEqual(await google.verify(first, 'sign_in'), { sub: 'live-user1', email: 'user1@example.invalid', name: null, authoritative: false });
   await assert.rejects(google.verify(first, 'sign_in'));
   assert.equal((await google.verify(await proof('workspace'), 'sign_in')).authoritative, true);
   await assert.rejects(async () => google.verify(await proof('unverified'), 'sign_in'));
@@ -473,7 +473,7 @@ test('the application answers controlled migration failures and drops one answer
     done.push(`open ${authorization}`);
     return { status: 201, body: { uploadId, mode: 'initial', maxChunkBytes: 4_194_304, expiresAt: '2030-01-01T00:00:00.000Z' } } as unknown as Awaited<ReturnType<MigrationUploads['open']>>;
   };
-  uploads.putChunk = async (_authorization, _uploadId, index) => {
+  uploads.putChunk = async (_authorization, _protocol, _uploadId, index) => {
     done.push('chunk');
     return { index, receivedChunks: 1 } as Awaited<ReturnType<MigrationUploads['putChunk']>>;
   };

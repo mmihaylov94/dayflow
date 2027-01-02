@@ -7,8 +7,8 @@ import kotlin.time.Instant
  * answers with an [AuthResult] and throws only on cancellation.
  */
 interface AuthApi {
-    /** Asks for a verification code. The answer never says whether one was sent. */
-    suspend fun register(email: String, password: String): AuthResult<Unit>
+    /** Asks for a verification code for a new account called [name]. The answer never says whether one was sent. */
+    suspend fun register(email: String, password: String, name: String): AuthResult<Unit>
 
     /** Activates a registration with its password and code; the answer is its first session. */
     suspend fun verifyEmail(email: String, password: String, code: String, installationId: String): AuthResult<Session>
@@ -40,6 +40,9 @@ interface AuthApi {
     // The operations below act on the signed-in account. Each may also answer SESSION_REVOKED or ACCOUNT_DELETED, which
     // end the session of [token]; INVALID_CREDENTIALS from [linkGoogle], [changePassword] or [requestDeletion] only refuses
     // the proof.
+
+    /** Gives the account its [name]. The server cleans it as [cleanName] does; the answer is the account with what it stored. */
+    suspend fun updateAccount(token: String, name: String): AuthResult<Account>
 
     /** The installations signed in to the account, this one included. */
     suspend fun devices(token: String): AuthResult<List<SignedInDevice>>
@@ -122,8 +125,8 @@ enum class AuthProblem(val code: String) {
 /** A verified session (HTTP 200 only). Not a data class, so `toString` never shows [token]. */
 class Session(val token: String, val accountId: String)
 
-/** The signed-in account. */
-class Account(val accountId: String, val email: String)
+/** The signed-in account. [name] is null while it has none, and from a server that knows no names. It never identifies anybody. */
+class Account(val accountId: String, val email: String, val name: String? = null)
 
 /** One installation with a live session. The contract gives no name, model or time for it. */
 data class SignedInDevice(val installationId: String, val isCurrent: Boolean)

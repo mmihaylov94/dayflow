@@ -10,7 +10,7 @@ import type { Devices, Login, Session } from './contract.js';
 import { DAY, lockEmail, lockInstallation, MINUTE, type Tx } from './storage.js';
 
 interface Principal {
-  identity: { accountId: string; email: string; passwordHash?: string };
+  identity: { accountId: string; email: string; displayName: string | null; passwordHash?: string };
   installationId: string;
 }
 
@@ -198,7 +198,7 @@ export class Sessions {
       include: { device: { include: { account: { include: { password: true } } } } },
     });
     if (!row) return this.rejected(tx, tokenHash);
-    const { id: accountId, email, password, purgeAt } = row.device.account;
+    const { id: accountId, email, displayName, password, purgeAt } = row.device.account;
     if (purgeAt) throw new ProblemException('account_deleted');
     const now = this.clock.now();
     if (email !== hint.email || row.expiresAt <= now || row.absoluteExpiresAt <= now) throw new ProblemException('session_revoked');
@@ -206,7 +206,7 @@ export class Sessions {
       const expiresAt = new Date(Math.min(now.getTime() + 60 * DAY, row.absoluteExpiresAt.getTime()));
       await tx.session.update({ where: { tokenHash }, data: { expiresAt, renewedAt: now } });
     }
-    return { identity: { accountId, email, passwordHash: password?.passwordHash }, installationId: row.installationId };
+    return { identity: { accountId, email, displayName, passwordHash: password?.passwordHash }, installationId: row.installationId };
   }
 
   async list(tx: Tx, { identity, installationId }: Principal): Promise<Devices> {

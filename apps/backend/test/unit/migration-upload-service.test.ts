@@ -57,11 +57,11 @@ function timedOut(script: Script) {
     warn: (entry: Record<string, unknown>) => warnings.push(entry), info: (entry: Record<string, unknown>) => infos.push(entry), error: () => undefined,
   } as unknown as Logger;
   const sessions = {
-    authenticateForSync: async () => ({ accountId: 'a1', installationId: 'd', account: { purgeAt: null, dataGeneration: 1, prunedThrough: 0n, lastRevision: 5n } }),
+    authenticateForSync: async () => ({ accountId: 'a1', installationId: 'd', account: { purgeAt: null, dataGeneration: 1, prunedThrough: 0n, lastRevision: 5n, minProtocol: 1 } }),
   } as unknown as Sessions;
   const statistics = { refresh: async () => { calls.push('analyze'); } } as unknown as PlannerStatistics;
   const uploads = new MigrationUploads(prisma, testConfig(), logger, {} as Planner, sessions, { now: () => new Date('2033-01-01T00:00:00Z') } as Clock, statistics);
-  return { run: () => uploads.commit(undefined, UPLOAD, 'req-1'), calls, warnings, infos };
+  return { run: () => uploads.commit(undefined, 1, UPLOAD, 'req-1'), calls, warnings, infos };
 }
 
 const busy = (reason: string) => (error: unknown) => {

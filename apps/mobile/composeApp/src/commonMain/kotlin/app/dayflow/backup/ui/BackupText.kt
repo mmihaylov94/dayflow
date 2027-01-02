@@ -2,6 +2,7 @@ package app.dayflow.backup.ui
 
 import app.dayflow.backup.BackupCounts
 import app.dayflow.backup.BackupProblem
+import app.dayflow.backup.DiscardedFile
 import app.dayflow.backup.ExportFailure
 import app.dayflow.backup.RestoreIntoAccount
 import app.dayflow.planner.PlannerText
@@ -32,9 +33,16 @@ object BackupText {
     const val EXPORT_TOO_LARGE_BODY = "This backup is too large to restore later, so it wasn't saved."
     const val TRY_AGAIN = "Try again"
 
+    /** A file was chosen for an export that was over by then. */
+    fun discarded(file: DiscardedFile): String = when (file) {
+        DiscardedFile.DELETED -> "No backup was saved. Export it again."
+        DiscardedFile.EMPTY -> "No backup was saved. If the file you chose is empty, you can delete it."
+        DiscardedFile.KEPT -> "No backup was saved. The file you chose wasn't changed."
+    }
+
     /** The copy that Dayflow made by itself before the device joined an account (V3-17). */
-    const val SAVED_COPY_HEADING = "Backup made before sync"
-    const val SAVED_COPY_BODY = "Dayflow saved this device's data before it joined your account. The copy stays here until you log out."
+    const val SAVED_COPY_HEADING = "Tasks from before you signed in"
+    const val SAVED_COPY_BODY = "Dayflow kept a copy of what was on this device. It stays here until you log out."
     const val SAVED_COPY_ACTION = "Export it"
 
     const val RESTORE_HEADING = "Restore"

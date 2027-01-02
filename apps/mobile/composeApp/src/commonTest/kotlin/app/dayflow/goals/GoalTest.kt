@@ -1,7 +1,7 @@
 package app.dayflow.goals
 
 import app.dayflow.goals.ui.GoalsText
-import app.dayflow.goals.ui.goalKindLabelsFit
+import app.dayflow.goals.ui.segmentLabelsFit
 import app.dayflow.testing.testGoal
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -118,8 +118,8 @@ class GoalTest {
         val labels = listOf(GoalsText.NUMERIC, GoalsText.LINKED_TASKS)
         val tenPerLetter = { word: String -> word.length * 10f }
 
-        assertTrue(goalKindLabelsFit(labels, segmentWidth = 90f, measure = tenPerLetter), "\"Completed\" is 90: wraps between words")
-        assertFalse(goalKindLabelsFit(labels, segmentWidth = 89f, measure = tenPerLetter), "a word would break: stacked rows")
-        assertFalse(goalKindLabelsFit(labels, segmentWidth = 0f, measure = tenPerLetter))
+        assertTrue(segmentLabelsFit(labels, segmentWidth = 90f, measure = tenPerLetter), "\"Completed\" is 90: wraps between words")
+        assertFalse(segmentLabelsFit(labels, segmentWidth = 89f, measure = tenPerLetter), "a word would break: stacked rows")
+        assertFalse(segmentLabelsFit(labels, segmentWidth = 0f, measure = tenPerLetter))
     }
 }

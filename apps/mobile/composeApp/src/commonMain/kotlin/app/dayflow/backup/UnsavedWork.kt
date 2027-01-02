@@ -43,13 +43,25 @@ interface OpenEditor {
 
     /** Writes the draft now and waits for that write. A caller that stops waiting does not stop it. */
     suspend fun store(): DraftFlush
+
+    /**
+     * Keeps what was typed for the time in which nobody may open the planner. Then the planner goes, so this may store more than
+     * [store], which holds a replacement back until the user has decided about the text.
+     */
+    suspend fun keep(): DraftFlush = store()
 }
 
 /**
  * A goal, list or category form for whoever is about to replace the planner's data. It has no stored draft, so what was
  * changed in it holds the replacement back until the user saves or discards it. One that is being saved is waited for.
+ *
+ * [keepForm] stores the form for a planner that is taken down, where there is a place for it ([OpenEditor.keep]).
  */
-internal class OpenForm(private val isChanged: () -> Boolean, private val isSaving: () -> Boolean) : OpenEditor {
+internal class OpenForm(
+    private val isChanged: () -> Boolean,
+    private val isSaving: () -> Boolean,
+    private val keepForm: (suspend () -> DraftFlush)? = null,
+) : OpenEditor {
     override val hasUnstoredText: Boolean get() = isChanged()
 
     /** Its text would go without a word: a save that is on its way is refused by itself. */
@@ -60,6 +72,8 @@ internal class OpenForm(private val isChanged: () -> Boolean, private val isSavi
         isSaving() -> DraftFlush.SUPERSEDED
         else -> DraftFlush.FAILED
     }
+
+    override suspend fun keep(): DraftFlush = keepForm?.invoke() ?: store()
 }
 
 /** Rolls back a replacement that would take with it what the user has just typed or changed. */
@@ -80,6 +94,22 @@ internal class UnsavedWork(
      * stored too. A write that failed is not repeated here. Never from inside a transaction, which the writes need.
      */
     suspend fun settle(): DraftFlush = withTimeoutOrNull(limit()) { storeAll() } ?: DraftFlush.TIMED_OUT
+
+    /**
+     * Before the planner is taken down because nobody may open it now: as [settle], with what [OpenEditor.keep] keeps. Only when
+     * [DraftFlush.isStored] nothing typed is lost with the planner. It is covered by then, so nothing more is typed.
+     */
+    suspend fun settleForGate(): DraftFlush = withTimeoutOrNull(limit()) { keepAll() } ?: DraftFlush.TIMED_OUT
+
+    private suspend fun keepAll(): DraftFlush {
+        while (true) {
+            val kept = editors.keepDrafts()
+            if (kept == DraftFlush.FAILED || kept == DraftFlush.CANCELLED) return kept
+            epoch.awaitWrites()
+            if (kept.isStored) return kept
+            yield()
+        }
+    }
 
     private suspend fun storeAll(): DraftFlush {
         while (true) {

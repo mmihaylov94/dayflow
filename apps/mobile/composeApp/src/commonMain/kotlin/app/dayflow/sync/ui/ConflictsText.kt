@@ -28,16 +28,19 @@ sealed interface ConflictsAlert {
 }
 
 /**
- * The words of the sync conflicts and notices (V3-16, copied from the prototype). Codes, rules, units and change types are
+ * The words of the conflicting changes and their notices (V3-16, copied from the prototype). Codes, rules, units and change types are
  * only ever looked up here: one that this version does not know gets general words, never its own name.
  */
 object ConflictsText {
-    const val TITLE = "Sync conflicts"
-    const val ENTRY_TITLE = "Sync conflict"
+    const val TITLE = "Conflicting changes"
+    const val ENTRY_TITLE = "Conflicting change"
+
+    /** The row on Profile that opens them. */
+    const val REVIEW = "Review conflicting changes"
     const val INTRO = "These changes couldn't be combined. Nothing is lost until you choose."
-    const val NONE = "No conflicts. When something changes on two devices at once and Dayflow can't combine it, it appears here."
+    const val NONE = "Nothing to decide. When something changes on two devices at once and Dayflow can't combine it, it appears here."
     const val LOADING = "Loading…"
-    const val LOAD_FAILED = "Couldn't load your conflicts."
+    const val LOAD_FAILED = "Couldn't load the changes."
     const val TRY_AGAIN = "Try again"
     const val NOTICES = "Notices"
     const val NOTICES_BODY = "Dayflow already took care of these."
@@ -63,11 +66,11 @@ object ConflictsText {
     internal const val FROM_HERE = "From this device"
     internal const val IN_ACCOUNT = "In your account"
 
-    /** The Sync conflicts row's detail, for example "2 conflicts to decide · 1 notice"; null when there is nothing to show. */
+    /** The detail of the [REVIEW] row, for example "2 changes to decide · 1 notice"; null when there is nothing to show. */
     fun summary(counts: ConflictCounts): String? {
         if (counts.conflicts == 0 && counts.notices == 0) return null
         return listOfNotNull(
-            if (counts.conflicts == 0) "No conflicts" else "${count(counts.conflicts, "conflict")} to decide",
+            "${count(counts.conflicts, "change")} to decide".takeIf { counts.conflicts > 0 },
             count(counts.notices, "notice").takeIf { counts.notices > 0 },
         ).joinToString(" · ")
     }
@@ -115,6 +118,10 @@ object ConflictsText {
         "color" -> "Color"
         "measure" -> "Type and target"
         "current_hundredths" -> "Current value"
+        "status" -> "Status"
+        "description" -> "Description"
+        "dates" -> "Dates"
+        "plan" -> "Plan"
         "link" -> if (item == ConflictItem.LIST_ITEM) "Check mark or planned task" else "Link"
         "task_id" -> "Task"
         "list_id" -> "List"
@@ -138,6 +145,8 @@ object ConflictsText {
         "G1" -> "A target has to be above zero, and a whole number when the goal counts completed tasks."
         "G2" -> "The current value can't be below zero or that high."
         "G3" -> "The unit is too long or empty."
+        "G4" -> "A goal can't change to or from Outcome, and only an outcome has a status, a description, a plan and dates."
+        "G5" -> "The start date can't be after the target date."
         "C1" -> "Subtasks need a task that shows subtasks, not notes."
         "C2" -> "What it belongs to was deleted."
         "C3" -> "A list item can't be checked and planned as a task at once, and a task can belong to only one item."
@@ -173,7 +182,7 @@ object ConflictsText {
         ConflictKind.ENDED -> "It's after the end of its repeat"
         ConflictKind.INVALID -> when {
             details.code == UNREADABLE_ENTRY -> "Dayflow can't read this change"
-            details.isTooLarge -> "This change is too large to sync"
+            details.isTooLarge -> "This change is too large for your account"
             else -> "Your account didn't accept this change"
         }
         ConflictKind.NOTICE -> notice(details)
@@ -224,9 +233,9 @@ object ConflictsText {
             ConflictKind.INVALID -> when {
                 details.code == UNREADABLE_ENTRY ->
                     "Dayflow can't show this change. A newer version of the app may be able to. If you don't need it, you can discard it."
-                details.isTooLarge -> "This change is too large to sync, so it's only on this device. Everything else keeps syncing. " +
-                    "Dayflow tries again when you tap Sync now and after an update."
-                else -> "Your account didn't accept this change, and trying again won't help. Everything else keeps syncing."
+                details.isTooLarge -> "This change is too large for your account, so it's only on this device. Everything else is fine. " +
+                    "Dayflow tries again after an update."
+                else -> "Your account didn't accept this change, and trying again won't help. Everything else is fine."
             }
             ConflictKind.NOTICE -> ""
         }
@@ -337,7 +346,7 @@ object ConflictsText {
             if (details.kind == ConflictKind.NOTICE) "This changed again on another device. Check it and choose again."
             else "This changed again on another device. Check both versions and choose again."
         ConflictsAlert.Busy ->
-            "Dayflow is syncing this change right now, so it can't be discarded yet. Try again when the sync has finished. If you're offline, connect first."
+            "Dayflow is saving this change to your account right now, so it can't be discarded yet. Try again in a moment. If you're offline, connect first."
         ConflictsAlert.RowMissing -> "Something this needs no longer exists, so nothing was changed. ${wayOut(details)}"
         is ConflictsAlert.Refused ->
             "This doesn't fit what you have now, so nothing was changed. " + (alert.rule?.let { "${rule(it)} " } ?: "") +

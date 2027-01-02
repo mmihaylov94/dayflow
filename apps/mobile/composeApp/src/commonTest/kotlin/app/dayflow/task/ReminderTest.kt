@@ -232,11 +232,11 @@ class ReminderTest {
     private val missedByAlarm = task("late", "2026-12-08T10:00") // two hours before now (UTC)
 
     @Test
-    fun onlyBootTimeZoneAndTimeChangesDeliverAMissedReminder() {
+    fun onlyBootTimeChangesAndASignInDeliverAMissedReminder() {
         val delivering = ReconcileReason.entries.filter { it.deliversMissed }
 
         assertEquals(
-            setOf(ReconcileReason.Boot, ReconcileReason.TimeZoneChanged, ReconcileReason.TimeChanged),
+            setOf(ReconcileReason.Boot, ReconcileReason.TimeZoneChanged, ReconcileReason.TimeChanged, ReconcileReason.SignedIn),
             delivering.toSet(),
         )
         delivering.forEach { reason ->

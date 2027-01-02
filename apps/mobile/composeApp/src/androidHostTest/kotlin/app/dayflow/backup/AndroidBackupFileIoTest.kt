@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
@@ -109,6 +110,42 @@ class AndroidBackupFileIoTest {
             check(!isBroken) { "synthetic" }
             return MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(size)) }
         }
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+    }
+
+    /** A document that the system has just made for an export that is over, or an old file that the user chose to replace. */
+    @Test
+    fun onlyAnEmptyDocumentIsDeleted() = runBlocking<Unit> {
+        val authority = "app.dayflow.test.documents"
+        val provider = Robolectric.setupContentProvider(DocumentProvider::class.java, authority)
+        suspend fun discard(content: String?, canDelete: Boolean = true): DiscardedFile {
+            provider.canDelete = canDelete
+            provider.deleted.clear()
+            val uri = Uri.parse("content://$authority/document/backup")
+            shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { content?.byteInputStream() ?: throw IllegalStateException("gone") }
+            return io.deleteIfEmpty(BackupFileHandle(uri.toString())).also {
+                assertEquals(if (it == DiscardedFile.DELETED) listOf("document/backup") else emptyList(), provider.deleted.toList())
+            }
+        }
+        assertEquals(DiscardedFile.DELETED, discard(""))
+        assertEquals(DiscardedFile.KEPT, discard("x"))
+        assertEquals(DiscardedFile.EMPTY, discard("", canDelete = false))
+        assertEquals(DiscardedFile.EMPTY, discard(null), "nothing is known of it, so nothing is deleted")
+    }
+
+    class DocumentProvider : ContentProvider() {
+        var canDelete = true
+        val deleted = ArrayList<String>()
+        override fun onCreate() = true
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            check(canDelete && method == "android:deleteDocument") { "synthetic" }
+            deleted += checkNotNull(extras?.getParcelable("uri", Uri::class.java)?.path).trim('/')
+            return Bundle()
+        }
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, order: String?): Cursor? = null
         override fun getType(uri: Uri): String? = null
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
         override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0

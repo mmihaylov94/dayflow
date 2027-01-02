@@ -10,7 +10,9 @@ import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.bootstrap.PlannerGate
 import app.dayflow.task.countCodePoints
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -18,9 +20,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -34,22 +38,36 @@ private val EMAIL_SHAPE = Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")
 private val FIRST_CHECK_WAIT = 30.seconds
 private val LONGEST_CHECK_WAIT = 1.hours
 
+/** The waits between two tries to read what is stored (AC12). */
+private val FIRST_READ_WAIT = 5.seconds
+private val LONGEST_READ_WAIT = 5.minutes
+
+/** How long the neutral page stays before it says that the account could not be read. */
+private val READING_LIMIT = 10.seconds
+
+/** How long a caller without a screen waits for the server's word about the session. */
+private val CONFIRM_LIMIT = 15.seconds
+
 /**
- * The account of this installation and the open account page (V3-14, dev only). One per process, so a rotation keeps the
+ * The account of this installation and the open account page (V3-14). One per process, so a rotation keeps the
  * page; [scope] must be confined to the main thread, and every method is called there.
  *
  * - Only a verified session (HTTP 200) signs in, and only after it is stored.
  * - While a session is stored, nobody else can sign in; what can be done is on the account's own pages ([openAccount]),
  *   [logOut] and [signOut].
- * - A device whose session ended still belongs to its account: another account ID is refused until Sign out, and every
- *   account is while the device's own cannot be read.
+ * - A device whose session ended still belongs to its account: another account ID is refused until Log out, and every
+ *   account is while nothing tells which one the device's own is.
+ * - A session that cannot be read now is read again until it can. Meanwhile it has not ended.
  * - One request at a time. Leaving a page cancels its request, and a late answer changes nothing.
- * - The planner waits only on a device without any data of its own, until [sync] has fetched the account's ([gate]). Without
- *   [sync] it never waits.
+ * - The planner is open only to the account that its data belongs to or is on its way into ([gate]). Without [sync] it is
+ *   always open.
  * - [sync] runs after every change of the stored session, and a session it finds refused is checked here until the server
  *   has said what became of it, so both ways end in the same state.
- * - An ended session, a deleted account and a refused one remove nothing. Only [confirmLogout] and a deletion requested here
- *   do, through [wipe]. Without [wipe] nothing here removes any data, and logging out only ends the session.
+ * - An ended session, a deleted account and a refused one remove nothing. Only [confirmLogout], [removeForeignData] and a
+ *   deletion requested here do, through [wipe]. Without [wipe] nothing here removes any data, and logging out only ends the
+ *   session.
+ *
+ * [onSession] hears of a session that was stored here (true) or has ended or left (false), once that is stored.
  */
 class AccountController(
     private val api: AuthApi,
@@ -61,6 +79,7 @@ class AccountController(
     private val sync: AccountSync? = null,
     private val wipe: AccountWipe? = null,
     private val signInMethods: SignInMethodStore? = null,
+    private val onSession: (isSignedIn: Boolean) -> Unit = {},
 ) {
     private val removal = AccountRemoval(api, bindings, sync, wipe, scope)
 
@@ -76,14 +95,20 @@ class AccountController(
     /** The last run asked for here ended without a result, and nothing says why ([AccountSync.run]). */
     private var hasStalled by mutableStateOf(false)
 
-    /** The first synchronization has just opened the planner; true until [onOpenedShown]. */
-    var hasJustOpened by mutableStateOf(false)
-        private set
+    private var session by mutableStateOf<StoredSession?>(null)
 
-    private var session: StoredSession? = null
-
-    /** The account this device belongs to while no session is stored, if it is known; see [isOwnerUnreadable]. */
+    /** The account this device belongs to while no session is known, if it is known; see [isOwnerUnreadable]. */
     private var owner: String? = null
+
+    /** The account that a stored sign-in names which cannot be read now. */
+    private var unreadAccount: String? = null
+
+    /** Reads what is stored again until that works. */
+    private var reading: Job? = null
+
+    /** The account could not be read for [READING_LIMIT]; it is still tried again. */
+    var hasReadingFailed by mutableStateOf(false)
+        private set
 
     /** The open page's request. */
     private var request: Job? = null
@@ -131,20 +156,55 @@ class AccountController(
         if (sync != null) scope.launch { sync.state.collect(::onSyncState) }
     }
 
-    /** What the app shows in place of the planner. */
+    /**
+     * What the app shows in place of the planner. It follows from what is stored, never from a connection. What [sync] said
+     * counts for a session only when it was computed for that one's account.
+     */
     val gate: PlannerGate
         get() {
             // The page that asked for the removal is not in front of the planner any more, and what is typed now would go too.
             heldGate?.let { return if (isLeft) PlannerGate.LOADING else it }
             if (sync == null) return PlannerGate.OPEN
             val known = syncState ?: return PlannerGate.LOADING
-            return when {
-                known.isPlannerReady -> PlannerGate.OPEN
-                uiState.status == AccountStatus.Loading -> PlannerGate.LOADING
-                uiState.status is AccountStatus.SignedIn -> PlannerGate.PREPARING
-                else -> PlannerGate.SIGN_IN
+            return when (uiState.status) {
+                AccountStatus.Loading -> PlannerGate.LOADING
+                // The device is bound, or its data is the account's that the sign-in names: a failed read closes nothing (AC12).
+                is AccountStatus.Unreadable -> {
+                    if (known.access == PlannerAccess.READY || known.isOpenFor(unreadAccount)) PlannerGate.OPEN else PlannerGate.LOADING
+                }
+                is AccountStatus.SignedIn -> when {
+                    known.accountId == session?.accountId -> when (known.access) {
+                        PlannerAccess.READY -> PlannerGate.OPEN
+                        PlannerAccess.DOWNLOADING -> PlannerGate.PREPARING
+                        PlannerAccess.QUESTION -> PlannerGate.QUESTION
+                        PlannerAccess.FOREIGN -> PlannerGate.FOREIGN
+                        PlannerAccess.UNKNOWN -> PlannerGate.LOADING
+                    }
+                    // The sign-in could be read again, and its own state is still on the way: its owner's planner stays open.
+                    known.accountId == null && known.isOpenFor(session?.accountId) -> PlannerGate.OPEN
+                    // There was no data to ask about, so the account's comes next. This page has a way on if that does not begin.
+                    known.accountId == null && known.access == PlannerAccess.UNKNOWN -> PlannerGate.PREPARING
+                    else -> PlannerGate.LOADING
+                }
+                AccountStatus.NotSignedIn, is AccountStatus.Ended, is AccountStatus.Deleted -> PlannerGate.SIGN_IN
             }
         }
+
+    /** Of what was computed without a session: the data is [account]'s, whose planner it opens. */
+    private fun AccountSyncState.isOpenFor(account: String?): Boolean =
+        account != null && dataOwner == account && (access == PlannerAccess.READY || opensForOwner)
+
+    /** The account whose planner this device has or gets, as far as it is known. */
+    val accountId: String? get() = session?.accountId ?: owner
+
+    /**
+     * Whose planner is open, for what is saved of it. Unlike [accountId] it is also known while the stored sign-in cannot be read.
+     * Null where the planner belongs to no account.
+     */
+    val plannerAccount: String? get() = if (sync == null) null else session?.accountId ?: syncState?.dataOwner
+
+    /** Whoever signs in now gets the tasks on this device, which belong to nobody yet. The first page says so. */
+    val joinsDeviceData: Boolean get() = uiState.status == AccountStatus.NotSignedIn && syncState?.hasUnclaimedData == true
 
     /** While a run asked for here goes on, the failure of the one before it is history. A page without a run offers a way on. */
     val firstSync: FirstSyncStep
@@ -160,8 +220,15 @@ class AccountController(
     /** What the first synchronization has downloaded so far. */
     val firstSyncItems: Int get() = syncState?.items ?: 0
 
-    /** This device has data of its own that belongs to no account, and stays as it is. */
-    val hasUnboundData: Boolean get() = syncState?.let { it.isPlannerReady && !it.isBound } ?: false
+    /** Why this device's data is not in its account yet; null while nothing stands in the way. */
+    val setupFailure: SetupFailure? get() = syncState?.setupFailure.takeIf { gate == PlannerGate.OPEN }
+
+    /** There is a planner on this device that is not known to be another account's than [accountId]'s. */
+    val holdsData: Boolean
+        get() = !isForeign && syncState?.access.let { it != null && it != PlannerAccess.UNKNOWN && it != PlannerAccess.DOWNLOADING }
+
+    /** What is on this device belongs to another account than the one that is, or was, signed in (AC13). */
+    private val isForeign: Boolean get() = syncState?.dataOwner.let { it != null && accountId != null && it != accountId }
 
     /** This device's data belongs to an account. */
     val isBound: Boolean get() = syncState?.isBound ?: false
@@ -169,10 +236,7 @@ class AccountController(
     /** What the user is told about synchronization; null until it is known, and always without synchronization. */
     val overview: SyncOverview? get() = syncState?.overview
 
-    /** A run asked for here goes on, which [overview] shows only once it has begun. */
-    val isSyncAsked: Boolean get() = runs > 0
-
-    /** The device belongs to an account that nothing readable names. */
+    /** The device belongs to an account that nothing names any more. */
     private val isOwnerUnreadable: Boolean get() = (uiState.status as? AccountStatus.Ended)?.isAccountReadable == false
 
     private suspend fun load() {
@@ -188,19 +252,62 @@ class AccountController(
         val binding = attempt { bindings.read() }
         val status = if (credential is StoredCredential.Active) {
             session = credential.session
-            AccountStatus.SignedIn(credential.session.email)
+            signedIn(credential.session)
         } else {
             findOwner(credential, binding)
         }
         val method = if (status == AccountStatus.NotSignedIn) null else signInMethods?.let { attempt { it.load() } }
         uiState = uiState.copy(status = status, signInMethod = method)
+        if (status is AccountStatus.Unreadable) readAgain(FIRST_READ_WAIT)
         if (isRemoved && status == AccountStatus.NotSignedIn) show(AccountForm(AccountPage.WELCOME, info = AccountInfo.LOGGED_OUT))
         if (mustAsk) {
             askAgain(LogoutProblem.UNFINISHED)
             heldGate = null
         }
         // The app's own run at the start saw no session while the mark was there.
-        if (isWaiting || mustAsk) synchronize(SyncTrigger.START)
+        if ((isWaiting || mustAsk) && status !is AccountStatus.Unreadable) synchronize(SyncTrigger.START)
+    }
+
+    /** Reads what is stored again after [wait], and then until that works. */
+    private fun readAgain(wait: Duration) {
+        reading?.cancel()
+        hasReadingFailed = false
+        reading = scope.launch {
+            launch {
+                delay(READING_LIMIT)
+                hasReadingFailed = true
+            }
+            delay(wait)
+            var next = FIRST_READ_WAIT
+            while (!read()) {
+                delay(next)
+                next = minOf(next * 2, LONGEST_READ_WAIT)
+            }
+            coroutineContext.cancelChildren()
+            hasReadingFailed = false
+        }
+    }
+
+    /** Returns whether there is nothing left to read. */
+    private suspend fun read(): Boolean {
+        if (uiState.status !is AccountStatus.Unreadable) return true
+        val credential = storedCredential()
+        // A removal that goes on needs no answer any more.
+        if (isExiting || uiState.status !is AccountStatus.Unreadable) return uiState.status !is AccountStatus.Unreadable
+        if (credential is StoredCredential.Unreadable) return false
+        val binding = attempt { bindings.read() }
+        val status = if (credential is StoredCredential.Active) signedIn(credential.session) else findOwner(credential, binding)
+        session = (credential as? StoredCredential.Active)?.session
+        attempt { sync?.settle() }
+        uiState = uiState.copy(status = status, signInMethod = uiState.signInMethod.takeUnless { status == AccountStatus.NotSignedIn })
+        if (session == null) onSession(false)
+        synchronize(SyncTrigger.MANUAL)
+        return true
+    }
+
+    /** Try again, and each time the app comes to the front: a read that failed is repeated at once. */
+    fun retryReading() {
+        if (uiState.status is AccountStatus.Unreadable) readAgain(Duration.ZERO)
     }
 
     /**
@@ -223,7 +330,8 @@ class AccountController(
         }
         if (isRemoved) {
             signInMethods?.let { attempt { it.save(null) } }
-            if (sync != null) syncState = AccountSyncState(isPlannerReady = false, isBound = false)
+            forgetGoogleChoice()
+            if (sync != null) syncState = AccountSyncState(accountId = null, access = PlannerAccess.UNKNOWN, isBound = false)
         }
         uiState = uiState.copy(isSigningOut = false, logout = null)
         return isRemoved
@@ -271,7 +379,6 @@ class AccountController(
     private fun onSyncState(state: AccountSyncState) {
         val before = syncState
         syncState = state
-        if (before?.isPlannerReady == false && state.isPlannerReady && session != null) hasJustOpened = true
         if (!state.isSessionRefused) confirmedToken = null
         else if (before?.isSessionRefused != true) checkSession()
     }
@@ -283,30 +390,28 @@ class AccountController(
         synchronize(SyncTrigger.MANUAL)
     }
 
-    /** Sync now. Its result is [overview]. */
-    fun syncNow() {
-        if (!isBound || session == null || runs > 0 || isExiting) return
-        synchronize(SyncTrigger.MANUAL)
-    }
-
-    fun onOpenedShown() {
-        hasJustOpened = false
-    }
-
     /** What is stored. A store that fails may still hold an account. */
     private suspend fun storedCredential(): StoredCredential =
-        attempt { store.load() } ?: StoredCredential.Ended(accountId = null, email = null, deleted = false)
+        attempt { store.load() } ?: StoredCredential.Unreadable(accountId = null, email = null)
 
-    /** Sets [owner] from what is stored, while no session is held, and returns the status that follows. */
+    private fun signedIn(session: StoredSession, isOffline: Boolean = false) = AccountStatus.SignedIn(session.email, isOffline, session.name)
+
+    /**
+     * Sets [owner] from what is stored, while no session is held, and returns the status that follows. Data without a binding
+     * also names its owner, which counts only where somebody was signed in: after a logout anybody may sign in.
+     */
     private fun findOwner(credential: StoredCredential, binding: AccountBinding?): AccountStatus {
         val (storedId, storedEmail) = when (credential) {
             is StoredCredential.Active -> credential.session.accountId to credential.session.email
             is StoredCredential.Ended -> credential.accountId to credential.email
+            is StoredCredential.Unreadable -> credential.accountId to credential.email
             StoredCredential.None -> null to null
         }
         val email = storedEmail ?: binding?.email
-        owner = storedId ?: binding?.accountId
+        unreadAccount = storedId.takeIf { credential is StoredCredential.Unreadable }
+        owner = storedId ?: binding?.accountId ?: binding?.dataOwner.takeIf { credential != StoredCredential.None }
         return when {
+            credential is StoredCredential.Unreadable -> AccountStatus.Unreadable(email)
             owner == null && credential == StoredCredential.None -> AccountStatus.NotSignedIn
             owner == null -> AccountStatus.Ended(email = null, isAccountReadable = false)
             credential is StoredCredential.Ended && credential.deleted -> AccountStatus.Deleted(email)
@@ -316,7 +421,7 @@ class AccountController(
 
     // ---- The account ----
 
-    /** Asks the server for the account, each time the account card opens. Without an answer the session stays. */
+    /** Asks the server for the account, its email and its name, each time Profile opens. Without an answer all of it stays. */
     fun refresh() {
         if (refreshing?.isActive == true || uiState.isSigningOut) return
         refreshing = scope.launch { askForAccount() }
@@ -338,6 +443,19 @@ class AccountController(
         }
     }
 
+    /**
+     * For a caller without a screen, after a run whose session was refused: waits, for a short time, until the server has said
+     * what became of it and that is stored.
+     */
+    suspend fun confirmSession() {
+        withTimeoutOrNull(CONFIRM_LIMIT) {
+            loading.join()
+            // A run is also refused for other reasons, which say nothing about the session.
+            if (sync?.state?.first()?.isSessionRefused != true) return@withTimeoutOrNull
+            scope.launch { askForAccount() }.join()
+        }
+    }
+
     /** Ending the session is under way, which no other answer about it may disturb. */
     private val isExiting: Boolean get() = uiState.isSigningOut || uiState.form?.progress?.isBinding == true
 
@@ -354,7 +472,7 @@ class AccountController(
             is AuthResult.Ok -> {
                 // The account is as before, so a deletion that got no answer has not happened.
                 unclearDeletion = null
-                if (answer.value.accountId == current.accountId) adoptEmail(current, answer.value.email)
+                if (answer.value.accountId == current.accountId) adopt(current, answer.value)
                 // The refusal was about an earlier session or came from somewhere on the way, and holds back every later run.
                 if (syncState?.isSessionRefused == true && confirmedToken != current.token) {
                     confirmedToken = current.token
@@ -362,7 +480,7 @@ class AccountController(
                 }
                 return true
             }
-            AuthResult.Offline -> uiState = uiState.copy(status = AccountStatus.SignedIn(current.email, isOffline = true))
+            AuthResult.Offline -> uiState = uiState.copy(status = signedIn(current, isOffline = true))
             is AuthResult.Problem -> when (answer.problem) {
                 AuthProblem.ACCOUNT_DELETED -> {
                     onAccountDeleted(current)
@@ -372,19 +490,20 @@ class AccountController(
                     endSession(current, deleted = false)
                     return true
                 }
-                else -> uiState = uiState.copy(status = AccountStatus.SignedIn(current.email))
+                else -> uiState = uiState.copy(status = signedIn(current))
             }
-            AuthResult.Unexpected -> uiState = uiState.copy(status = AccountStatus.SignedIn(current.email))
+            AuthResult.Unexpected -> uiState = uiState.copy(status = signedIn(current))
         }
         return false
     }
 
-    private suspend fun adoptEmail(current: StoredSession, email: String) {
-        uiState = uiState.copy(status = AccountStatus.SignedIn(email))
-        if (email == current.email) return
-        val updated = StoredSession(current.token, current.accountId, email)
+    /** Shows and keeps the email and the name of [account], which is the session's. */
+    private suspend fun adopt(current: StoredSession, account: Account) {
+        val updated = StoredSession(current.token, current.accountId, account.email, account.name)
+        uiState = uiState.copy(status = signedIn(updated))
+        if (account.email == current.email && account.name == current.name) return
         session = updated
-        // Not stored: the email is asked for again next time.
+        // Not stored: both are asked for again next time.
         attempt { store.save(updated, current.accountId) }
     }
 
@@ -418,77 +537,79 @@ class AccountController(
         withContext(NonCancellable) {
             attempt { store.end(current, deleted) }
             if (deleted) attempt { sync?.dropSetup() }
+            onSession(false)
             synchronize(SyncTrigger.MANUAL)
         }
     }
 
     // ---- Leaving ----
 
+    /** This device knows an account that it can leave. */
     private val mayExit: Boolean
         get() = !isExiting && !isCommitting && uiState.status != AccountStatus.Loading && uiState.status != AccountStatus.NotSignedIn
 
-    /** This device knows an account that it can leave. */
-    val canLogOut: Boolean get() = mayExit
-
     /**
-     * Ends the session on the server if it can be reached and forgets it on this device, without a question, because nothing
-     * is removed: for a first synchronization that has not finished, which is given up, and for data that never joined the
-     * account. Where the account's data is on this device, it is [logOut].
+     * "Use a different account": ends the session on the server if it can be reached and forgets it on this device, without a
+     * question, because nothing is removed. The tasks here stay their owner's; while it is asked whose they are, they have
+     * none afterwards. Where the account's data is on this device, it is [logOut].
      */
     fun signOut() {
         if (!mayExit) return
-        if (wipe != null && syncState?.isBound == true) return logOut()
-        endHere()
+        if (wipe != null && isBound && !isForeign) return logOut()
+        endHere(asked = null)
     }
 
     /**
-     * [isAgreed]: the user has read that the account may already hold this device's data. [isSettled]: what became of an
-     * upload of it was known a moment ago. Whether the data stays is decided by what is stored when nothing can change it any
-     * more ([AccountSync.leave]).
+     * Whether the data stays is decided by what is stored when nothing can change it any more ([AccountSync.leave]). [asked]
+     * is the question that was answered, which stays open until this has ended.
      */
-    private fun endHere(isAgreed: Boolean = false, isSettled: Boolean = false) {
+    private fun endHere(asked: LogoutState?) {
         refreshing?.cancel()
         leave()
-        uiState = uiState.copy(isSigningOut = true, notice = null, logout = null)
+        uiState = uiState.copy(isSigningOut = true, notice = null, logout = asked?.copy(step = LogoutStep.REMOVING, problem = null))
         scope.launch {
-            if (!isAgreed && !isSettled && askAboutUnfinished()) {
-                uiState = uiState.copy(isSigningOut = false)
-                return@launch
-            }
-            var isEnded = true
-            val outcome = forget(isAgreed) { isEnded = session?.let { removal.revoke(it.token) } ?: true }
-            uiState = uiState.copy(isSigningOut = false)
-            when {
-                outcome == null -> onExitFailed()
-                outcome == LeaveOutcome.BOUND -> logOut()
-                outcome == LeaveOutcome.UNCLEAR -> askAboutUpload(LogoutProblem.UPLOAD_UNCLEAR)
-                !isEnded -> announce(AccountMessage.Kind.SIGNED_OUT_OFFLINE)
-                // It speaks of the tasks on this device, and a closed planner has none.
-                gate == PlannerGate.OPEN -> announce(AccountMessage.Kind.SIGNED_OUT)
+            // What is on its way into the account stops. The data stays here and its owner's, whatever has arrived there.
+            if (sync != null && attempt { sync.unfinished() } == UnfinishedWork.SETUP) attempt { sync.endSetup() }
+            val outcome = forget { session?.let { removal.revoke(it.token) } }
+            uiState = uiState.copy(isSigningOut = false, logout = null)
+            when (outcome) {
+                LeaveOutcome.LEFT -> if (asked != null && mayEnter) show(AccountForm(AccountPage.WELCOME, info = AccountInfo.LOGGED_OUT))
+                LeaveOutcome.BOUND -> logOut()
+                null -> onExitFailed()
             }
         }
     }
 
     /** Ends the session with [endSession], forgets the credentials and keeps the data. Null when it failed; the credentials are then still there. */
-    private suspend fun forget(isAgreed: Boolean, endSession: suspend () -> Unit): LeaveOutcome? {
+    private suspend fun forget(endSession: suspend () -> Unit): LeaveOutcome? {
         val clear: suspend () -> Unit = {
             endSession()
             store.clear()
         }
         val outcome = attempt {
-            if (sync != null) sync.leave(isAgreed, { !removal.removesData() }, clear) else LeaveOutcome.LEFT.also { clear() }
+            if (sync != null) sync.leave({ isForeign || !removal.removesData() }, clear) else LeaveOutcome.LEFT.also { clear() }
         }
         if (outcome != LeaveOutcome.LEFT) return outcome
-        signInMethods?.let { attempt { it.save(null) } }
-        session = null
-        unclearDeletion = null
+        onAccountLeft()
         uiState = uiState.copy(status = findOwner(StoredCredential.None, attempt { bindings.read() }), signInMethod = null)
         synchronize(SyncTrigger.MANUAL)
         return outcome
     }
 
-    private fun askAboutUpload(problem: LogoutProblem) {
-        uiState = uiState.copy(logout = LogoutState(LogoutStep.ASKING, removesData = false, problem = problem))
+    /** Nothing of the account is stored any more. */
+    private suspend fun onAccountLeft() {
+        signInMethods?.let { attempt { it.save(null) } }
+        session = null
+        unclearDeletion = null
+        missed = null
+        reading?.cancel()
+        forgetGoogleChoice()
+        onSession(false)
+    }
+
+    /** Nobody waits for the system's answer. */
+    private fun forgetGoogleChoice() {
+        scope.launch { attempt { google.forgetChoice() } }
     }
 
     private fun onExitFailed() {
@@ -499,7 +620,7 @@ class AccountController(
 
     /**
      * Log out: sends the last changes for at most [LAST_SYNC_LIMIT], then asks ([LogoutState]). Nothing is removed before
-     * [confirmLogout]. While it asks, this is Sync now.
+     * [confirmLogout]. While it asks, this sends them again and then asks anew.
      */
     fun logOut() {
         val open = uiState.logout
@@ -507,7 +628,7 @@ class AccountController(
         leave()
         uiState = uiState.copy(logout = open?.copy(step = LogoutStep.SYNCING, problem = null) ?: LogoutState(LogoutStep.SYNCING))
         isSyncSkipped = false
-        leaving = scope.launch { if (!askAboutUnfinished()) syncAndAsk() }
+        leaving = scope.launch { if (!askAboutRestore()) syncAndAsk() }
     }
 
     private suspend fun syncAndAsk() {
@@ -517,15 +638,15 @@ class AccountController(
         if (local == null) announce(AccountMessage.Kind.SIGN_OUT_FAILED)
     }
 
-    /** Says what has to end before a logout, if anything does. It ends only with [continueLogout]. */
-    private suspend fun askAboutUnfinished(): Boolean {
-        val work = attempt { sync?.unfinished() } ?: return false
-        uiState = uiState.copy(logout = LogoutState(LogoutStep.UNFINISHED, removesData = work == UnfinishedWork.RESTORE, unfinished = work))
+    /** Says that a restore has to end before a logout, if there is one. It ends only with [continueLogout]. */
+    private suspend fun askAboutRestore(): Boolean {
+        if (attempt { sync?.unfinished() } != UnfinishedWork.RESTORE) return false
+        uiState = uiState.copy(logout = LogoutState(LogoutStep.UNFINISHED))
         return true
     }
 
     /**
-     * Goes on after [LogoutStep.UNFINISHED]: ends the work with the server's help, for a short time. Without an answer the
+     * Goes on after [LogoutStep.UNFINISHED]: ends the restore with the server's help, for a short time. Without an answer the
      * user has to agree that nobody knows what the account holds.
      */
     fun continueLogout() {
@@ -534,20 +655,13 @@ class AccountController(
         uiState = uiState.copy(logout = asked.copy(step = LogoutStep.RESOLVING))
         isSyncSkipped = false
         leaving = scope.launch {
-            if (asked.unfinished == UnfinishedWork.SETUP) {
-                var exit: SetupExit? = null
-                skippable { exit = attempt { sync.endSetup() } }
-                if (exit != null && exit != SetupExit.UNCLEAR) return@launch endHere(isSettled = true)
-                askAboutUpload(LogoutProblem.UPLOAD_UNCLEAR)
+            skippable { attempt { sync.endRestore() } }
+            // What is stored decides, because a skipped request can have had its answer.
+            if (removal.look()?.waiting?.restoreId == null) {
+                uiState = uiState.copy(logout = LogoutState(LogoutStep.SYNCING))
+                syncAndAsk()
             } else {
-                skippable { attempt { sync.endRestore() } }
-                // What is stored decides, because a skipped request can have had its answer.
-                if (removal.look()?.waiting?.restoreId == null) {
-                    uiState = uiState.copy(logout = LogoutState(LogoutStep.SYNCING))
-                    syncAndAsk()
-                } else {
-                    askAgain(LogoutProblem.RESTORE_UNCLEAR)
-                }
+                askAgain(LogoutProblem.RESTORE_UNCLEAR)
             }
         }
     }
@@ -563,7 +677,7 @@ class AccountController(
         }
     }
 
-    /** Asks at once instead of waiting for the sync, or for the answer about unfinished work. */
+    /** Asks at once instead of waiting for the sync, or for the answer about a restore. */
     fun skipLogoutSync() {
         val step = uiState.logout?.step
         if (step != LogoutStep.SYNCING && step != LogoutStep.RESOLVING) return
@@ -576,9 +690,8 @@ class AccountController(
         val step = uiState.logout?.step ?: return
         if (step == LogoutStep.REMOVING || step == LogoutStep.FAILED) return
         leaving?.cancel()
-        // Asking the server has stopped the upload or the restore.
-        val problem = uiState.logout?.problem
-        if (step == LogoutStep.RESOLVING || problem == LogoutProblem.UPLOAD_UNCLEAR || problem == LogoutProblem.RESTORE_UNCLEAR) synchronize(SyncTrigger.MANUAL)
+        // Asking the server has stopped the restore.
+        if (step == LogoutStep.RESOLVING || uiState.logout?.problem == LogoutProblem.RESTORE_UNCLEAR) synchronize(SyncTrigger.MANUAL)
         uiState = uiState.copy(logout = null)
     }
 
@@ -597,7 +710,7 @@ class AccountController(
                 retryRemoval?.complete(Unit)
             }
             LogoutStep.ASKING -> if (!asked.removesData) {
-                endHere(isAgreed = asked.problem == LogoutProblem.UPLOAD_UNCLEAR)
+                endHere(asked)
             } else {
                 beginRemoval()
                 uiState = uiState.copy(logout = asked.copy(step = LogoutStep.REMOVING, problem = null))
@@ -644,17 +757,36 @@ class AccountController(
 
     /** The device is as new; [form] says why. */
     private suspend fun onRemoved(form: AccountForm) {
-        signInMethods?.let { attempt { it.save(null) } }
-        session = null
-        unclearDeletion = null
-        missed = null
+        onAccountLeft()
         val status = findOwner(storedCredential(), attempt { bindings.read() })
         // Not yet told by [sync], and the planner must not show again before it is.
-        if (sync != null) syncState = AccountSyncState(isPlannerReady = false, isBound = false)
-        hasJustOpened = false
+        if (sync != null) syncState = AccountSyncState(accountId = null, access = PlannerAccess.UNKNOWN, isBound = false)
         heldGate = null
         uiState = AccountUiState(status = status, form = form, message = uiState.message)
         synchronize(SyncTrigger.MANUAL)
+    }
+
+    /**
+     * Takes the data of another account off this device, which the user has agreed to lose, whatever of it waits. The session
+     * stays, and its account's planner comes next. Nothing was removed when it fails.
+     */
+    fun removeForeignData() {
+        val sync = sync ?: return
+        val wipe = wipe ?: return
+        if (gate != PlannerGate.FOREIGN || isExiting) return
+        heldGate = PlannerGate.FOREIGN
+        refreshing?.cancel()
+        uiState = uiState.copy(isSigningOut = true, foreignRemoval = ForeignRemoval.RUNNING)
+        scope.launch {
+            val isRemoved = attempt { sync.removeForeignData(wipe::clearForeign) } == true
+            // Not yet told by [sync].
+            if (isRemoved && syncState?.access == PlannerAccess.FOREIGN) {
+                syncState = AccountSyncState(accountId = null, access = PlannerAccess.UNKNOWN, isBound = false)
+            }
+            uiState = uiState.copy(isSigningOut = false, foreignRemoval = ForeignRemoval.FAILED.takeUnless { isRemoved })
+            heldGate = null
+            synchronize(SyncTrigger.MANUAL)
+        }
     }
 
     private fun announce(kind: AccountMessage.Kind) {
@@ -683,12 +815,13 @@ class AccountController(
     private val email: String?
         get() = when (val status = uiState.status) {
             is AccountStatus.SignedIn -> status.email
+            is AccountStatus.Unreadable -> status.email
             is AccountStatus.Ended -> status.email
             is AccountStatus.Deleted -> status.email
             AccountStatus.Loading, AccountStatus.NotSignedIn -> null
         }
 
-    /** Opens the first page from the account card, also in place of an open Log out question. */
+    /** Opens the first page, which a closed planner also shows without this, in place of an open Log out question. */
     fun open() {
         cancelLogout()
         if (!mayEnter) return
@@ -709,7 +842,7 @@ class AccountController(
         if (!mayUse(page)) return
         if (page == AccountPage.ADD_GOOGLE && uiState.signInMethod == SignInMethod.GOOGLE) return
         if (page == AccountPage.CHANGE_PASSWORD && !canChangePassword) return
-        show(AccountForm(page, email = email.orEmpty()))
+        show(AccountForm(page, email = email.orEmpty(), name = session?.name.orEmpty()))
         if (page == AccountPage.DEVICES) checkDevices()
         if (page == AccountPage.DELETE) request = scope.launch { showWaiting() }
     }
@@ -737,7 +870,7 @@ class AccountController(
 
     /** Moves to [page], keeping the email and Google's unexpired challenges. */
     fun goTo(page: AccountPage) {
-        val form = uiState.form ?: return
+        val form = openForm() ?: return
         if (form.progress != null) return
         when {
             page == AccountPage.DELETE_PROOF -> if (form.page == AccountPage.DELETE) proveDeletion(form)
@@ -756,7 +889,7 @@ class AccountController(
         if (form.progress?.isBinding == true) return
         val to = when (form.page) {
             AccountPage.WELCOME, AccountPage.DELETION, AccountPage.ACCOUNT, AccountPage.DELETED -> return leave()
-            AccountPage.METHODS, AccountPage.DEVICES, AccountPage.DELETE -> return showAccountPage(AccountPage.ACCOUNT)
+            AccountPage.NAME, AccountPage.METHODS, AccountPage.DEVICES, AccountPage.DELETE -> return showAccountPage(AccountPage.ACCOUNT)
             AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD -> return showAccountPage(AccountPage.METHODS)
             AccountPage.DELETE_PROOF -> return showAccountPage(AccountPage.DELETE)
             AccountPage.REGISTER, AccountPage.SIGN_IN -> AccountPage.WELCOME
@@ -804,13 +937,18 @@ class AccountController(
         uiState = uiState.copy(form = form.copy(focus = form.focus ?: form.firstEmptyField()))
     }
 
-    private fun AccountForm.next(page: AccountPage) = AccountForm(page, email = email, challenges = challenges)
+    /** The open page. In front of a closed planner the first one shows without having been opened. */
+    private fun openForm(): AccountForm? =
+        uiState.form ?: if (mayEnter && gate == PlannerGate.SIGN_IN) AccountForm(AccountPage.WELCOME, email = email.orEmpty()).also(::show) else null
+
+    private fun AccountForm.next(page: AccountPage) = AccountForm(page, email = email, name = name, challenges = challenges)
 
     private fun AccountForm.firstEmptyField(): AccountField? =
         if (alert != null || info != null) null
         else fields().firstOrNull { text(it).isEmpty() }
 
     private fun AccountForm.text(field: AccountField) = when (field) {
+        AccountField.NAME -> name
         AccountField.EMAIL -> email
         AccountField.PASSWORD -> password
         AccountField.CODE -> code
@@ -818,7 +956,9 @@ class AccountController(
     }
 
     private fun AccountForm.fields(): List<AccountField> = when (page) {
-        AccountPage.REGISTER, AccountPage.SIGN_IN -> listOf(AccountField.EMAIL, AccountField.PASSWORD)
+        AccountPage.REGISTER -> listOf(AccountField.NAME, AccountField.EMAIL, AccountField.PASSWORD)
+        AccountPage.SIGN_IN -> listOf(AccountField.EMAIL, AccountField.PASSWORD)
+        AccountPage.NAME -> listOf(AccountField.NAME)
         AccountPage.CODE -> listOf(AccountField.CODE)
         AccountPage.FORGOT -> listOf(AccountField.EMAIL)
         AccountPage.NEW_PASSWORD -> listOf(AccountField.CODE, AccountField.PASSWORD)
@@ -842,6 +982,8 @@ class AccountController(
     private fun enter(field: AccountField, change: AccountForm.() -> AccountForm) = edit {
         if (progress != null) this else change().let { it.copy(errors = it.errors - field) }
     }
+
+    fun setName(value: String) = enter(AccountField.NAME) { copy(name = value.take(NAME_MAX_LENGTH * 2)) }
 
     fun setEmail(value: String) = enter(AccountField.EMAIL) { copy(email = value.take(EMAIL_MAX_LENGTH)) }
 
@@ -881,14 +1023,17 @@ class AccountController(
     fun submit() {
         val form = uiState.form ?: return
         if (!mayUse(form.page) || !form.canSend || form.fields().isEmpty() && form.page != AccountPage.DELETE_PROOF) return
-        val sent = if (form.page.needsSession) form else form.copy(email = form.email.trim().lowercase())
+        val sent = form.copy(
+            name = cleanName(form.name), email = if (form.page.needsSession) form.email else form.email.trim().lowercase(),
+        )
         val errors = fieldErrors(sent)
         if (errors.isNotEmpty()) {
-            edit { copy(email = sent.email, errors = errors, alert = null, info = null, focus = fields().first { it in errors }) }
+            edit { copy(name = sent.name, email = sent.email, errors = errors, alert = null, info = null, focus = fields().first { it in errors }) }
             return
         }
-        edit { copy(email = sent.email) }
+        edit { copy(name = sent.name, email = sent.email) }
         when (form.page) {
+            AccountPage.NAME -> send(AccountProgress.SAVING_NAME) { saveName(sent) }
             AccountPage.REGISTER -> send(AccountProgress.REGISTERING) { register(sent) }
             AccountPage.CODE -> send(AccountProgress.CHECKING_CODE) { if (sent.isGoogleCode) verifyGoogle(sent) else verifyEmail(sent) }
             AccountPage.SIGN_IN -> send(AccountProgress.SIGNING_IN) { signIn(sent) }
@@ -906,6 +1051,11 @@ class AccountController(
     private fun fieldErrors(form: AccountForm): Map<AccountField, AccountFieldError> = buildMap {
         for (field in form.fields()) {
             val error = when (field) {
+                AccountField.NAME -> when {
+                    form.name.isEmpty() -> AccountFieldError.NAME_MISSING
+                    countCodePoints(form.name) > NAME_MAX_LENGTH -> AccountFieldError.NAME_LONG
+                    else -> null
+                }
                 AccountField.EMAIL -> when {
                     form.email.isEmpty() -> AccountFieldError.EMAIL_MISSING
                     !EMAIL_SHAPE.matches(form.email) -> AccountFieldError.EMAIL_INVALID
@@ -979,7 +1129,7 @@ class AccountController(
     }
 
     private suspend fun register(form: AccountForm) =
-        when (val answer = answer { api.register(form.email, form.password) }) {
+        when (val answer = answer { api.register(form.email, form.password, form.name) }) {
             // The password is needed again with the code, so it stays in memory until then.
             is AuthResult.Ok -> replace(form.next(AccountPage.CODE).copy(password = form.password))
             else -> fail(answer)
@@ -1015,7 +1165,7 @@ class AccountController(
 
     /** Google sign-in from the first page, or for a new mailbox code from the code page. */
     fun continueWithGoogle() {
-        val form = uiState.form ?: return
+        val form = openForm() ?: return
         val again = form.page == AccountPage.CODE && form.isGoogleCode
         if (!mayEnter || !form.canSend || !(again || form.page == AccountPage.WELCOME)) return
         proveWithGoogle(api::googleNonce, if (again) AccountInfo.GOOGLE_CANCELLED_KEEPS_CODE else AccountInfo.GOOGLE_CANCELLED) { proof ->
@@ -1113,6 +1263,17 @@ class AccountController(
 
     // ---- The signed-in account ----
 
+    private suspend fun saveName(form: AccountForm) {
+        val current = session ?: return
+        when (val answer = answer { api.updateAccount(current.token, form.name) }) {
+            is AuthResult.Ok -> {
+                if (answer.value.accountId == current.accountId) adopt(current, answer.value)
+                replace(AccountForm(AccountPage.ACCOUNT, email = email.orEmpty(), info = AccountInfo.NAME_SAVED))
+            }
+            else -> fail(answer)
+        }
+    }
+
     /** Counts the devices again, on [AccountPage.DEVICES]. */
     fun checkDevices() {
         val current = session ?: return
@@ -1165,22 +1326,20 @@ class AccountController(
 
     // ---- Deleting the account ----
 
-    /** Counts what a deletion would lose here, on [AccountPage.DELETE]. */
+    /**
+     * Saves what waits, for at most [LAST_SYNC_LIMIT], then counts what a deletion would lose here, on [AccountPage.DELETE]. Until
+     * then nothing may be agreed to. What a restore gives up cannot be saved before it has ended.
+     */
     private suspend fun showWaiting() {
-        val local = answer { removal.look() } ?: return fail(AuthResult.Unexpected)
-        edit { copy(progress = null, waiting = local.waiting, removesData = local.removesData, unfinished = local.unfinished) }
+        val first = answer { removal.look() } ?: return fail(AuthResult.Unexpected)
+        if (!first.removesData || first.waiting.pending == 0 || first.waiting.restoreId != null) return show(first)
+        edit { copy(progress = AccountProgress.SAVING_CHANGES, removesData = true, unfinished = first.unfinished) }
+        syncBriefly()
+        show(answer { removal.look() } ?: return fail(AuthResult.Unexpected))
     }
 
-    /** Sync now, on [AccountPage.DELETE], for at most [LAST_SYNC_LIMIT]. */
-    fun syncBeforeDeletion() {
-        val form = uiState.form ?: return
-        if (form.page != AccountPage.DELETE || !form.removesData) return
-        // Until it is counted again, nothing may be agreed to.
-        send(AccountProgress.SYNCING) {
-            edit { copy(waiting = null) }
-            syncBriefly()
-            showWaiting()
-        }
+    private fun show(local: LocalAccount) = edit {
+        copy(progress = null, waiting = local.waiting, removesData = local.removesData, unfinished = local.unfinished)
     }
 
     /** Continue, once [form] shows what waits. It starts with the way this device signed in, or a code, which every account can use. */
@@ -1285,7 +1444,7 @@ class AccountController(
         } else if (attempt { sync?.dropSetup(); bindings.read() }?.state == BindingState.NONE) {
             uiState = uiState.copy(isSigningOut = true, notice = null)
             // The server has ended the session already.
-            val isForgotten = forget(isAgreed = true) {} == LeaveOutcome.LEFT
+            val isForgotten = forget {} == LeaveOutcome.LEFT
             uiState = uiState.copy(isSigningOut = false)
             if (isForgotten) {
                 uiState = uiState.copy(form = done)
@@ -1315,11 +1474,6 @@ class AccountController(
         currentCoroutineContext().ensureActive()
         if (acceptance == Acceptance.SIGNED_IN) return
         val form = uiState.form ?: return
-        // Another account, on a device whose own is being deleted: what can be done is on Profile.
-        if (uiState.status is AccountStatus.Deleted) {
-            uiState = uiState.copy(form = null)
-            return
-        }
         // Google's choice is on the first page, also after its mailbox code; the other one asks for a password.
         val back = if (method == SignInMethod.GOOGLE) AccountPage.WELCOME else AccountPage.SIGN_IN
         replace(form.next(back))
@@ -1328,7 +1482,9 @@ class AccountController(
     private suspend fun commit(verified: Session, method: SignInMethod): Acceptance {
         val binding = attempt { bindings.read() }
         // What failed at the start may be readable by now.
-        if (isOwnerUnreadable) uiState = uiState.copy(status = findOwner(storedCredential(), binding))
+        if (isOwnerUnreadable) {
+            storedCredential().takeUnless { it is StoredCredential.Unreadable }?.let { uiState = uiState.copy(status = findOwner(it, binding)) }
+        }
         val owners = listOfNotNull(owner, binding?.accountId)
         val refusal = when {
             owners.any { it != verified.accountId } -> AccountNotice.REFUSED
@@ -1349,14 +1505,19 @@ class AccountController(
             uiState = uiState.copy(notice = AccountNotice.UNSAVED)
             return Acceptance.UNSAVED
         }
+        // Only who has read it has agreed that the tasks on this device join this account.
+        val agreed = verified.accountId.takeIf { joinsDeviceData }
         session = stored
         unclearDeletion = null
         missed = null
         hasStalled = false
         waiting?.cancel()
-        uiState = uiState.copy(status = AccountStatus.SignedIn(email = null), notice = null, form = null, logout = null, signInMethod = method)
-        // The first synchronization has its own words when it is done.
-        if (gate == PlannerGate.OPEN) announce(AccountMessage.Kind.SIGNED_IN)
+        uiState = uiState.copy(
+            status = AccountStatus.SignedIn(email = null), notice = null, form = null, logout = null, signInMethod = method, foreignRemoval = null,
+        )
+        // Without this write the question is asked instead, and a run tries the rest again.
+        attempt { sync?.settle(agreed) }
+        onSession(true)
         refresh()
         signInMethods?.let { attempt { it.save(method) } }
         attempt { bindings.recordInstallation(store.installationId()) }
@@ -1419,6 +1580,8 @@ class AccountController(
                     else -> AccountAlert.UNEXPECTED
                 }
                 AuthProblem.INVALID -> when {
+                    "displayName" in answer.fields && form != null && AccountField.NAME in form.fields() ->
+                        return failField(AccountField.NAME, AccountFieldError.NAME_LONG)
                     "email" in answer.fields && form != null && AccountField.EMAIL in form.fields() ->
                         return failField(AccountField.EMAIL, AccountFieldError.EMAIL_INVALID)
                     // A password shorter than any account's is refused as malformed, which here means wrong.

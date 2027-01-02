@@ -4,7 +4,9 @@ import app.dayflow.data.GroupKind
 import app.dayflow.data.TestDatabases
 import app.dayflow.data.WriteIntent
 import app.dayflow.data.WriteOrigin
+import app.dayflow.sync.RowKey
 import app.dayflow.sync.SyncEntity.CATEGORY
+import app.dayflow.sync.SyncEntity.GOAL as GOAL_ENTITY
 import app.dayflow.sync.SyncEntity.TASK
 import app.dayflow.sync.SyncEntity.TASK_ITEM
 import app.dayflow.sync.SyncEntity.TASK_SERIES
@@ -12,6 +14,7 @@ import app.dayflow.sync.conflict.ConflictKind
 import app.dayflow.sync.conflict.IntendedChange
 import app.dayflow.sync.rows.BUY
 import app.dayflow.sync.rows.CHECKLIST_TASK
+import app.dayflow.sync.rows.GOAL
 import app.dayflow.sync.rows.NOTES_TASK
 import app.dayflow.sync.rows.SERIES
 import app.dayflow.sync.rows.SUBTASK
@@ -24,6 +27,7 @@ import app.dayflow.sync.rows.live
 import app.dayflow.sync.rows.values
 import app.dayflow.sync.rules.number
 import app.dayflow.sync.rules.text
+import app.dayflow.sync.wire.ChangeResult
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -305,6 +309,59 @@ class GroupResultTest {
         deleteGarden("fallbackId")
         push()
         assertEquals(listOf("category_replaced" to task), entries().map { it.code to it.key })
+    }
+
+    // Goal deletes (M16).
+
+    private suspend fun PushScene.deleteGoal(vararg linked: RowKey) = planner.write(intent = intent(GroupKind.DELETE)) {
+        linked.forEach { edit(it, "goal_id" to null) }
+        delete(GOAL)
+    }
+
+    /** The server names the links as rewritten, but this device removed them itself. */
+    @Test
+    fun theLinksOfAGoalDeletedHereAreNoNews() = databases.push {
+        account.edit(NOTES_TASK, "goal_id" to GOAL.id)
+        pull()
+        // The second link was not sent yet.
+        planner.edit(CHECKLIST_TASK, "goal_id" to GOAL.id)
+        deleteGoal(NOTES_TASK, CHECKLIST_TASK)
+        val batch = device.freeze()
+        val answer = answer(batch)
+        assertEquals(setOf(NOTES_TASK, CHECKLIST_TASK), answer.results.filterIsInstance<ChangeResult.Group>().flatMap { it.adjustments }.map { it.key }.toSet())
+        apply(batch, answer)
+        assertEquals(emptyList(), entries())
+        assertConverged()
+        listOf(NOTES_TASK, CHECKLIST_TASK).forEach { assertNull(planner.value(it, "goal_id")) }
+        assertQuiet()
+    }
+
+    @Test
+    fun aTaskNotSeenHereKeepsTheNoticeOfADeletedGoal() = databases.push {
+        account.edit(NOTES_TASK, "goal_id" to GOAL.id)
+        pull()
+        account.commit(live(task, 0, "goal_id" to GOAL.id))
+        deleteGoal(NOTES_TASK)
+        push()
+        assertEquals(listOf(ConflictKind.NOTICE, "goal_deleted", task), entry().let { listOf(it.kind, it.code, it.key) })
+        assertConverged()
+        assertNull(planner.value(task, "goal_id"))
+    }
+
+    /** The goal of the link was deleted elsewhere. That this device deletes another goal in the same batch changes nothing. */
+    @Test
+    fun aGoalDeletedElsewhereIsNews() = databases.push {
+        val other = key(GOAL_ENTITY, 112)
+        account.commit(live(other, 0, "name" to "Other"))
+        account.edit(NOTES_TASK, "goal_id" to GOAL.id)
+        pull()
+        account.commit(gone(other, 0))
+        planner.edit(CHECKLIST_TASK, "goal_id" to other.id)
+        deleteGoal(NOTES_TASK)
+        pushAll()
+        assertEquals(listOf(ConflictKind.NOTICE, "goal_deleted", CHECKLIST_TASK), entry().let { listOf(it.kind, it.code, it.key) })
+        assertConverged()
+        assertNull(planner.value(CHECKLIST_TASK, "goal_id"))
     }
 
     // Links (M17).

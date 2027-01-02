@@ -107,12 +107,17 @@ internal fun backoffMillis(attempt: Int, random: Double): Long {
     return full - (full / 5 * random).toLong()
 }
 
-/** The state after a failure at [now]. The server's own wish is the least it waits. */
-internal fun SyncRuntime.afterFailure(verdict: Verdict.Retry, now: Long, random: Double): SyncRuntime {
-    val attempts = attempt.coerceAtMost(1_000) + 1
+/**
+ * The state after a failure at [now]. The server's own wish is the least it waits. [isOffline]: the device had no network, which
+ * says nothing about the server. Such failures count only until the next one, so they never lengthen a wait (AS2).
+ */
+internal fun SyncRuntime.afterFailure(verdict: Verdict.Retry, now: Long, random: Double, isOffline: Boolean = false): SyncRuntime {
+    val counted = if (offline) (attempt - 1).coerceAtLeast(0) else attempt
+    val attempts = counted.coerceAtMost(1_000) + 1
     val asked = verdict.retryAfterSeconds?.let { now + it.coerceIn(0, LONGEST_RETRY_AFTER / SECOND) * SECOND } ?: 0
     return copy(
         attempt = attempts,
+        offline = isOffline,
         notBefore = maxOf(now + backoffMillis(attempts, random), asked),
         retryAfter = asked,
         timeouts = when (verdict.failure) {
@@ -172,8 +177,8 @@ internal fun SyncRuntime.retriesParked(trigger: SyncTrigger, appVersion: Long, n
 
 /**
  * Why a run by [trigger] must not send anything now, or null when it may. [isSessionRefused]: the server refused this very
- * session before. A start, a return to the foreground and a request by the user do not wait for the engine's own backoff,
- * but everything waits as long as the server asked.
+ * session before. A start, a return to the foreground, a network that is back and a request by the user do not wait for the
+ * engine's own backoff, but everything waits as long as the server asked.
  */
 internal fun SyncRuntime.refusal(trigger: SyncTrigger, isSessionRefused: Boolean, appVersion: Long, now: Long): RunOutcome? {
     val isAsked = trigger == SyncTrigger.MANUAL

@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,12 +58,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -80,7 +77,6 @@ import app.dayflow.account.AccountController
 import app.dayflow.account.AccountField
 import app.dayflow.account.AccountForm
 import app.dayflow.account.AccountInfo
-import app.dayflow.account.AccountNotice
 import app.dayflow.account.AccountPage
 import app.dayflow.account.AccountProgress
 import app.dayflow.account.AccountStatus
@@ -91,23 +87,22 @@ import app.dayflow.backup.ui.StatusSurface
 import app.dayflow.planner.CompactTopBar
 import app.dayflow.planner.ListMaxContentWidth
 import app.dayflow.planner.LocalTaskDateFormat
+import app.dayflow.planner.MenuRow
 import app.dayflow.planner.PlannerIcons
 import app.dayflow.planner.StatusBarStrip
 import app.dayflow.planner.rememberIs24HourFormat
 import app.dayflow.planner.rememberIsShort
-import app.dayflow.sync.bootstrap.PlannerGate
-import app.dayflow.theme.LocalDayflowColors
+import app.dayflow.sync.ui.SavingProblem
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 
 /**
- * The open account page (V3-14, dev only), as designed in the prototype: the compact plum top bar, one scrolling column
+ * The open account page (V3-14, D-226), as designed in the prototype: the compact plum top bar, one scrolling column
  * with what happened first, and the actions pinned above the navigation bar or the keyboard. What was typed lives in
  * [accounts], so a rotation keeps it; nothing here is saveable state, which would write a password to disk.
  *
  * [AccountController.openAccount] opens the signed-in account's own pages, whose parts are in [AccountPageModel]. [export]
- * and [syncProblem] belong to "Before you delete": the app's one export, and the title of the sync status while the last
- * changes cannot sync, such as "Not connected".
+ * and [savingProblem] belong to "Before you delete": the app's one export, and what keeps the last changes from the account.
  */
 @Composable
 internal fun AccountPages(
@@ -115,13 +110,14 @@ internal fun AccountPages(
     snackbarHostState: SnackbarHostState,
     backHandler: PlatformBackHandler,
     export: BackupExport? = null,
-    syncProblem: String? = null,
+    savingProblem: SavingProblem? = null,
 ) {
     val state = accounts.uiState
     val form = state.form ?: return
     var isAsking by rememberSaveable(form.page) { mutableStateOf(false) }
     val dates = DeletionDates(LocalTaskDateFormat.current, rememberIs24HourFormat(), TimeZone.currentSystemDefault())
-    val model = AccountPageModel(accounts, export, syncProblem, dates) { isAsking = true }
+    if (form.page == AccountPage.DELETED) return DeletedPage(form, accounts, dates, backHandler, snackbarHostState)
+    val model = AccountPageModel(accounts, export, savingProblem, dates) { isAsking = true }
     backHandler(true) { if (model.canGoBack(form)) accounts.back() }
     val blocks = model.blocks(form)
     val scroll = rememberScrollState()
@@ -188,11 +184,23 @@ internal fun AccountPages(
 
 /** The header of [form]'s page inside the insets of [sides]. */
 @Composable
-private fun PageTopBar(form: AccountForm, model: AccountPageModel, accounts: AccountController, sides: WindowInsetsSides) {
-    val insets = WindowInsets.safeDrawing.only(sides)
-    // The account is gone, so there is no page to go back to: Back is Done.
-    if (form.page == AccountPage.DELETED) PageHeader(AccountText.title(form.page), insets)
-    else CompactTopBar(AccountText.title(form.page), enabled = model.canGoBack(form), onBack = accounts::back, insets = insets)
+private fun PageTopBar(form: AccountForm, model: AccountPageModel, accounts: AccountController, sides: WindowInsetsSides) =
+    CompactTopBar(AccountText.title(form.page), enabled = model.canGoBack(form), onBack = accounts::back, insets = WindowInsets.safeDrawing.only(sides))
+
+/** What the last page says under its heading. */
+internal fun deletedLines(form: AccountForm, dates: DeletionDates): List<PageLine> =
+    listOfNotNull(form.purgeAt?.let { PageLine(dates.estimated(it)) }, PageLine(AccountText.deletedHere(form.removesData)))
+
+/** The account is gone, and with it everything here, so it looks like the other pages in front of a closed planner. */
+@Composable
+private fun DeletedPage(form: AccountForm, accounts: AccountController, dates: DeletionDates, backHandler: PlatformBackHandler, snackbarHostState: SnackbarHostState) {
+    backHandler(true, accounts::leave)
+    GatePage(
+        AccountText.DELETED_TITLE,
+        deletedLines(form, dates),
+        snackbarHostState,
+        footer = listOf(PageAction(AccountText.DONE, style = PageAction.Style.PRIMARY, onClick = accounts::leave)),
+    ) {}
 }
 
 /** Where focus goes on a page: its message, else the field that the controller names, else its first part. */
@@ -211,7 +219,7 @@ internal class PageFocus {
 }
 
 @Composable
-internal fun PageFocusEffect(focus: PageFocus, form: AccountForm, accounts: AccountController, hasContent: Boolean, scroll: ScrollState) {
+internal fun PageFocusEffect(focus: PageFocus, form: AccountForm, accounts: AccountController, hasContent: Boolean, scroll: ScrollState, isMessageOnTop: Boolean = true) {
     val shownNotice = accounts.uiState.notice.takeIf { form.showsNotice }
     val hasMessage = form.alert != null || form.info != null || shownNotice != null
     val keyboard = rememberWindowKeyboard()
@@ -234,8 +242,8 @@ internal fun PageFocusEffect(focus: PageFocus, form: AccountForm, accounts: Acco
             hasMessage -> {
                 runCatching { focus.message.requestFocus() }
                 accounts.onFocused(null)
-                // What happened is at the top: show it when it changes.
-                scroll.animateScrollTo(0)
+                // What happened is at the top: show it when it changes. Elsewhere its focus brings it into view.
+                if (isMessageOnTop) scroll.animateScrollTo(0)
             }
             form.focus == null -> runCatching { focus.start.requestFocus() }
         }
@@ -259,13 +267,11 @@ internal fun AccountMessages(accounts: AccountController, form: AccountForm, pro
     // Only the first of them takes focus; the others follow it.
     var messages = 0
     fun modifier() = if (messages++ == 0) Modifier.focusRequester(focus.message).focusable() else Modifier
-    if (notice != null) {
-        AccountNote(AccountText.noticeOnPage(notice, accounts.gate == PlannerGate.OPEN), isError = true, modifier = modifier())
-    }
+    notice?.let { AccountNote(AccountText.notice(it), isError = true, modifier = modifier()) }
     form.alert?.let { AccountNote(AccountText.alert(it, form.waitSeconds > 0, form.page), isError = true, modifier = modifier()) }
     form.info?.let {
         val isSuccess = it == AccountInfo.PASSWORD_CHANGED || it == AccountInfo.GOOGLE_ADDED ||
-            it == AccountInfo.OWN_PASSWORD_CHANGED
+            it == AccountInfo.OWN_PASSWORD_CHANGED || it == AccountInfo.NAME_SAVED
         AccountNote(AccountText.info(it), isError = false, isSuccess = isSuccess, modifier = modifier())
     }
     // Outside the live region, or every second would be spoken.
@@ -284,15 +290,7 @@ private fun Block(block: PageBlock, form: AccountForm, accounts: AccountControll
     when (block) {
         is PageBlock.Heading -> Heading(block.text, start)
         is PageBlock.Body -> Body(block.text, start)
-        is PageBlock.Owner -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                PlannerIcons.Profile,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(block.text, style = MaterialTheme.typography.bodyLarge, modifier = start.padding(start = 8.dp))
-        }
+        is PageBlock.Fact -> MenuRow(block.label, detail = block.value, onClick = null)
         is PageBlock.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             block.lines.forEach { line ->
                 Row {
@@ -306,7 +304,10 @@ private fun Block(block: PageBlock, form: AccountForm, accounts: AccountControll
             Body(block.text)
             block.action?.let { SecondaryButton(it.label, it.isEnabled, Modifier.focusRequester(focus.asked), it.onClick) }
         }
-        is PageBlock.Rows -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { block.rows.forEach { PageRow(it) } }
+        is PageBlock.Rows -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            block.rows.forEach { MenuRow(it.label, detail = it.detail, isDanger = it.style == PageAction.Style.DANGER, onClick = it.onClick) }
+        }
+        PageBlock.NameField -> NameField(form, focus.fields.getValue(AccountField.NAME), accounts, isLast = true)
         PageBlock.PasswordField -> {
             val label = if (form.page == AccountPage.CHANGE_PASSWORD) AccountText.CURRENT_PASSWORD else AccountText.PASSWORD
             PasswordField(label, form, focus.fields.getValue(AccountField.PASSWORD), accounts)
@@ -316,33 +317,6 @@ private fun Block(block: PageBlock, form: AccountForm, accounts: AccountControll
         PageBlock.CodeField -> CodeField(form, focus.fields.getValue(AccountField.CODE), accounts, isLast = true)
         is PageBlock.Links -> PageLinks { block.links.forEach { PageLink(it.label, it.isEnabled, it.onClick) } }
         is PageBlock.BeforeDeletion -> BeforeDeletion(block)
-    }
-}
-
-/** A row that opens another page, as on Profile. */
-@Composable
-private fun PageRow(action: PageAction) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        onClick = action.onClick,
-        enabled = action.isEnabled,
-        shape = RoundedCornerShape(12.dp),
-        color = scheme.surface,
-        border = BorderStroke(1.dp, scheme.outline.copy(alpha = 0.45f)),
-        modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
-    ) {
-        Row(
-            Modifier.heightIn(min = 48.dp).padding(horizontal = 13.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                action.label,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                color = if (action.style == PageAction.Style.DANGER) scheme.error else scheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(PlannerIcons.ChevronRight, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        }
     }
 }
 
@@ -358,7 +332,7 @@ private fun BeforeDeletion(block: PageBlock.BeforeDeletion) = Surface(
         SectionTitle(AccountText.BEFORE_YOU_DELETE)
         block.text?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         block.lost?.let { WaitingCounts(it) }
-        if (block.isSyncing) AccountProgressNote(AccountText.progress(AccountProgress.SYNCING))
+        if (block.isSaving) AccountProgressNote(AccountText.progress(AccountProgress.SAVING_CHANGES))
         block.problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             block.actions.forEach { PageButton(it) }
@@ -367,7 +341,7 @@ private fun BeforeDeletion(block: PageBlock.BeforeDeletion) = Surface(
     }
 }
 
-/** What would be lost, each read as one line: both counts, zeros included, and the editor's draft if there is one. */
+/** What would be lost, each read as one line. */
 @Composable
 internal fun WaitingCounts(waiting: WaitingChanges) = CountRows(AccountText.counts(waiting))
 
@@ -431,15 +405,11 @@ private fun SignInContent(form: AccountForm, status: AccountStatus, accounts: Ac
     fun password(label: String) = PasswordField(label, form, fields.getValue(AccountField.PASSWORD), accounts)
 
     when (form.page) {
-        AccountPage.WELCOME -> {
-            Heading(if (isKnown) AccountText.SIGN_IN_AGAIN else AccountText.WELCOME, Modifier.focusRequester(focus.start).focusable())
-            Body(AccountText.welcomeBody(status, isPlannerOpen = accounts.gate == PlannerGate.OPEN))
-            SignInChoices(form, canRegister = !isKnown, accounts) { it() }
-        }
         AccountPage.REGISTER -> {
-            Body(AccountText.REGISTER_BODY)
+            NameField(form, fields.getValue(AccountField.NAME), accounts, isLast = false)
             email()
             password(AccountText.PASSWORD)
+            Small(AccountText.REGISTER_BODY)
             link(AccountText.HAVE_ACCOUNT) { accounts.goTo(AccountPage.SIGN_IN) }
         }
         AccountPage.CODE -> {
@@ -479,32 +449,11 @@ private fun SignInContent(form: AccountForm, status: AccountStatus, accounts: Ac
                 link(AccountText.CHANGE_EMAIL) { accounts.goTo(AccountPage.FORGOT) }
             }
         }
-        AccountPage.DELETION, AccountPage.ACCOUNT, AccountPage.METHODS, AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD,
+        // The first page has no bar, so it is the gate's own ([GateScreen]).
+        AccountPage.WELCOME, AccountPage.DELETION, AccountPage.ACCOUNT, AccountPage.NAME, AccountPage.METHODS, AccountPage.ADD_GOOGLE, AccountPage.CHANGE_PASSWORD,
         AccountPage.DEVICES, AccountPage.DELETE, AccountPage.DELETE_PROOF, AccountPage.DELETED,
         -> Unit
     }
-}
-
-/** The ways to sign in on the first page. [act] runs what a tap asks for. */
-@Composable
-internal fun SignInChoices(form: AccountForm, canRegister: Boolean, accounts: AccountController, act: (() -> Unit) -> Unit) {
-    val idle = form.progress == null
-    Button(
-        onClick = { act(accounts::continueWithGoogle) },
-        enabled = form.canSend,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) { Text(AccountText.CONTINUE_WITH_GOOGLE, textAlign = TextAlign.Center) }
-    Row(
-        Modifier.fillMaxWidth().clearAndSetSemantics {},
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        HorizontalDivider(Modifier.weight(1f))
-        Text(AccountText.OR, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HorizontalDivider(Modifier.weight(1f))
-    }
-    if (canRegister) SecondaryButton(AccountText.CREATE_WITH_EMAIL, idle) { act { accounts.goTo(AccountPage.REGISTER) } }
-    SecondaryButton(AccountText.SIGN_IN_WITH_EMAIL, idle) { act { accounts.goTo(AccountPage.SIGN_IN) } }
 }
 
 // ---- Shared parts ----
@@ -539,13 +488,15 @@ private fun PageLink(text: String, enabled: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(text) }
 }
 
-/** A filled or outlined button as wide as its label. */
+/** A filled, outlined or Google's button as wide as its label. */
 @Composable
 internal fun PageButton(action: PageAction, modifier: Modifier = Modifier) {
     @Suppress("NAME_SHADOWING")
     val modifier = action.tag?.let { modifier.testTag(it) } ?: modifier
     val label: @Composable () -> Unit = { Text(action.label, textAlign = TextAlign.Center) }
-    if (action.style == PageAction.Style.PRIMARY) {
+    if (action.style == PageAction.Style.GOOGLE) {
+        GoogleButton(action.isEnabled, action.isBusy, action.onClick, modifier.heightIn(min = 48.dp))
+    } else if (action.style == PageAction.Style.PRIMARY) {
         Button(action.onClick, modifier.heightIn(min = 48.dp), action.isEnabled) { label() }
     } else {
         val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
@@ -562,6 +513,22 @@ private fun SecondaryButton(text: String, enabled: Boolean, modifier: Modifier =
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) { Text(text, textAlign = TextAlign.Center) }
 }
+
+@Composable
+private fun NameField(form: AccountForm, focus: FocusRequester, accounts: AccountController, isLast: Boolean) = AccountTextField(
+    field = AccountField.NAME,
+    label = AccountText.NAME,
+    value = form.name,
+    onValueChange = accounts::setName,
+    form = form,
+    accounts = accounts,
+    keyboard = KeyboardOptions(
+        capitalization = KeyboardCapitalization.Words,
+        autoCorrectEnabled = false,
+        imeAction = if (isLast) ImeAction.Done else ImeAction.Next,
+    ),
+    modifier = Modifier.focusRequester(focus).semantics { contentType = ContentType.PersonFullName },
+)
 
 @Composable
 private fun EmailField(form: AccountForm, focus: FocusRequester, accounts: AccountController, isLast: Boolean) = AccountTextField(
@@ -717,29 +684,5 @@ internal fun PageFooter(actions: List<PageAction>, isCompact: Boolean = false) {
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) { actions.forEach { PageButton(it, if (actions.size == 1) Modifier.fillMaxWidth() else Modifier) } }
-    }
-}
-
-/** The plum header without Back, behind the status bar, whose icons are always light. Its title starts where the content does. */
-@Composable
-internal fun PageHeader(
-    title: String?,
-    insets: WindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-) {
-    val colors = LocalDayflowColors.current
-    Surface(color = colors.header, contentColor = colors.onHeader) {
-        Text(
-            title.orEmpty(),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(insets)
-                .wrapContentWidth()
-                .widthIn(max = ListMaxContentWidth)
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .wrapContentHeight()
-                .padding(horizontal = 16.dp),
-        )
     }
 }

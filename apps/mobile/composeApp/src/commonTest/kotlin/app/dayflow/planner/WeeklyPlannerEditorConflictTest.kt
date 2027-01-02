@@ -3,8 +3,9 @@ package app.dayflow.planner
 import app.dayflow.goals.GoalDraft
 import app.dayflow.goals.GoalId
 import app.dayflow.goals.GoalKind
+import app.dayflow.goals.GoalStatus
+import app.dayflow.goals.ui.GoalConflict
 import app.dayflow.goals.ui.GoalDetailState
-import app.dayflow.goals.ui.GoalsText
 import app.dayflow.goals.ui.GoalsViewModel
 import app.dayflow.lists.ListKind
 import app.dayflow.lists.ui.ListsOverviewState
@@ -14,6 +15,7 @@ import app.dayflow.task.ChangeScope
 import app.dayflow.task.ChecklistDraftItem
 import app.dayflow.task.ChecklistItemId
 import app.dayflow.task.EditUnit
+import app.dayflow.task.EditorConflict
 import app.dayflow.task.Keep
 import app.dayflow.task.MergeRule
 import app.dayflow.task.RepeatRule
@@ -24,6 +26,7 @@ import app.dayflow.task.TaskDraft
 import app.dayflow.task.TaskId
 import app.dayflow.task.TaskInputError
 import app.dayflow.task.TaskInputField
+import app.dayflow.task.UnitConflict
 import app.dayflow.task.UnitRef
 import app.dayflow.testing.EnglishTaskDateFormat
 import app.dayflow.testing.EnglishWeekRangeFormat
@@ -36,6 +39,7 @@ import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestCategories
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testChecklistItem
+import app.dayflow.testing.testOutcome
 import app.dayflow.testing.testTask
 import app.dayflow.testing.today
 import kotlin.test.Test
@@ -605,7 +609,7 @@ class WeeklyPlannerEditorConflictTest {
     // Goals, categories, lists
 
     @Test
-    fun theGoalFormAsksAndSaysWhenItsGoalIsGone() = runTest {
+    fun theGoalFormAsksAndKeepsItsTextWhenItsGoalIsGone() = runTest {
         val goals = FakeGoalOperations(tasks = tasks)
         goals.createGoal(GoalDraft("Run", GoalKind.NUMERIC, "50"), GoalId("g"))
         val vm = GoalsViewModel(goals, backgroundScope)
@@ -635,8 +639,30 @@ class WeeklyPlannerEditorConflictTest {
         goals.deleteGoal(GoalId("g"))
         vm.saveForm()
         runCurrent()
-        assertNull(vm.uiState.form)
-        assertEquals("This goal was deleted on another device. Your changes weren't saved.", vm.uiState.message?.let(GoalsText::messageText))
+        val kept = assertNotNull(vm.uiState.form, "the text is not lost")
+        assertEquals("Again" to null, kept.name to kept.goalId)
+        assertTrue(kept.isFromDeletedGoal && kept.isChanged)
+        vm.saveForm()
+        runCurrent()
+        val new = goals.stored.single()
+        assertEquals("Again", new.name)
+        assertTrue(new.id != GoalId("g"), "a new goal, as the old one is deleted")
+    }
+
+    @Test
+    fun theValuesOfAnOutcomeReadAsWhatTheyAre() {
+        val stored = testOutcome("g", "Find a job")
+        val mine = stored.copy(status = GoalStatus.PAUSED, plan = "How", targetDate = kotlinx.datetime.LocalDate(2027, 3, 1))
+        val units = listOf(EditUnit.STATUS, EditUnit.DESCRIPTION, EditUnit.DATES, EditUnit.PLAN).map { UnitConflict(UnitRef(it), null, null) }
+        val rows = goalConflictRows(GoalConflict(EditorConflict(units), mine, stored), EnglishTaskDateFormat)
+        val target = EnglishTaskDateFormat.weekdayDayMonth(kotlinx.datetime.LocalDate(2027, 3, 1), withYear = true)
+        assertEquals(
+            listOf(
+                Triple("Status", "Paused", "Active"), Triple("Description", "None", "None"),
+                Triple("Dates", "Start date: Not set\nTarget date: $target", "Start date: Not set\nTarget date: Not set"), Triple("Plan", "How", "None"),
+            ),
+            rows.map { Triple(it.label, it.mine.text, it.stored.text) },
+        )
     }
 
     @Test

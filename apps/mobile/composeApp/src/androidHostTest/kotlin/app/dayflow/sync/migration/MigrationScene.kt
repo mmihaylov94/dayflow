@@ -119,6 +119,12 @@ internal class MigrationScene(private val databases: TestDatabases) {
         override suspend fun read(handle: BackupFileHandle, maxBytes: Long) = exports.read(handle, maxBytes)
     }
 
+    /** The installed build. Another one is an app update from the next [restart] on. */
+    var appVersion = 1L
+
+    /** Runs before a file of the migration is written; it can throw, as a full storage does. */
+    var onWrite: suspend (path: String) -> Unit = {}
+
     /** The logout marker is set: no session is given out. */
     @Volatile
     var isLoggingOut = false
@@ -244,6 +250,7 @@ internal class MigrationScene(private val databases: TestDatabases) {
             isLoggingOut = false
         }
         override suspend fun clear(agreed: WaitingChanges) = planner.clear(agreed)
+        override suspend fun clearForeign() = planner.clear().also { copies.deleteRecursively() }
         override suspend fun wipe() {
             planner.clear()
             copies.deleteRecursively()
@@ -289,12 +296,17 @@ internal class MigrationProcess(private val device: MigrationScene) {
 
     val coordinator = RoomBindingCoordinator(database, epoch, device.credentials::installationId)
     val store = MigrationStore(database, epoch)
+    val setups = SetupStore(database, epoch)
     val notices = RoomSyncNotices(database, epoch)
     val directory = AndroidPrivateDirectory(device.root) { null }.let { files ->
         object : PrivateDirectory by files {
             override suspend fun seal(path: String): FileSeal? {
                 device.onSeal(path)
                 return files.seal(path)
+            }
+            override suspend fun write(path: String, bytes: ByteArray): FileSeal {
+                device.onWrite(path)
+                return files.write(path, bytes)
             }
         }
     }
@@ -307,10 +319,12 @@ internal class MigrationProcess(private val device: MigrationScene) {
     val restores = RestoreCoordinator(epoch.value, device.clock)
     private val unsaved = UnsavedWork(epoch, restores) { device.writesLimit }
     private val runner = MigrationRunner(
-        database, epoch, store, files, directory, device.uploads,
+        database, epoch, store, setups, files, directory, device.uploads,
         bootstrapper,
-        MergeEntries(database, conflicts, device.clock), notices, platform::deliveredMarks, coordinator::abandonMigration, unsaved, chunkBytes = 2_048,
+        MergeEntries(database, conflicts, device.clock), notices, platform::deliveredMarks, coordinator::abandonMigration, unsaved,
+        appVersion = device.appVersion, chunkBytes = 2_048,
     )
+    val initializer = Initializer(database, coordinator, store, setups, files, device.server, platform, device.appVersion)
     private val copies = AndroidPrivateDirectory(device.copies) { device.documents.files[it.value]?.inputStream() }.let { files ->
         object : PrivateDirectory by files {
             override suspend fun usableBytes() = device.freeBytes ?: files.usableBytes()
@@ -330,19 +344,20 @@ internal class MigrationProcess(private val device: MigrationScene) {
     val engine = RoomSyncEngine(
         database = database,
         epoch = epoch,
-        parts = syncParts(database, epoch, device.clock, device.server),
+        parts = syncParts(database, epoch, device.clock, device.server, unsaved = unsaved),
         sessions = { session() },
         bind = { coordinator.ensure(it, EMAIL) },
-        app = SyncSurroundings(scope, scheduler, 1, { reconciled++ }, { failures += it }),
+        app = SyncSurroundings(scope, scheduler, device.appVersion, { reconciled++ }, { failures += it }),
         clock = device.clock,
         random = { 0.0 },
         migration = runner,
+        initialize = { initializer.begin(it, EMAIL) },
         restore = restorer,
     )
     val migrations = RoomMigrations(
-        database, coordinator, store, files, runner, notices, engine, engine,
+        coordinator, store, setups, files, runner, notices, engine, engine,
         account = { session()?.let { SetupAccount(it, EMAIL) } },
-        syncApi = device.server, migrationApi = device.uploads, documents = device.target, digest = Sha256BackupDigest, platform = platform,
+        syncApi = device.server, documents = device.target, digest = Sha256BackupDigest, platform = platform,
         // A run that is asked for has begun when the call returns, so [run] joins it.
         scope = CoroutineScope(job + Dispatchers.Unconfined),
     )
@@ -352,7 +367,7 @@ internal class MigrationProcess(private val device: MigrationScene) {
         syncApi = device.server, migrationApi = device.uploads, digest = Sha256BackupDigest, clock = device.clock,
         scope = CoroutineScope(job + Dispatchers.Unconfined),
     )
-    val sync = RoomAccountSync(database, coordinator, { coordinator.ensure(session(), EMAIL) }, engine, scheduler, migrations, restore)
+    val sync = RoomAccountSync(database, coordinator, { session()?.let { SetupAccount(it, EMAIL) } }, engine, scheduler, migrations, restore)
 
     /** The removal of the account's data; only its database part. */
     var wipe: AccountWipe? = null
@@ -367,15 +382,21 @@ internal class MigrationProcess(private val device: MigrationScene) {
     /** A change of the planner as a repository makes it. */
     suspend fun edit(vararg sql: String) = PlannerWriter(database, epoch).write { sql.forEach { database.exec(it) } }
 
-    /** From the first look to the point where the upload may begin. */
-    suspend fun confirm(choice: MigrationChoice = MigrationChoice.UPLOAD) {
-        assertIs<MigrationLook.Ready>(migrations.look())
-        assertEquals(ConfirmOutcome.Started, migrations.confirm(choice))
+    /** What a run begins with, without the run: the files, the owner and the binding, with the migration at its first step. */
+    suspend fun prepare(mode: MigrationMode = MigrationMode.INITIAL) = assertEquals(Preparation.STARTED, tryToPrepare(mode))
+
+    suspend fun tryToPrepare(mode: MigrationMode = MigrationMode.INITIAL): Preparation =
+        engine.exclusively { initializer.prepare(checkNotNull(session()), EMAIL, mode, device.marks) }
+
+    /** What version 3.0.0 stored when its user cancelled while a commit had no answer. The next run asks the server. */
+    suspend fun cancelAs300() = engine.exclusively {
+        val stored = checkNotNull(store.active())
+        store.save(checkNotNull(stored.record).copy(cancel = CancelCause.USER), stored.uploadId)
     }
 
     suspend fun <T> background(block: suspend () -> T): T = withContext(Dispatchers.Default) { withTimeout(60.seconds) { block() } }
 
-    suspend fun export(target: String = "exported") = assertIs<ExportOutcome.Exported>(migrations.export(BackupFileHandle(target)))
+    suspend fun export(target: String = "exported") = assertIs<ExportOutcome.Exported>(migrations.exportSavedCopy(BackupFileHandle(target)))
 
     suspend fun step(): MigrationStep? = store.find()?.record?.step
 

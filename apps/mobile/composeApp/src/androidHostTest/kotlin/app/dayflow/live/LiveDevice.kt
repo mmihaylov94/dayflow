@@ -89,6 +89,8 @@ import app.dayflow.sync.conflict.ResolveOutcome
 import app.dayflow.sync.conflict.RoomConflictResolver
 import app.dayflow.sync.conflict.RoomConflictStore
 import app.dayflow.sync.engine.RecordingScheduler
+import app.dayflow.sync.migration.CancelCause
+import app.dayflow.sync.migration.Initializer
 import app.dayflow.sync.migration.MergeEntries
 import app.dayflow.sync.migration.MigrationFiles
 import app.dayflow.sync.migration.MigrationRunner
@@ -96,6 +98,7 @@ import app.dayflow.sync.migration.MigrationStore
 import app.dayflow.sync.migration.RoomMigrations
 import app.dayflow.sync.migration.RoomSyncNotices
 import app.dayflow.sync.migration.SetupAccount
+import app.dayflow.sync.migration.SetupStore
 import app.dayflow.sync.migration.SyncNotice
 import app.dayflow.sync.migration.UPLOAD_CHUNK_BYTES
 import app.dayflow.sync.migration.UploadSession
@@ -215,9 +218,14 @@ internal class LiveDevice(
         val backup = RoomBackupStore(database, epoch)
         val credentials = AndroidCredentialStore(File(context.noBackupFilesDir, AndroidCredentialStore.DIRECTORY), cipher, isRemoving = { marker.isSet })
         val store = ScheduledReminderStore(context)
-        private val notifications = ReminderNotifications(context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders") { id ->
-            Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(id)))
-        }
+        private val notifications = ReminderNotifications(
+            context, android.R.drawable.ic_dialog_info, "Reminders", "Reminders",
+            openTaskIntent = { id ->
+                Intent(Intent.ACTION_VIEW, Uri.parse(openTaskUri(id)))
+            },
+            signInTitle = "Sign in to get reminders",
+            openAppIntent = { Intent(Intent.ACTION_MAIN) },
+        )
         val reminders = ReminderReconciler(
             tasks, { categories.getCategory(it)?.name }, store, ReminderAlarms(context), notifications, clock, { zone },
             pending = backup, journal = SharedPreferencesRestoreJournal(context), notice = SharedPreferencesPostRestoreNotice(context),
@@ -234,13 +242,16 @@ internal class LiveDevice(
         val notices = RoomSyncNotices(database, epoch)
         private val bootstrapper = parts.bootstrapper as RoomBootstrapper
         private val migrationStore = MigrationStore(database, epoch)
+        private val setups = SetupStore(database, epoch)
         private val directory = AndroidPrivateDirectory(migrationFiles(context)) { null }
         private val setupFiles = MigrationFiles(database, directory, Sha256BackupDigest, clock, platform.appVersion)
         private val unsaved = UnsavedWork(epoch, restoring)
         private val migrationRunner = MigrationRunner(
-            database, epoch, migrationStore, setupFiles, directory, uploads, bootstrapper,
-            MergeEntries(database, RoomConflictStore(database), clock), notices, platform::deliveredMarks, coordinator::abandonMigration, unsaved, chunkBytes,
+            database, epoch, migrationStore, setups, setupFiles, directory, uploads, bootstrapper,
+            MergeEntries(database, RoomConflictStore(database), clock), notices, platform::deliveredMarks, coordinator::abandonMigration, unsaved,
+            appVersion = 1, chunkBytes = chunkBytes,
         )
+        private val initializer = Initializer(database, coordinator, migrationStore, setups, setupFiles, api, platform, appVersion = 1)
         private val copies = AndroidPrivateDirectory(restoreFiles(context)) { documents.files[it.value]?.inputStream() }
         val journals = ReplaceJournal(database, epoch, notices)
         private val payloads = RestorePayload(copies, documents, Sha256BackupDigest, clock, platform.appVersion)
@@ -265,6 +276,7 @@ internal class LiveDevice(
             clock = clock,
             random = { 0.0 },
             migration = migrationRunner,
+            initialize = { session -> initializer.begin(session, stored()?.takeIf { it.accountId == session.accountId }?.email) },
             restore = restorer,
         )
         private val account: suspend () -> SetupAccount? = { stored()?.let { SetupAccount(syncSession(it), it.email) } }
@@ -272,9 +284,16 @@ internal class LiveDevice(
         /** What the two actions start has begun when they return, so [run] joins it. */
         private val started = CoroutineScope(scope.coroutineContext + Dispatchers.Unconfined)
         val migrations = RoomMigrations(
-            database, coordinator, migrationStore, setupFiles, migrationRunner, notices, engine, engine, account,
-            syncApi = api, migrationApi = uploads, documents = documents, digest = Sha256BackupDigest, platform = platform, scope = started,
+            coordinator, migrationStore, setups, setupFiles, migrationRunner, notices, engine, engine, account,
+            syncApi = api, documents = documents, digest = Sha256BackupDigest, platform = platform, scope = started,
         )
+
+        /** See [LiveDevice.cancelAs300]. */
+        suspend fun cancelAs300() = engine.exclusively {
+            val stored = checkNotNull(migrationStore.active())
+            migrationStore.save(checkNotNull(stored.record).copy(cancel = CancelCause.USER), stored.uploadId)
+        }
+
         val restores = RoomAccountRestores(
             database, epoch, journals, payloads, restorer, notices, unsaved, engine, engine, account,
             syncApi = api, migrationApi = uploads, digest = Sha256BackupDigest, clock = clock, scope = started,
@@ -284,7 +303,7 @@ internal class LiveDevice(
             AccountController(
                 KtorAuthApi(network.engine, APP_ENDPOINT), credentials, RoomAccountBinding(database, epoch), GoogleButton(),
                 CoroutineScope(scope.coroutineContext + main), clock,
-                RoomAccountSync(database, coordinator, { stored().let { coordinator.ensure(it?.let { s -> syncSession(s) }, it?.email) } }, engine, scheduler, migrations, restores),
+                RoomAccountSync(database, coordinator, account, engine, scheduler, migrations, restores),
                 AndroidAccountWipe(context, PlannerWipe(database, epoch, clock), reminders, credentials, scheduler),
             )
         }
@@ -357,6 +376,9 @@ internal class LiveDevice(
         }
         run(SyncTrigger.START)
     }
+
+    /** What version 3.0.0 stored when its user cancelled while a commit had no answer. */
+    suspend fun cancelAs300() = process.cancelAs300()
 
     /** Runs the engine, or [begin], until an answer that [isIt] has left the server, and ends the process before the device sees it. */
     suspend fun dieBeforeAnswer(begin: (suspend () -> Unit)? = null, isIt: (Sent) -> Boolean) {

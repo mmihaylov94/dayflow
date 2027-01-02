@@ -163,7 +163,7 @@ internal class RestorePayload(
             is BackupDecodeResult.Failed -> return Reading.Bad(result.problem)
             is BackupDecodeResult.Decoded -> result
         }
-        (validateBackup(decoded.snapshot) as? BackupValidation.Invalid)?.let { return Reading.Bad(it.problem) }
+        (validateBackup(decoded.snapshot, decoded.metadata.formatVersion) as? BackupValidation.Invalid)?.let { return Reading.Bad(it.problem) }
         return Reading.Good(RestoredBackup(BackupSummary(decoded.metadata, decoded.snapshot.counts()), decoded.snapshot))
     }
 

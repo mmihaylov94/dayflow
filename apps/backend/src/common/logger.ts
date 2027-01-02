@@ -32,6 +32,8 @@ export const REDACTED_KEYS = [
   'googleSub',
   'googleEmail',
   'googleInstallationId',
+  'googleName',
+  'displayName',
   'clientSecret',
   'sub',
   'tokenHash',
@@ -41,6 +43,8 @@ export const REDACTED_KEYS = [
   'secret',
   'title',
   'notes',
+  'description',
+  'plan',
   // V3-07 sync payloads and results: planner values never reach a log line.
   'values',
   'fields',

@@ -7,6 +7,7 @@ import app.dayflow.account.AccountSyncState
 import app.dayflow.account.BindingState
 import app.dayflow.account.FirstSyncStep
 import app.dayflow.account.LeaveOutcome
+import app.dayflow.account.PlannerAccess
 import app.dayflow.account.SetupExit
 import app.dayflow.account.UnfinishedWork
 import app.dayflow.account.WRITES_LIMIT
@@ -28,9 +29,16 @@ import app.dayflow.sync.SyncScheduler
 import app.dayflow.sync.SyncSession
 import app.dayflow.sync.SyncStatus
 import app.dayflow.sync.SyncTrigger
+import app.dayflow.sync.migration.CancelCause
+import app.dayflow.sync.migration.MigrationMode
 import app.dayflow.sync.migration.MigrationStore
+import app.dayflow.sync.migration.OwnerAnswer
 import app.dayflow.sync.migration.RoomMigrations
 import app.dayflow.sync.migration.RoomSyncNotices
+import app.dayflow.sync.migration.SetupAccount
+import app.dayflow.sync.migration.SetupRecord
+import app.dayflow.sync.migration.SetupStore
+import app.dayflow.sync.migration.StoredMigration
 import app.dayflow.sync.migration.SyncNotice
 import app.dayflow.sync.restore.RoomAccountRestores
 import kotlinx.coroutines.CancellationException
@@ -46,10 +54,26 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 
 /**
- * What the binding allows next. [NOT_FRESH]: this device has data of its own, so nothing was bound or changed. [MIGRATE]:
- * that data is on its way into the account. [WAITING]: the same, and only the user can go on.
+ * What a run has to do for the session. [FOREIGN]: this device belongs to another account, or its data does. [QUESTION]: nobody
+ * has said whose the data is, so nothing of it is sent or replaced. [INITIALIZE]: the data is this account's and has to be
+ * brought there, or the user wants only the account's. [BOOTSTRAP]: a device without data takes the account's over. [MIGRATE]:
+ * this device's data is on its way. [READY]: bound.
  */
-internal enum class BindingStep { NOT_SIGNED_IN, NOT_FRESH, BOOTSTRAP, READY, MIGRATE, WAITING }
+internal enum class BindingStep { NOT_SIGNED_IN, FOREIGN, QUESTION, INITIALIZE, BOOTSTRAP, MIGRATE, READY }
+
+/**
+ * What is stored about this device for one session ([RoomBindingCoordinator.standing]). [setup] is the account's own, with nothing
+ * in it without a session. [opensForOwner]: a session of [dataOwner] would open the planner.
+ */
+internal class Standing(
+    val step: BindingStep,
+    val access: PlannerAccess,
+    val isBound: Boolean,
+    val hasUnclaimedData: Boolean,
+    val dataOwner: String?,
+    val opensForOwner: Boolean,
+    val setup: SetupRecord?,
+)
 
 /** Binds the database to the signed-in account. */
 internal interface BindingCoordinator {
@@ -60,8 +84,12 @@ internal interface BindingCoordinator {
     suspend fun ensure(session: SyncSession?, email: String?): BindingStep
 }
 
-/** What the app shows in place of the planner; only [OPEN] shows the planner itself. */
-enum class PlannerGate { LOADING, OPEN, SIGN_IN, PREPARING }
+/**
+ * What the app shows in place of the planner; only [OPEN] shows the planner itself. [LOADING]: nobody knows yet who may see it.
+ * [PREPARING]: the account's planner is on its way here. [QUESTION]: whose the tasks on this device are. [FOREIGN]: they are
+ * another account's.
+ */
+enum class PlannerGate { LOADING, OPEN, SIGN_IN, PREPARING, QUESTION, FOREIGN }
 
 /**
  * [BindingCoordinator] on Room. Every decision is made again inside the transaction that acts on it, so two callers at once,
@@ -75,36 +103,146 @@ internal class RoomBindingCoordinator(
     private val writer = PlannerWriter(database, epoch)
     private val dao = database.bindingDao()
     private val migrations = MigrationStore(database, epoch)
+    private val setups = SetupStore(database, epoch)
     private val notices = RoomSyncNotices(database, epoch)
 
-    override suspend fun ensure(session: SyncSession?, email: String?): BindingStep {
-        if (isRestored(binding())) resetRestored(installationId())
-        if (session == null) return BindingStep.NOT_SIGNED_IN
+    /** The stored state that decides, read together. A binding that another installation made counts as none. */
+    private inner class Facts(
+        val binding: SyncBindingRow,
+        val isRestored: Boolean,
+        val migration: StoredMigration?,
+        val hasData: Boolean,
+        private val storedOwner: String?,
+    ) {
+        val state: BindingState = if (isRestored) BindingState.NONE else binding.state
+
+        /** The account of the binding, otherwise the stored one. */
+        val owner: String? = binding.accountId.takeIf { binding.state != BindingState.NONE } ?: storedOwner
+
+        suspend fun stepFor(accountId: String): BindingStep {
+            if (state != BindingState.NONE) return when {
+                owner != accountId -> BindingStep.FOREIGN
+                state == BindingState.BOUND -> BindingStep.READY
+                migration == null -> BindingStep.BOOTSTRAP
+                migration.isWaiting -> BindingStep.QUESTION
+                else -> BindingStep.MIGRATE
+            }
+            if (!hasData) return BindingStep.BOOTSTRAP
+            if (owner != null && owner != accountId) return BindingStep.FOREIGN
+            val setup = setups.find(accountId)
+            return when {
+                setup.choice == OwnerAnswer.ACCOUNT_ONLY -> BindingStep.INITIALIZE
+                owner == null || setup.ask -> BindingStep.QUESTION
+                else -> BindingStep.INITIALIZE
+            }
+        }
+
+        /** The planner was [accountId]'s, which has emptied it before anything of it went into the account. Nobody has to wait for that. */
+        suspend fun isEmptiedBy(accountId: String): Boolean =
+            !hasData && storedOwner == accountId && setups.find(accountId).let { !it.ask && it.choice != OwnerAnswer.ACCOUNT_ONLY }
+
+        /** The question is open, or will be once the server has ended a cancelled upload. */
+        suspend fun isAsking(): Boolean {
+            if (migration != null) return migration.isWaiting || migration.record == null || migration.record.cancel == CancelCause.USER
+            return owner?.let { setups.find(it).ask } == true
+        }
+    }
+
+    /** Inside the caller's transaction. [ownId] as [ownId] gives it. */
+    private suspend fun facts(ownId: String?): Facts {
         val binding = binding()
-        if (binding.state == BindingState.NONE) return begin(session, email)
-        if (email != null && email != binding.email && session.accountId == binding.accountId) {
+        val isRestored = ownId != null && restoredByOperatingSystem(binding.state, binding.installationId, ownId)
+        return Facts(binding, isRestored, migrations.active(), database.hasUserData(), setups.owner())
+    }
+
+    /** This installation's ID, or null while nothing is bound: asking creates one, and then nothing depends on it. */
+    private suspend fun ownId(): String? = if (binding().state == BindingState.NONE) null else installationId()
+
+    override suspend fun ensure(session: SyncSession?, email: String?): BindingStep {
+        val ownId = resetIfRestored()
+        if (session == null) return BindingStep.NOT_SIGNED_IN
+        val (facts, step) = read { facts(ownId).let { it to it.stepFor(session.accountId) } }
+        // Only a device without data is bound here. Everything else first needs what goes into the account.
+        if (facts.state == BindingState.NONE) return if (step == BindingStep.BOOTSTRAP) begin(session, email, ownId) else step
+        if (email != null && email != facts.binding.email && session.accountId == facts.binding.accountId) {
             writer.write(WriteOrigin.REMOTE) { dao.updateEmail(session.accountId, email) }
         }
-        return stepOf(binding.state)
+        return step
+    }
+
+    private suspend fun <R> read(block: suspend () -> R): R = database.useReaderConnection { it.deferredTransaction { block() } }
+
+    /** What is stored about this device for [session]. It changes nothing, also where [ensure] would. */
+    suspend fun standing(session: SyncSession?): Standing {
+        val ownId = ownId()
+        return read {
+            val facts = facts(ownId)
+            Standing(
+                step = session?.let { facts.stepFor(it.accountId) } ?: BindingStep.NOT_SIGNED_IN,
+                access = accessOf(facts, session?.accountId),
+                isBound = facts.state == BindingState.BOUND,
+                hasUnclaimedData = facts.state == BindingState.NONE && facts.hasData && facts.owner == null,
+                dataOwner = facts.owner,
+                opensForOwner = facts.owner?.let { accessOf(facts, it) } == PlannerAccess.READY,
+                setup = session?.let { setups.find(it.accountId) },
+            )
+        }
+    }
+
+    /** For the account [accountId], or for the binding's own without a session. */
+    private suspend fun accessOf(facts: Facts, accountId: String?): PlannerAccess {
+        if (accountId == null && facts.state == BindingState.NONE) return when {
+            !facts.hasData -> PlannerAccess.UNKNOWN
+            facts.owner == null -> PlannerAccess.QUESTION
+            else -> PlannerAccess.FOREIGN
+        }
+        val account = accountId ?: facts.owner ?: return PlannerAccess.UNKNOWN
+        return when (facts.stepFor(account)) {
+            BindingStep.READY -> PlannerAccess.READY
+            BindingStep.FOREIGN -> PlannerAccess.FOREIGN
+            BindingStep.QUESTION -> PlannerAccess.QUESTION
+            // Also when the user deletes the last task meanwhile: the planner stays open.
+            BindingStep.MIGRATE -> if (facts.migration?.mode == MigrationMode.ACCOUNT) PlannerAccess.DOWNLOADING else PlannerAccess.READY
+            BindingStep.INITIALIZE -> if (setups.find(account).choice == OwnerAnswer.ACCOUNT_ONLY) PlannerAccess.DOWNLOADING else PlannerAccess.READY
+            BindingStep.BOOTSTRAP -> if (facts.hasData || facts.isEmptiedBy(account)) PlannerAccess.READY else PlannerAccess.DOWNLOADING
+            BindingStep.NOT_SIGNED_IN -> PlannerAccess.UNKNOWN
+        }
     }
 
     /**
-     * Binds a device with data of its own, for a migration the user has confirmed. [prepare] runs in the same transaction,
-     * just before every change is captured, and stores the migration's state; when it throws, nothing has changed.
+     * Binds a device with data of its own, for a migration into the account that the data belongs to. [prepare] runs in the same
+     * transaction, just before every change is captured, and stores the migration's state; when it throws, nothing has changed.
      */
     suspend fun beginMigration(session: SyncSession, email: String?, prepare: suspend () -> Unit): BindingStep {
-        if (isRestored(binding())) resetRestored(installationId())
-        return begin(session, email, prepare)
+        return begin(session, email, resetIfRestored(), prepare)
     }
 
-    /**
-     * Whether the planner may show: this device has data of its own, or the account's has arrived. During a migration it stays
-     * open, also when the user deletes the last task.
-     */
-    suspend fun isPlannerReady(): Boolean {
-        if (database.hasUserData() || migrations.active() != null) return true
-        val binding = binding()
-        return binding.state == BindingState.BOUND && !isRestored(binding)
+    /** The user has signed in to [session] after reading that this device's data joins that account. An owner or an open question stays. */
+    suspend fun agree(session: SyncSession) {
+        val ownId = ownId()
+        writer.write(WriteOrigin.REMOTE) {
+            val facts = facts(ownId)
+            val isUnclaimed = facts.state == BindingState.NONE && facts.hasData && facts.owner == null
+            if (isUnclaimed && !setups.find(session.accountId).let { it.ask || it.choice != null }) setups.putOwner(session.accountId)
+        }
+    }
+
+    /** Stores the [answer] to the open question, in one transaction. False when there is no such question any more. */
+    suspend fun answer(session: SyncSession, answer: OwnerAnswer): Boolean {
+        val ownId = ownId()
+        return writer.write(WriteOrigin.REMOTE) {
+            val facts = facts(ownId)
+            if (facts.stepFor(session.accountId) != BindingStep.QUESTION) return@write false
+            val mode = when {
+                answer == OwnerAnswer.ACCOUNT_ONLY -> MigrationMode.ACCOUNT
+                setups.find(session.accountId).notEmpty -> MigrationMode.MERGE
+                else -> MigrationMode.INITIAL
+            }
+            setups.settle(session.accountId, mode)
+            // The files are still those of the first time, and every later change is in the outbox.
+            facts.migration?.record?.let { migrations.put(it.copy(step = mode.firstStep, mode = mode, reason = null), uploadId = null) }
+            true
+        }
     }
 
     /** What has to end before this device leaves its account. */
@@ -121,49 +259,106 @@ internal class RoomBindingCoordinator(
     }
 
     /**
-     * Gives up a first bootstrap or a migration, so that any account may sign in. Nothing of an account is on the device yet,
-     * and its own data stays. Any other device with user data, or a bound one, stays as it is.
+     * Gives up a first bootstrap or a migration for a sign-out that keeps this device's data. That data stays its owner's, unless
+     * the question about it is still open: then the next account may have it. A bound device stays as it is.
      */
     suspend fun abandon() {
-        if (binding().state != BindingState.MIGRATING) return
+        val ownId = ownId()
+        if (binding().state == BindingState.BOUND) return
         writer.write(WriteOrigin.REMOTE) {
-            if (binding().state == BindingState.MIGRATING && (migrations.active() != null || !database.hasUserData())) clearMetadata()
+            val facts = facts(ownId)
+            val isAsking = facts.isAsking()
+            when {
+                facts.binding.state == BindingState.BOUND -> return@write
+                facts.binding.state == BindingState.NONE -> dao.deleteRuntime()
+                // Also the start of a first download. What has been added since is the account's, as its owner.
+                else -> clearMetadata()
+            }
+            if (isAsking) setups.deleteOwner()
+            setups.delete()
         }
     }
 
-    /** Gives up a migration alone, and leaves [notice] about it. This device's data stays, and nothing of it was sent or counts. */
-    suspend fun abandonMigration(notice: SyncNotice.Kind?) = writer.write(WriteOrigin.REMOTE) {
+    /** Gives up a migration alone and changes what is known about the account by [change]. This device's data stays, and nothing of it was sent or counts. */
+    suspend fun abandonMigration(change: (SetupRecord) -> SetupRecord) = writer.write(WriteOrigin.REMOTE) {
         if (migrations.active() == null) return@write
+        endMigration(change)
+    }
+
+    private suspend fun endMigration(change: (SetupRecord) -> SetupRecord) {
+        val account = checkNotNull(binding().accountId) { "A migration without an account" }
         clearMetadata()
-        if (notice != null) notices.add(notice)
+        setups.put(change(setups.find(account)))
+    }
+
+    /** [abandonMigration] because the account is gone, which answers no question: where nobody has said whose the data is, it is nobody's. */
+    suspend fun dropMigration() {
+        val ownId = ownId()
+        writer.write(WriteOrigin.REMOTE) {
+            val facts = facts(ownId)
+            if (facts.migration == null) return@write
+            val isAsking = facts.isAsking()
+            endMigration { if (isAsking) it.copy(ask = true) else it }
+            if (isAsking) setups.deleteOwner()
+        }
     }
 
     private suspend fun begin(
         session: SyncSession,
         email: String?,
+        ownId: String?,
         prepare: (suspend () -> Unit)? = null,
     ): BindingStep = writer.write(WriteOrigin.REMOTE) {
-        val state = binding().state
+        val facts = facts(ownId)
+        val step = facts.stepFor(session.accountId)
         when {
-            state != BindingState.NONE -> stepOf(state)
-            prepare == null && database.hasUserData() -> BindingStep.NOT_FRESH
+            facts.state != BindingState.NONE || step == BindingStep.FOREIGN -> step
+            prepare == null && facts.hasData -> step
             else -> {
-                prepare?.invoke()
+                if (prepare != null) {
+                    prepare()
+                } else {
+                    // There is no data that could have an owner. Whoever has emptied the planner stays in it meanwhile.
+                    if (!facts.isEmptiedBy(session.accountId)) setups.deleteOwner()
+                    setups.delete()
+                }
                 notices.end(SyncNotice.SETUP_RESULTS)
                 // The last statement: capture is on after it, and this transaction has no context for a planner row.
                 check(dao.beginBinding(session.accountId, email, session.installationId) == 1) { "The binding was not started" }
-                if (prepare == null) BindingStep.BOOTSTRAP else BindingStep.WAITING
+                if (prepare == null) BindingStep.BOOTSTRAP else BindingStep.MIGRATE
             }
         }
     }
 
-    /** The operating system put this database onto installation [ownId] (P-90). The planner's data stays. */
-    private suspend fun resetRestored(ownId: String) = writer.replace {
-        if (restoredByOperatingSystem(binding().state, binding().installationId, ownId)) clearMetadata()
+    /** [resetRestored] where it is needed. Returns [ownId]. */
+    private suspend fun resetIfRestored(): String? {
+        val ownId = ownId() ?: return null
+        val binding = binding()
+        if (restoredByOperatingSystem(binding.state, binding.installationId, ownId)) resetRestored(ownId)
+        return ownId
     }
 
-    /** Conflict entries stay: they can hold the only copy of what the user wrote. */
+    /**
+     * The operating system put this database onto installation [ownId] (P-90). The planner's data stays, and so does its owner.
+     * What was known about the set-up is the other installation's, except that the question is still open.
+     */
+    private suspend fun resetRestored(ownId: String) = writer.replace {
+        val facts = facts(ownId)
+        if (!facts.isRestored) return@replace
+        val isAsking = facts.isAsking()
+        clearMetadata()
+        setups.delete()
+        if (isAsking) facts.owner?.let { setups.put(SetupRecord(it, ask = true)) }
+    }
+
+    /**
+     * Ends the binding, whose account stays the owner of the data. Data that the user does not want in that account, or that is
+     * not there, has none. What is known about the set-up stays. Conflict entries stay: they can hold the only copy of what the
+     * user wrote.
+     */
     private suspend fun clearMetadata() {
+        val account = binding().accountId
+        val isReplaced = migrations.active()?.mode == MigrationMode.ACCOUNT || account?.let { setups.find(it).choice } == OwnerAnswer.ACCOUNT_ONLY
         dao.deleteAllImages()
         dao.deleteAllEntries()
         dao.deleteAllRowStates()
@@ -174,28 +369,20 @@ internal class RoomBindingCoordinator(
         dao.deleteRuntime()
         database.migrationDao().deleteRecord()
         dao.clearBinding()
+        if (account == null || isReplaced || !database.hasUserData()) setups.deleteOwner() else setups.putOwner(account)
     }
-
-    private suspend fun isRestored(binding: SyncBindingRow): Boolean =
-        binding.state != BindingState.NONE && restoredByOperatingSystem(binding.state, binding.installationId, installationId())
 
     private suspend fun binding(): SyncBindingRow =
         database.syncDao().findBinding() ?: SyncBindingRow(BindingState.NONE.id, accountId = null, email = null, installationId = null)
 
     private val SyncBindingRow.state: BindingState get() = BindingState.of(bindingState)
-
-    private suspend fun stepOf(state: BindingState): BindingStep {
-        if (state == BindingState.BOUND) return BindingStep.READY
-        val migration = migrations.active() ?: return BindingStep.BOOTSTRAP
-        return if (migration.isWaiting) BindingStep.WAITING else BindingStep.MIGRATE
-    }
 }
 
-/** [AccountSync] on [coordinator] and [engine]. [ensure] is [RoomBindingCoordinator.ensure] with the stored session. */
+/** [AccountSync] on [coordinator] and [engine]. [account] is the stored session, null while the app is logging out; it throws when that cannot be read. */
 internal class RoomAccountSync(
     private val database: DayflowDatabase,
     private val coordinator: RoomBindingCoordinator,
-    private val ensure: suspend () -> BindingStep,
+    private val account: suspend () -> SetupAccount?,
     private val engine: SyncEngine,
     private val scheduler: SyncScheduler,
     private val migrations: RoomMigrations? = null,
@@ -205,16 +392,29 @@ internal class RoomAccountSync(
 
     override val state: Flow<AccountSyncState> = run {
         val progress = database.bindingDao().observeProgress().filterNotNull()
-        // Looked at when the binding changes or a run ends, not at every edit: deleting the last task never closes the planner.
-        val isReady = combine(progress.map { it.bindingState }.distinctUntilChanged(), rechecks) { _, _ -> coordinator.isPlannerReady() }
-        combine(progress, isReady, engine.overview) { row, ready, overview ->
+        var lastSeen: SyncSession? = null
+        // Looked at when what decides is stored or a run ends, not at every edit: deleting the last task never closes the planner.
+        val decisive = progress.map { listOf(it.bindingState, it.owner, it.setup, it.migration) }.distinctUntilChanged()
+        val seen = combine(decisive, rechecks) { _, _ ->
+            // One that cannot be read now is still the last one, and none before there was any (AC12).
+            attempt { lastSeen = account()?.session }
+            val session = lastSeen
+            session?.accountId to coordinator.standing(session)
+        }
+        combine(progress, seen, engine.overview) { row, (accountId, standing), overview ->
             val runtime = SyncRuntime.of(row.runtime)
             val block = SyncBlock.of(runtime.blocked)
+            val isOwn = standing.step == BindingStep.INITIALIZE || standing.step == BindingStep.MIGRATE
             AccountSyncState(
-                isPlannerReady = ready,
-                isBound = row.bindingState == BindingState.BOUND.id,
+                accountId = accountId,
+                access = standing.access,
+                isBound = standing.isBound,
+                hasUnclaimedData = standing.hasUnclaimedData,
+                dataOwner = standing.dataOwner,
+                opensForOwner = standing.opensForOwner,
+                setupFailure = standing.setup?.failure.takeIf { isOwn },
                 firstSync = firstSyncStep(overview.status, block, runtime),
-                items = if (ready) 0 else row.staged,
+                items = if (standing.access == PlannerAccess.DOWNLOADING) row.staged else 0,
                 // A refusal clears the count of failures. One counted since then shows that another session was tried, so the
                 // next refusal is news again.
                 isSessionRefused = (block == SyncBlock.AUTH || block == SyncBlock.DELETED) && runtime.attempt == 0,
@@ -227,32 +427,44 @@ internal class RoomAccountSync(
         }
     }
 
-    override suspend fun settle(): Boolean = ensure().let { it == BindingStep.BOOTSTRAP || it == BindingStep.MIGRATE }
+    override suspend fun settle(agreedAccount: String?): Boolean {
+        val current = account()
+        if (current != null && current.session.accountId == agreedAccount) coordinator.agree(current.session)
+        val step = coordinator.ensure(current?.session, current?.email)
+        rechecks.update { it + 1 }
+        return step == BindingStep.BOOTSTRAP || step == BindingStep.MIGRATE || step == BindingStep.INITIALIZE
+    }
+
+    override suspend fun removeForeignData(clear: suspend () -> Boolean): Boolean {
+        val isRemoved = engine.shutDown {
+            if (coordinator.standing(account()?.session).step != BindingStep.FOREIGN) return@shutDown false
+            scheduler.cancelAll()
+            clear().also { if (it) migrations?.clearAfterSignOut() }
+        }
+        // The private copy of a backup that the other account was getting.
+        if (isRemoved) attempt { restores?.sweep() }
+        rechecks.update { it + 1 }
+        return isRemoved
+    }
 
     override suspend fun run(trigger: SyncTrigger): Boolean {
         val outcome = engine.run(trigger)
         rechecks.update { it + 1 }
         if (outcome == RunOutcome.COMPLETED) return true
-        // A fault before anything is bound, or one that could not even be stored, leaves no reason behind.
+        // A question, another account's data and a fault that could not even be stored leave no reason behind.
         val runtime = SyncRuntime.of(attempt { database.syncStateDao().observeOverview().first() }?.runtime)
         return runtime.blocked != null || runtime.attempt > 0
     }
 
     /** The credentials go last: a step that fails before leaves an account that can be signed out of again. */
-    override suspend fun leave(isAgreed: Boolean, mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome {
+    override suspend fun leave(mayLeave: suspend () -> Boolean, forget: suspend () -> Unit): LeaveOutcome {
         val outcome = engine.shutDown {
-            when {
-                !mayLeave() -> LeaveOutcome.BOUND
-                // A run since the last look can have sent the commit.
-                !isAgreed && migrations?.exit() == SetupExit.UNCLEAR -> LeaveOutcome.UNCLEAR
-                else -> {
-                    scheduler.cancelAll()
-                    coordinator.abandon()
-                    migrations?.clearAfterSignOut()
-                    forget()
-                    LeaveOutcome.LEFT
-                }
-            }
+            if (!mayLeave()) return@shutDown LeaveOutcome.BOUND
+            scheduler.cancelAll()
+            coordinator.abandon()
+            migrations?.clearAfterSignOut()
+            forget()
+            LeaveOutcome.LEFT
         }
         rechecks.update { it + 1 }
         return outcome

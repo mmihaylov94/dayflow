@@ -106,6 +106,7 @@ class BootstrapLiveTest : LiveTest() {
         assertNoEntries()
     }
 
+    /** Version 3.0.0 signed in here and never set the device up, so nobody has said whose the data is. */
     @Test
     fun aDeviceWithDataOfItsOwnStaysApart() = live("user7", isJoined = false) {
         join(b)
@@ -114,9 +115,8 @@ class BootstrapLiveTest : LiveTest() {
         suspend fun data() = a.database.everything() - "sync_state" - "app_preferences"
         val own = data()
 
-        a.continueWithGoogle(persona)
-        a.await("signed in") { uiState.status is AccountStatus.SignedIn && hasUnboundData }
-        assertEquals(PlannerGate.OPEN, a.ui { gate })
+        a.signIn(persona)
+        a.await("the question") { uiState.status is AccountStatus.SignedIn && holdsData && !isBound && gate == PlannerGate.QUESTION }
         SyncTrigger.entries.forEach { assertEquals(RunOutcome.NOT_BOUND, a.run(it), "$it") }
         assertEquals(listOf("none", null, "0"), a.binding())
         assertEquals(own, data())
@@ -132,7 +132,13 @@ class BootstrapLiveTest : LiveTest() {
         a.ui { signOut() }
         a.await("signed out") { uiState.status == AccountStatus.NotSignedIn }
         assertEquals(changed, data())
-        assertEquals(PlannerGate.OPEN, a.ui { gate })
+        assertEquals(PlannerGate.SIGN_IN, a.ui { gate })
+
+        // The first page says that the tasks join the account that is used now, so this sign-in is the answer.
+        a.await("the first page") { joinsDeviceData }
+        a.enter(persona)
+        converge()
+        assertEquals("Still mine alone", b.task(task).title)
     }
 
     /** Whichever answer the process does not live to see. The next start needs no sign-in. */

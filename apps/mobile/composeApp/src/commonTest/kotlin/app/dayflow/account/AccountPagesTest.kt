@@ -270,26 +270,36 @@ class AccountPagesTest {
         act { openAccount(AccountPage.DELETE_PROOF) }
         assertNull(state.form, "the proof is not reached directly")
         at(AccountPage.DELETE)
-        assertEquals(WaitingChanges(3, 1), form.waiting)
+        assertEquals(WaitingChanges(3, 1), form.waiting, "what could not be saved")
         assertTrue(form.removesData)
 
+        sync.calls.clear()
         sync.onRun = { sync.waiting = WaitingChanges(conflicts = 1) }
-        act { syncBeforeDeletion() }
-        assertEquals(WaitingChanges(0, 1), form.waiting)
+        at(AccountPage.DELETE)
+        assertEquals(WaitingChanges(0, 1), form.waiting, "it was saved by itself")
+        assertEquals(listOf("run MANUAL"), sync.calls)
+        // Nothing of this could be saved, and a restore takes what waits with it.
+        for (waiting in listOf(WaitingChanges(conflicts = 1), WaitingChanges(pending = 1, restoreId = "one"))) {
+            sync.waiting = waiting
+            at(AccountPage.DELETE)
+            assertEquals(waiting, form.waiting)
+        }
+        assertEquals(1, sync.calls.size)
         assertEquals(emptyList(), api.calls)
     }
 
     @Test
-    fun syncBeforeADeletionEndsAfterTenSeconds() = accountTest { test ->
-        at(AccountPage.DELETE)
+    fun savingTheLastChangesBeforeADeletionEndsAfterTenSeconds() = accountTest { test ->
+        sync.waiting = WaitingChanges(pending = 1)
         sync.onRun = { awaitCancellation() }
-        act { syncBeforeDeletion() }
+        at(AccountPage.DELETE)
         act { goTo(AccountPage.DELETE_PROOF) }
-        assertEquals(AccountPage.DELETE to AccountProgress.SYNCING, form.page to form.progress)
+        assertEquals(AccountPage.DELETE to AccountProgress.SAVING_CHANGES, form.page to form.progress)
+        assertNull(form.waiting, "until it is counted again, nothing may be agreed to")
         test.advanceTimeBy(10_001)
         test.runCurrent()
         assertNull(form.progress)
-        assertEquals(WaitingChanges(), form.waiting)
+        assertEquals(WaitingChanges(pending = 1), form.waiting)
     }
 
     @Test
@@ -578,7 +588,7 @@ class AccountPagesTest {
     }
 
     @Test
-    fun aRemovalThatFailsOpensThePlannerAgain() {
+    fun aRemovalThatFailsShowsThePageOfTheDeletedAccount() {
         val failures = listOf<AccountScene.() -> Unit>(
             { sync.failsToLeave = true },
             { wipe.beforeMarker = { sync.waiting = WaitingChanges(pending = 1, newestChange = 9) } },
@@ -590,7 +600,7 @@ class AccountPagesTest {
             leaveWhileDeleting { fail() }
             assertEquals(PlannerGate.LOADING, accounts.gate, "the mark is still there")
             act { mayCancel.complete(Unit) }
-            assertEquals(PlannerGate.OPEN, accounts.gate)
+            assertEquals(PlannerGate.SIGN_IN, accounts.gate, "the page of the deleted account")
             assertEquals(AccountStatus.Deleted(SAM), state.status)
             assertNull(state.form)
             assertNothingRemoved()
@@ -617,7 +627,7 @@ class AccountPagesTest {
             assertEquals(LogoutStep.FAILED, state.logout?.step, "the mark is still there")
             act { confirmLogout() }
             assertNull(state.logout)
-            assertEquals(PlannerGate.OPEN, accounts.gate)
+            assertEquals(PlannerGate.SIGN_IN, accounts.gate, "the page of the deleted account")
             assertEquals(AccountStatus.Deleted(SAM), state.status)
             assertNull(state.form)
             assertNothingRemoved()

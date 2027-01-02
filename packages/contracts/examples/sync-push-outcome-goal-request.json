@@ -1,0 +1,48 @@
+{
+  "deviceId": "3f1c2a7e-9b4d-4c61-8e2f-5a7d9c0b1e34",
+  "batchId": "b-8c2d10",
+  "cursor": 1301,
+  "changes": [
+    {
+      "opId": "o1",
+      "entity": "goal",
+      "id": "4b8d2f60-7c1e-4a93-b5d7-0f2e4c6a8b1d",
+      "kind": "create",
+      "values": {
+        "name": "Move to a quieter flat",
+        "kind": "outcome",
+        "target_hundredths": 0,
+        "current_hundredths": 0,
+        "unit": null,
+        "status": "active",
+        "description": "A smaller place near the park.",
+        "plan": "List the must-haves.\nVisit two places a week.",
+        "start_date": "2027-02-01",
+        "target_date": null,
+        "created_at": "2027-01-10T08:00:00.000Z"
+      }
+    },
+    {
+      "opId": "o2",
+      "entity": "goal",
+      "id": "7d3f5b82-1a4c-4e6d-9b8f-2c0e6a4d8f31",
+      "kind": "update",
+      "baseRevision": 1290,
+      "fields": {
+        "status": { "from": "active", "to": "achieved" },
+        "dates": {
+          "from": { "start_date": null, "target_date": null },
+          "to": { "start_date": "2027-01-04", "target_date": "2027-03-31" }
+        }
+      }
+    },
+    {
+      "opId": "o3",
+      "entity": "category",
+      "id": "8f1e2d3c-4b5a-4968-8776-655443322110",
+      "kind": "update",
+      "baseRevision": 1251,
+      "fields": { "color": { "from": "plum", "to": "#3A7BD5" } }
+    }
+  ]
+}

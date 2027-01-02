@@ -17,7 +17,7 @@ import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.conflict.ConflictAction
 import app.dayflow.sync.conflict.ConflictKind
-import app.dayflow.sync.migration.CancelOutcome
+import app.dayflow.sync.restore.CancelOutcome
 import app.dayflow.sync.migration.SyncNotice
 import app.dayflow.sync.restore.ConfirmRestoreOutcome
 import app.dayflow.sync.restore.PrepareOutcome

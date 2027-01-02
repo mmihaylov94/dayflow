@@ -1,5 +1,6 @@
 package app.dayflow.backup
 
+import app.dayflow.task.CategoryPaint
 import kotlin.time.Instant
 
 /** A backup file in memory, before it goes anywhere. */
@@ -14,9 +15,13 @@ internal sealed interface ComposedBackup {
     class Unrestorable(val problem: BackupProblem) : ComposedBackup
 }
 
-/** Encodes [snapshot] and proves that this version would restore the file. Nothing is written. */
+/**
+ * Encodes [snapshot] and proves that this version would restore the file. Nothing is written. A malformed custom color, which
+ * only an older file or an upload can have brought, is written as the Plum it shows as, so it never stops a backup.
+ */
 internal fun composeBackup(snapshot: BackupSnapshot, metadata: BackupMetadata, digest: BackupDigest): ComposedBackup {
-    val bytes = BackupCodec.encode(snapshot, metadata, digest)
+    val readable = snapshot.copy(categories = snapshot.categories.map { if (it.hasBrokenCustomColor) it.copy(color = CategoryPaint.DEFAULT.key) else it })
+    val bytes = BackupCodec.encode(readable, metadata, digest)
     // The cheap size refusal first: the check decodes the whole file again in memory.
     if (bytes.size > BackupFormat.MAX_FILE_BYTES) return ComposedBackup.TooLarge(bytes.size)
     val problem = when (val decoded = BackupCodec.decode(bytes, digest)) {

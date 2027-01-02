@@ -16,6 +16,7 @@ import app.dayflow.sync.SyncSurroundings
 import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.bootstrap.RoomAccountSync
 import app.dayflow.sync.bootstrap.RoomBindingCoordinator
+import app.dayflow.sync.migration.SetupAccount
 import app.dayflow.sync.bootstrap.SnapshotServer
 import app.dayflow.sync.engine.RecordingScheduler
 import app.dayflow.sync.engine.problem
@@ -105,6 +106,7 @@ class LogoutEngineTest {
         override suspend fun begin(agreed: WaitingChanges) = Unit
         override suspend fun cancel() = Unit
         override suspend fun clear(agreed: WaitingChanges) = PlannerWipe(database, epoch, clock).clear(agreed)
+        override suspend fun clearForeign() = throw AssertionError("This device's data is the account's own")
         override suspend fun wipe() {
             assertEquals(RunOutcome.CANCELLED, engine.run(SyncTrigger.MANUAL), "nothing syncs during the removal")
             assertEquals("cancel", scheduler.calls.last())
@@ -142,7 +144,7 @@ class LogoutEngineTest {
             ListRepository(database, clock, epoch = epoch).createList("Groceries", ListKind.LIST)
         }
         runTest {
-            val sync = RoomAccountSync(database, coordinator, { coordinator.ensure(session(), OWNER) }, engine, scheduler)
+            val sync = RoomAccountSync(database, coordinator, { session()?.let { SetupAccount(it, OWNER) } }, engine, scheduler)
             val accounts = AccountController(
                 auth, credentials, RoomAccountBinding(database, epoch), FakeGoogle(), backgroundScope, clock, sync, wipe,
             )

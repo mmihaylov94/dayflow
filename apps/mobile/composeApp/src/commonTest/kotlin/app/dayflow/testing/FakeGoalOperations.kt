@@ -6,8 +6,10 @@ import app.dayflow.goals.GoalDetail
 import app.dayflow.goals.GoalDraft
 import app.dayflow.goals.GoalEditConflicts
 import app.dayflow.goals.GoalId
+import app.dayflow.goals.GoalInputError
 import app.dayflow.goals.GoalKind
 import app.dayflow.goals.GoalLinkChanged
+import app.dayflow.goals.GoalLinkChanges
 import app.dayflow.goals.GoalLinkGoalMissing
 import app.dayflow.goals.GoalLinkResult
 import app.dayflow.goals.GoalLinkTaskMissing
@@ -15,11 +17,13 @@ import app.dayflow.goals.GoalLinkUnchanged
 import app.dayflow.goals.GoalNotFound
 import app.dayflow.goals.GoalRejected
 import app.dayflow.goals.GoalSaved
+import app.dayflow.goals.GoalStatus
 import app.dayflow.goals.GoalSummary
 import app.dayflow.goals.GoalUnchanged
 import app.dayflow.goals.GoalValidation
 import app.dayflow.goals.GoalWriteResult
 import app.dayflow.goals.goalFrom
+import app.dayflow.goals.goalKindMayChange
 import app.dayflow.goals.mergeGoalEdit
 import app.dayflow.goals.validateGoalDraft
 import app.dayflow.task.EditContext
@@ -36,6 +40,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.datetime.LocalDate
 
 /**
  * In-memory [GoalOperations] mirroring [app.dayflow.data.GoalRepository]'s outcomes. Links
@@ -86,7 +91,7 @@ class FakeGoalOperations(
         )
     }
 
-    override suspend fun createGoal(draft: GoalDraft, id: GoalId): GoalWriteResult {
+    override suspend fun createGoal(draft: GoalDraft, id: GoalId, links: GoalLinkChanges): GoalWriteResult {
         createCalls++
         val valid = when (val result = validateGoalDraft(draft)) {
             is GoalValidation.Invalid -> return GoalRejected(result.errors)
@@ -95,25 +100,39 @@ class FakeGoalOperations(
         beforeWrite()
         goals.value.firstOrNull { it.id == id }?.let { return GoalSaved(it) }
         val now = clock.now()
-        val goal = Goal(id, valid.name, valid.kind, valid.target, valid.current, valid.unit, now, now)
+        val goal = Goal(id, valid.name, valid.kind, valid.target, valid.current, valid.unit, now, now, valid.status,
+            valid.description, valid.plan, valid.startDate, valid.targetDate)
         goals.value = goals.value + goal
+        applyLinks(id, links)
         return GoalSaved(goal)
     }
 
-    override suspend fun editGoal(id: GoalId, draft: GoalDraft, edit: EditContext<Goal>?): GoalWriteResult {
+    override suspend fun editGoal(id: GoalId, draft: GoalDraft, edit: EditContext<Goal>?, links: GoalLinkChanges): GoalWriteResult {
         val valid = when (val result = validateGoalDraft(draft)) {
             is GoalValidation.Invalid -> return GoalRejected(result.errors)
             is GoalValidation.Valid -> result
         }
         beforeWrite()
         val stored = goals.value.firstOrNull { it.id == id } ?: return GoalNotFound(id)
+        if (!goalKindMayChange(stored.kind, valid.kind)) return GoalRejected(listOf(GoalInputError.KindFixed))
         val edited = when (val merge = edit?.let { mergeGoalEdit(it, valid, stored) }) {
             null -> goalFrom(stored, valid)
             is MergeOutcome.Merged -> merge.value
             is MergeOutcome.Conflicts -> return GoalEditConflicts(merge.units, goalFrom(edit.baseline, valid), stored)
         }
+        applyLinks(id, links)
         if (edited == stored) return GoalUnchanged(stored)
         val saved = edited.copy(updatedAt = clock.now())
+        goals.value = goals.value.map { if (it.id == id) saved else it }
+        return GoalSaved(saved)
+    }
+
+    override suspend fun setGoalStatus(id: GoalId, status: GoalStatus): GoalWriteResult {
+        beforeWrite()
+        val stored = goals.value.firstOrNull { it.id == id } ?: return GoalNotFound(id)
+        if (stored.kind != GoalKind.OUTCOME) return GoalRejected(listOf(GoalInputError.NotAnOutcome))
+        if (stored.status == status) return GoalUnchanged(stored)
+        val saved = stored.copy(status = status, updatedAt = clock.now())
         goals.value = goals.value.map { if (it.id == id) saved else it }
         return GoalSaved(saved)
     }
@@ -138,6 +157,11 @@ class FakeGoalOperations(
         linkCalls += null to taskId
         beforeWrite()
         return setLink(taskId, null)
+    }
+
+    private fun applyLinks(id: GoalId, links: GoalLinkChanges) {
+        links.linked.forEach { setLink(it, id) }
+        links.unlinked.filter { gone -> tasks.tasks.any { it.id == gone && it.goalId == id } }.forEach { setLink(it, null) }
     }
 
     private fun setLink(taskId: TaskId, goalId: GoalId?): GoalLinkResult {
@@ -176,3 +200,15 @@ fun testGoal(
     createdAt = createdAt,
     updatedAt = createdAt,
 )
+
+/** Builds a stored outcome for tests. */
+fun testOutcome(
+    id: String,
+    name: String = "Goal $id",
+    status: GoalStatus = GoalStatus.ACTIVE,
+    description: String? = null,
+    plan: String? = null,
+    startDate: LocalDate? = null,
+    targetDate: LocalDate? = null,
+): Goal = testGoal(id, name, GoalKind.OUTCOME, target = "0")
+    .copy(status = status, description = description, plan = plan, startDate = startDate, targetDate = targetDate)

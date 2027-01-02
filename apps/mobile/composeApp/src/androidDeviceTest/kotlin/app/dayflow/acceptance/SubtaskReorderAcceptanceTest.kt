@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.dayflow.PlannerStore
 import app.dayflow.planner.PlannerTestTags
 import app.dayflow.planner.PlannerText
 import app.dayflow.planner.ReorderLifted
@@ -496,13 +497,14 @@ class SubtaskReorderAcceptanceTest {
      * no-op drop). A write and its revert applied within one frame could count as 0. Close it at the end of the test.
      */
     private inner class DraftOrderWrites : AutoCloseable {
-        private val viewModel = ViewModelProvider.create(
-            rule.activity,
-            object : ViewModelProvider.Factory {
-                override fun <T : ViewModel> create(modelClass: KClass<T>, extras: CreationExtras): T =
-                    error("the app's WeeklyPlannerViewModel exists already")
-            },
-        )[WeeklyPlannerViewModel::class]
+        private val existing = object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: KClass<T>, extras: CreationExtras): T =
+                error("the app's ${modelClass.simpleName} exists already")
+        }
+
+        /** The planner's ViewModels are in a store of their own, which is in the activity's. */
+        private val planner = ViewModelProvider.create(rule.activity, existing)[PlannerStore::class]
+        private val viewModel = ViewModelProvider.create(planner, existing)[WeeklyPlannerViewModel::class]
 
         private fun draftOrder() = viewModel.uiState.editor?.fields?.subtasks?.map { it.title }
 

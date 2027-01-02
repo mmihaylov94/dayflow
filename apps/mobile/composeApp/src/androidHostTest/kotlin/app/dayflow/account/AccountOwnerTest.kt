@@ -17,11 +17,13 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 private const val EMAIL = "sam@example.invalid"
-private val UNREADABLE = AccountStatus.Ended(email = null, isAccountReadable = false)
+private val UNREADABLE = AccountStatus.Unreadable(email = null)
+private val LOST = AccountStatus.Ended(email = null, isAccountReadable = false)
 
 /** Who may sign in on a device that had an account (AC-AU13): [AccountController] over [AndroidCredentialStore]'s files. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -45,6 +47,12 @@ class AccountOwnerTest {
     private suspend fun TestScope.endedA() {
         store().save(StoredSession("token-a", ACCOUNT_A, EMAIL))
         store().end(deleted = false)
+    }
+
+    /** The next of the tries to read what is stored. */
+    private fun TestScope.readAgain() {
+        advanceTimeBy(10_001)
+        runCurrent()
     }
 
     private fun TestScope.signIn(accounts: AccountController, id: String) {
@@ -85,6 +93,8 @@ class AccountOwnerTest {
             val accounts = restart()
             assertEquals(UNREADABLE, accounts.uiState.status)
             passes()
+            readAgain()
+            assertEquals(AccountStatus.Ended(EMAIL), accounts.uiState.status)
             signIn(accounts, ACCOUNT_A)
             assertEquals(AccountStatus.SignedIn(EMAIL), accounts.uiState.status)
         }
@@ -97,6 +107,7 @@ class AccountOwnerTest {
         whileUnreadable { passes ->
             val accounts = restart()
             passes()
+            readAgain()
             val before = accountFile.readText()
             signIn(accounts, ACCOUNT_B)
             assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED_NEW_ACCOUNT, AccountStatus.Ended(EMAIL))
@@ -112,23 +123,41 @@ class AccountOwnerTest {
             val accounts = restart()
             for (id in listOf(ACCOUNT_A, ACCOUNT_B)) {
                 signIn(accounts, id)
-                assertRefused(accounts, id, AccountNotice.ACCOUNT_UNREADABLE, UNREADABLE)
+                readAgain()
+                assertEquals(UNREADABLE, accounts.uiState.status)
+                assertNull(accounts.uiState.form, "no page to sign in on, because nobody knows that the session is over")
             }
+            assertEquals(emptyList(), api.calls)
             assertEquals(setOf("installation-id", "account.json"), directory.list().orEmpty().toSet())
             passes()
         }
         assertEquals(AccountStatus.Ended(EMAIL), restart().uiState.status, "the account is known again")
     }
 
+    /** What is damaged stays damaged, so there only Log out helps. */
     @Test
-    fun aSessionThatFailedToReadAtTheStartNamesTheOwnerLater() = runTest {
+    fun aDamagedFileLetsNobodyInAndIsNotReplaced() = runTest {
+        endedA()
+        accountFile.writeText("{")
+        val accounts = restart()
+        for (id in listOf(ACCOUNT_A, ACCOUNT_B)) {
+            signIn(accounts, id)
+            assertRefused(accounts, id, AccountNotice.ACCOUNT_UNREADABLE, LOST)
+        }
+        assertEquals("{", accountFile.readText())
+    }
+
+    @Test
+    fun aSessionThatFailedToReadAtTheStartIsBackWithoutASignIn() = runTest {
         store().save(StoredSession("token-a", ACCOUNT_A, EMAIL))
         assertTrue(accountFile.delete())
         cipher.failsToDecryptOnce = true
         val accounts = restart()
         assertEquals(UNREADABLE, accounts.uiState.status)
+        readAgain()
+        assertEquals(AccountStatus.SignedIn(EMAIL), accounts.uiState.status)
         signIn(accounts, ACCOUNT_B)
-        assertRefused(accounts, ACCOUNT_B, AccountNotice.REFUSED_NEW_ACCOUNT, AccountStatus.Ended(EMAIL))
+        assertEquals(emptyList(), api.calls, "nobody else can sign in, and the start asked the server nothing")
         assertStored(ACCOUNT_A)
     }
 
@@ -209,7 +238,8 @@ class AccountOwnerTest {
         runCurrent()
         assertEquals(AccountMessage.Kind.SIGN_OUT_FAILED, accounts.uiState.message?.kind)
         signIn(accounts, ACCOUNT_B)
-        assertRefused(accounts, ACCOUNT_B, AccountNotice.ACCOUNT_UNREADABLE, UNREADABLE)
+        assertEquals(UNREADABLE, accounts.uiState.status)
+        assertEquals(emptyList(), api.calls)
 
         assertTrue(accountFile.deleteRecursively())
         accounts.signOut()

@@ -3,10 +3,12 @@ package app.dayflow.goals.ui
 import app.dayflow.goals.GoalId
 import app.dayflow.goals.GoalInputError
 import app.dayflow.goals.GoalKind
+import app.dayflow.goals.GoalStatus
 import app.dayflow.testing.FakeGoalOperations
 import app.dayflow.testing.FakeTaskOperations
 import app.dayflow.testing.TestClock
 import app.dayflow.testing.testGoal
+import app.dayflow.testing.testOutcome
 import app.dayflow.testing.testTask
 import app.dayflow.task.ChangeScope
 import app.dayflow.task.TaskId
@@ -145,6 +147,27 @@ class GoalsViewModelTest {
 
         assertNull(vm.uiState.form)
         assertEquals("20 / 50 km", GoalsText.progressText(vm.detail.summary))
+    }
+
+    /** The form has no fields for an outcome's details yet, so saving its name must not lose them. */
+    @Test
+    fun savingAnOutcomeKeepsWhatTheFormDoesNotShow() = runTest {
+        val outcome = testOutcome("g", "Find a job", GoalStatus.PAUSED, "Why\n", "How", LocalDate(2027, 1, 4), LocalDate(2027, 3, 1))
+        goals.seed(outcome)
+        val vm = newViewModel()
+        vm.openGoal(GoalId("g"))
+        runCurrent()
+
+        vm.editOpenGoal()
+        assertFalse(assertNotNull(vm.uiState.form).isChanged)
+        vm.updateName("Find a better job")
+        vm.saveForm()
+        runCurrent()
+
+        assertNull(vm.uiState.form)
+        val saved = goals.stored.single()
+        assertEquals(outcome.copy(name = "Find a better job", updatedAt = saved.updatedAt), saved)
+        assertEquals("No tasks yet", GoalsText.progressText(vm.detail.summary))
     }
 
     @Test

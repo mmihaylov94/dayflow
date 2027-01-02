@@ -2,7 +2,6 @@ package app.dayflow.sync.bootstrap
 
 import app.dayflow.account.Account
 import app.dayflow.account.AccountController
-import app.dayflow.account.AccountMessage
 import app.dayflow.account.AccountPage
 import app.dayflow.account.AccountStatus
 import app.dayflow.account.AuthProblem
@@ -23,6 +22,7 @@ import app.dayflow.sync.SyncSession
 import app.dayflow.sync.SyncSurroundings
 import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.engine.RecordingScheduler
+import app.dayflow.sync.migration.SetupAccount
 import app.dayflow.sync.engine.problem
 import app.dayflow.sync.pull.ACCOUNT
 import app.dayflow.sync.pull.OTHER_ACCOUNT
@@ -113,7 +113,7 @@ private class Process(private val device: Installation) {
     )
 
     private val accounts: AccountController by lazy {
-        val sync = RoomAccountSync(device.database, coordinator, { coordinator.ensure(session(), device.credentials.session?.email) }, engine, scheduler)
+        val sync = RoomAccountSync(device.database, coordinator, { session()?.let { SetupAccount(it, device.credentials.session?.email) } }, engine, scheduler)
         AccountController(
             device.auth, device.credentials, RoomAccountBinding(device.database, epoch), FakeGoogle(),
             CoroutineScope(scope.coroutineContext + main), device.clock, sync,
@@ -185,10 +185,8 @@ class FirstRunTest {
         assertEquals("start", process.scheduler.calls.first(), "the schedule starts with the binding")
         assertEquals(1, process.epoch.value.value, "ViewModels adopt the new data as after a restore")
         process.ui {
-            assertTrue(hasJustOpened)
-            assertNull(uiState.message, "one message, not two")
-            onOpenedShown()
-            assertTrue(!hasJustOpened && !hasUnboundData)
+            assertNull(uiState.message, "the planner itself says it")
+            assertTrue(holdsData && isBound)
         }
     }
 
@@ -210,7 +208,6 @@ class FirstRunTest {
         val process = begin()
         process.await(PlannerGate.OPEN)
         assertEquals("bound", state())
-        assertTrue(process.ui { hasJustOpened })
     }
 
     @Test
@@ -236,7 +233,7 @@ class FirstRunTest {
     }
 
     @Test
-    fun aBoundInstallationOpensOfflineAndWithoutASession() = device {
+    fun aBoundInstallationOpensOfflineButNotWithoutItsSession() = device {
         storeSession()
         val first = begin()
         first.await(PlannerGate.OPEN)
@@ -245,10 +242,9 @@ class FirstRunTest {
         auth.account = AuthResult.Offline
         val second = again(first)
         second.await(PlannerGate.OPEN)
-        assertTrue(!second.ui { hasJustOpened }, "only the first time")
 
         credentials.credential = StoredCredential.Ended(ACCOUNT, EMAIL, deleted = false)
-        again(second).await(PlannerGate.OPEN)
+        again(second).await(PlannerGate.SIGN_IN)
     }
 
     @Test
@@ -351,7 +347,7 @@ class FirstRunTest {
         auth.account = AuthResult.Problem(AuthProblem.ACCOUNT_DELETED)
         assertEquals(RunOutcome.BLOCKED, process.engine.run(SyncTrigger.FOREGROUND))
         process.await("deleted") { uiState.status == AccountStatus.Deleted(EMAIL) }
-        assertEquals(PlannerGate.OPEN, process.ui { gate })
+        assertEquals(PlannerGate.SIGN_IN, process.ui { gate })
         assertIs<StoredCredential.Ended>(credentials.credential)
     }
 
@@ -364,22 +360,25 @@ class FirstRunTest {
         process.ui { signOut() }
         process.await("signed out") { uiState.status == AccountStatus.Ended(EMAIL) && !uiState.isSigningOut }
         assertEquals("bound" to tasks, state() to database.tasks())
-        assertEquals(PlannerGate.OPEN, process.ui { gate })
-        assertEquals(AccountMessage.Kind.SIGNED_OUT, process.ui { uiState.message?.kind })
+        assertEquals(PlannerGate.SIGN_IN, process.ui { gate })
+        assertNull(process.ui { uiState.message })
     }
 
     @Test
-    fun anInstallationWithDataStaysOpenAndAsItIs() = device {
+    fun anInstallationWithDataStaysAsItIsAndOpensForWhoeverSignsIn() = device {
         database.insertAny("goals")
         val before = database.everything()
         val process = begin()
-        process.await(PlannerGate.OPEN)
+        process.await(PlannerGate.SIGN_IN)
+        assertTrue(process.ui { joinsDeviceData }, "the first page says it")
         process.signIn()
         process.await("signed in") { uiState.status == AccountStatus.SignedIn(EMAIL) }
-        assertEquals(RunOutcome.NOT_BOUND, process.engine.run(SyncTrigger.MANUAL))
-        assertEquals(AccountMessage.Kind.SIGNED_IN, process.ui { uiState.message?.kind })
-        assertTrue(process.ui { hasUnboundData && gate == PlannerGate.OPEN && !hasJustOpened })
-        assertEquals(before - "sync_state", database.everything() - "sync_state")
+        process.await(PlannerGate.OPEN)
+        assertEquals(RunOutcome.NOT_BOUND, process.engine.run(SyncTrigger.MANUAL), "nothing here can bring the data into the account")
+        assertTrue(process.ui { holdsData && !isBound && gate == PlannerGate.OPEN })
+        val own = setOf("sync_state", "app_preferences")
+        assertEquals(before - own, database.everything() - own)
+        assertEquals(listOf(listOf<String?>("account.data_owner", ACCOUNT)), database.rawRows("SELECT `key`, value FROM app_preferences"))
         assertEquals(listOf(listOf<String?>("none", null, "0")), database.rawRows("SELECT binding_state, account_id, capture_enabled FROM sync_state"))
         assertEquals(0, server.snapshots.size + account.requests.size)
         assertEquals(emptyList(), process.scheduler.calls.filter { it != "cancel" })
@@ -389,25 +388,69 @@ class FirstRunTest {
     @Test
     fun thePlannerStaysOpenWhenItBecomesEmpty() = device {
         database.insertAny("goals")
+        database.exec("INSERT INTO app_preferences (`key`, value) VALUES ('account.data_owner', '$ACCOUNT')")
+        storeSession()
         val process = begin()
         process.await(PlannerGate.OPEN)
+        server.onSnapshot = { SyncReply.NoAnswer }
         database.exec("DELETE FROM goals")
         delay(300.milliseconds)
         assertEquals(PlannerGate.OPEN, process.ui { gate })
-        again(process).await(PlannerGate.SIGN_IN)
+
+        // Nothing is left to bring into the account, so the run begins its download, without a connection.
+        assertEquals(RunOutcome.OFFLINE, process.engine.run(SyncTrigger.MANUAL))
+        assertEquals("migrating", state())
+        delay(300.milliseconds)
+        assertEquals(PlannerGate.OPEN, process.ui { gate })
+        val next = again(process)
+        next.await(PlannerGate.OPEN)
+        assertEquals(RunOutcome.OFFLINE, next.engine.run(SyncTrigger.MANUAL))
+        delay(300.milliseconds)
+        assertEquals(PlannerGate.OPEN, next.ui { gate })
+
+        server.onSnapshot = { null }
+        assertEquals(RunOutcome.COMPLETED, next.engine.run(SyncTrigger.MANUAL))
+        next.await("bound") { isBound && gate == PlannerGate.OPEN }
+        assertTrue(database.tasks() > 0)
+    }
+
+    /** The set-up waits for a connection, and the stored sign-in cannot be read for the moment (AC12). */
+    @Test
+    fun aFailedReadKeepsThePlannerOfAWaitingOwnerOpen() = device {
+        database.insertAny("goals")
+        database.exec("INSERT INTO app_preferences (`key`, value) VALUES ('account.data_owner', '$ACCOUNT')")
+        storeSession()
+        isSessionUnreadable = true
+        credentials.unreadable = StoredCredential.Unreadable(ACCOUNT, EMAIL)
+        val process = begin()
+        process.await(PlannerGate.OPEN)
+        assertEquals(AccountStatus.Unreadable(EMAIL), process.ui { uiState.status })
+
+        credentials.unreadable = StoredCredential.Unreadable(OTHER_ACCOUNT, EMAIL)
+        val other = again(process)
+        other.await("unreadable") { uiState.status is AccountStatus.Unreadable }
+        delay(300.milliseconds)
+        assertEquals(PlannerGate.LOADING, other.ui { gate })
+
+        isSessionUnreadable = false
+        credentials.unreadable = null
+        other.ui { retryReading() }
+        other.await(PlannerGate.OPEN)
+        assertEquals(AccountStatus.SignedIn(EMAIL), other.ui { uiState.status })
     }
 
     /** Otherwise the account of the other installation would refuse every sign-in here. */
     @Test
-    fun aRestoredDatabaseLetsAnyAccountSignIn() = device {
+    fun aRestoredDatabaseLetsAnyAccountSignInButNotSeeItsTasks() = device {
         database.insertAny("goals")
         database.exec("UPDATE sync_state SET binding_state = 'bound', account_id = '$OTHER_ACCOUNT', installation_id = 'another', capture_enabled = 1")
         val process = begin()
         process.await("known") { uiState.status == AccountStatus.NotSignedIn }
-        process.await(PlannerGate.OPEN)
+        process.await(PlannerGate.SIGN_IN)
+        assertTrue(!process.ui { joinsDeviceData }, "they have an owner")
         process.signIn()
         process.await("signed in") { uiState.status == AccountStatus.SignedIn(EMAIL) }
-        assertTrue(process.ui { hasUnboundData })
+        process.await(PlannerGate.FOREIGN)
         assertEquals("none", state())
     }
 }

@@ -970,6 +970,9 @@ sealed interface PlannerMessage {
     /** "Saved to Backlog." Action: Show, which opens the Backlog. */
     data class SavedToInbox(override val id: Long, val taskId: TaskId) : PlannerMessage
 
+    /** "Task created": a new task for a goal was saved, and the goal shows again with it (D-228). */
+    data class TaskCreated(override val id: Long) : PlannerMessage
+
     /** "Moved N tasks to {range}"; with [count] 0 every task was gone. Action (only when [count] > 0): Show [week]. */
     data class MovedTasks(override val id: Long, val count: Int, val week: WeekStart) : PlannerMessage
 

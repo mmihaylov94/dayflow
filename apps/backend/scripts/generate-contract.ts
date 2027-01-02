@@ -27,8 +27,9 @@ const requests: Record<string, object> = {};
 const responses: Record<string, object> = {};
 const accepted: Record<string, object> = {};
 const served = ['/v1/auth/', '/v1/account/', '/v1/sync/', '/v1/migration/'];
+// 3.1.0: the account itself (PATCH /v1/account) has no trailing path.
 for (const [route, methods] of Object.entries(paths)) {
-  if (!served.some((prefix) => route.startsWith(prefix))) continue;
+  if (route !== '/v1/account' && !served.some((prefix) => route.startsWith(prefix))) continue;
   for (const operation of Object.values(methods)) {
     const { operationId, requestBody } = operation;
     // V3-09: a body that is not JSON (the octet-stream migration chunk) has no generated validator.

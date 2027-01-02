@@ -26,8 +26,8 @@ android {
         applicationId = "app.dayflow"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 2
-        versionName = "3.0.0"
+        versionCode = 3
+        versionName = "3.1.0"
     }
 
     buildFeatures {
@@ -185,7 +185,7 @@ abstract class CheckMergedManifest : DefaultTask() {
         if (manifest.hasAndroid("sharedUserId")) {
             add("android:sharedUserId is set. Remove it: the two apps must not share data access.")
         }
-        if (everyday && (manifest.android("versionCode").toIntOrNull() ?: 0) < 2) add("Everyday needs version code 2 or later.")
+        if (everyday && (manifest.android("versionCode").toIntOrNull() ?: 0) < 3) add("Everyday needs version code 3 or later.")
         val versionName = manifest.android("versionName")
         if (!everyday && !versionName.endsWith("-dev")) {
             add("Version name is '$versionName', expected the suffix '-dev'. Keep versionNameSuffix: it marks dev's backups.")

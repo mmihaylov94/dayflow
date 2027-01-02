@@ -17,6 +17,8 @@ import app.dayflow.sync.SyncEntity
 import app.dayflow.sync.WireValues
 import app.dayflow.sync.wire.UnconvertibleValueException
 import app.dayflow.sync.wire.WireColumnCodec
+import app.dayflow.sync.wire.addedDefault
+import app.dayflow.sync.wire.isAdded
 import app.dayflow.task.categoryNameKey
 import app.dayflow.task.searchKey
 import kotlinx.serialization.json.JsonElement
@@ -39,9 +41,12 @@ internal class StoredRow(val values: Map<String, String?>, val updatedAt: Long) 
 private val COLUMNS: Map<SyncEntity, List<String>> =
     SyncEntity.entries.associateWith { entity -> SyncSchema.tables.single { it.entity == entity.wire }.imageColumns }
 
-/** The wire form of [values]. A value without one stays as its text, so nothing is lost and a rule that reads it fails. */
+/**
+ * The wire form of [values]. A value without one stays as its text, so nothing is lost and a rule that reads it fails. A
+ * column that did not exist when [values] were stored is left out, so a change queued by 3.0.0 is sent as 3.0.0 built it.
+ */
 internal fun wireOf(entity: SyncEntity, values: Map<String, String?>): WireValues =
-    JsonObject(COLUMNS.getValue(entity).associateWith { wireOf(entity, it, values[it]) })
+    JsonObject(COLUMNS.getValue(entity).filter { it in values || !isAdded(entity, it) }.associateWith { wireOf(entity, it, values[it]) })
 
 internal fun wireOf(entity: SyncEntity, column: String, stored: String?): JsonElement = try {
     WireColumnCodec.toWire(entity, column, stored)
@@ -49,10 +54,15 @@ internal fun wireOf(entity: SyncEntity, column: String, stored: String?): JsonEl
     JsonPrimitive(stored)
 }
 
-/** The text of a server row, or null when a column is missing or this version cannot store its value. */
+/**
+ * The text of a server row, or null when a column is missing or this version cannot store its value. A row from before a
+ * column existed has its default.
+ */
 internal fun storedOf(entity: SyncEntity, values: WireValues): Map<String, String?>? = try {
     COLUMNS.getValue(entity).associateWith { column ->
-        WireColumnCodec.toStored(entity, column, values[column] ?: return null)
+        val value = values[column]
+        if (value == null && isAdded(entity, column)) addedDefault(entity, column)
+        else WireColumnCodec.toStored(entity, column, value ?: return null)
     }
 } catch (e: UnconvertibleValueException) {
     null
@@ -121,6 +131,11 @@ internal fun GoalEntity.stored() = StoredRow(
         "target_hundredths" to targetHundredths.toString(),
         "current_hundredths" to currentHundredths.toString(),
         "unit" to unit,
+        "status" to status,
+        "description" to description,
+        "plan" to plan,
+        "start_date" to startDate,
+        "target_date" to targetDate,
         "created_at" to createdAt.toString(),
     ),
     updatedAt,
@@ -236,6 +251,11 @@ private fun StoredRow.goal(id: String) = GoalEntity(
     unit = values["unit"],
     createdAt = required("created_at").toLong(),
     updatedAt = updatedAt,
+    status = required("status"),
+    description = values["description"],
+    plan = values["plan"],
+    startDate = values["start_date"],
+    targetDate = values["target_date"],
 )
 
 private fun StoredRow.list(id: String) = ListEntity(

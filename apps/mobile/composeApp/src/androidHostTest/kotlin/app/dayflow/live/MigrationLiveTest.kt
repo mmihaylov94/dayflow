@@ -19,12 +19,8 @@ import app.dayflow.sync.SyncTrigger
 import app.dayflow.sync.WireValues
 import app.dayflow.sync.conflict.ConflictAction
 import app.dayflow.sync.conflict.ConflictKind
-import app.dayflow.sync.migration.CancelOutcome
-import app.dayflow.sync.migration.ChoiceReason
-import app.dayflow.sync.migration.ConfirmOutcome
-import app.dayflow.sync.migration.MigrationChoice
-import app.dayflow.sync.migration.MigrationLook
-import app.dayflow.sync.migration.MigrationPhase
+import app.dayflow.sync.migration.AnswerOutcome
+import app.dayflow.sync.migration.OwnerAnswer
 import app.dayflow.sync.migration.SyncNotice
 import app.dayflow.sync.rules.text
 import app.dayflow.task.OpenSubtaskChoice
@@ -35,7 +31,6 @@ import app.dayflow.task.TaskId
 import app.dayflow.task.TaskUpdated
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
@@ -65,14 +60,15 @@ class MigrationLiveTest : LiveTest() {
         errand
     }
 
-    /** Signs in and confirms, up to the question about the export. */
-    private suspend fun LiveScene.begin(device: LiveDevice, choice: MigrationChoice) {
+    /** Signs in, up to the question what becomes of the planner. */
+    private suspend fun LiveScene.begin(device: LiveDevice, isUsed: Boolean) {
         device.signIn(persona)
         assertEquals(RunOutcome.NOT_BOUND, device.run())
-        assertEquals(choice != MigrationChoice.UPLOAD, assertIs<MigrationLook.Ready>(device.migrations.look()).hasAccountData)
-        assertEquals(ConfirmOutcome.Started, device.migrations.confirm(choice))
-        assertEquals(MigrationPhase.EXPORT, device.migrations.state.first { it.phase != MigrationPhase.NONE }.phase)
+        assertEquals(isUsed, device.migrations.accountHasData())
     }
+
+    /** Answers the question, with which a run begins. */
+    private suspend fun LiveDevice.answer(answer: OwnerAnswer = OwnerAnswer.ADD) = assertEquals(AnswerOutcome.STORED, migrations.answer(answer))
 
     private suspend fun LiveDevice.bound(): String? = database.rawRows("SELECT binding_state FROM sync_state").single().single()
 
@@ -88,23 +84,25 @@ class MigrationLiveTest : LiveTest() {
         startWithoutAccount()
         val planner = device("P", chunkBytes = 4_096)
         val errand = plan(planner)
+        val first = planner.rows()
+        begin(planner, isUsed = false)
+        assertEquals(first, planner.rows())
+        assertEquals(0, revision(), "nothing is sent before the question is answered")
+        planner.edit(errand) { copy(notes = "Before the answer") }
         val before = planner.rows()
-        begin(planner, MigrationChoice.UPLOAD)
-        assertEquals(before, planner.rows())
-        assertEquals(0, revision(), "nothing is sent before the question about the export is answered")
-        planner.edit(errand) { copy(notes = "Before the export") }
         var made: TaskId? = null
         planner.network.onAnswer = { if (it.step == "chunk" && made == null) made = planner.create(draft("Made during the upload", items = arrayOf("One"))) }
 
-        assertIs<ExportOutcome.Exported>(planner.migrations.export(BackupFileHandle("before")))
+        planner.answer()
         planner.sync()
+        assertIs<ExportOutcome.Exported>(planner.migrations.exportSavedCopy(BackupFileHandle("before")))
         assertTrue(planner.sent("chunk") > 1)
         assertEquals("bound", planner.bound())
-        assertEquals(listOf(SyncNotice.Kind.DONE), planner.news())
+        assertEquals(emptyList(), planner.news())
 
         join(b)
         converge(planner, b)
-        assertEquals("Before the export", b.task(errand).notes)
+        assertEquals("Before the answer", b.task(errand).notes)
         assertEquals(listOf("One"), b.titles(checkNotNull(made)))
         b.edit(errand) { copy(title = "Errand for both") }
         converge(b, planner)
@@ -125,9 +123,9 @@ class MigrationLiveTest : LiveTest() {
             val device = device("$step-$isApplied", chunkBytes = 4_096)
             plan(device)
             val before = device.rows()
-            begin(device, MigrationChoice.UPLOAD)
+            begin(device, isUsed = false)
             lose(device, step, isApplied)
-            device.migrations.skipExport()
+            device.answer()
             assertEquals(RunOutcome.OFFLINE, device.run(SyncTrigger.MANUAL), case)
             assertEquals("migrating", device.bound(), case)
             val applied = revision()
@@ -138,7 +136,7 @@ class MigrationLiveTest : LiveTest() {
             device.clock.advanceBy(1.minutes)
             device.start()
             assertEquals("bound", device.bound(), case)
-            assertEquals(listOf(SyncNotice.Kind.DONE), device.news(), case)
+            assertEquals(emptyList(), device.news(), case)
             if (applied > 0) assertEquals(applied, revision(), "the second commit has the answer of the first")
             assertEquals(before, device.rows(), case)
             assertConverged(device)
@@ -167,9 +165,9 @@ class MigrationLiveTest : LiveTest() {
         b.delete(gone)
         b.sync()
 
-        begin(a, MigrationChoice.MERGE)
+        begin(a, isUsed = true)
         backend.post("/migration/fail", "count" to 1, "answer" to "timeout", "retryAfterSeconds" to 5)
-        a.migrations.skipExport()
+        a.answer()
         assertEquals(RunOutcome.OFFLINE, a.run(SyncTrigger.MANUAL), "the server took too long")
         lose(a, "commit", isApplied = true)
         a.clock.advanceBy(1.minutes)
@@ -187,7 +185,7 @@ class MigrationLiveTest : LiveTest() {
         a.clock.advanceBy(10.minutes)
         a.start()
         a.sync()
-        assertEquals(listOf(SyncNotice.Kind.DONE), a.news())
+        assertEquals(emptyList(), a.news())
         assertEquals(setOf(ConflictKind.FIELD to shared.value, ConflictKind.DELETED to gone.value), a.entries().map { it.kind to it.key.id }.toSet())
         assertEquals("Shared by B", a.task(shared).title)
         converge()
@@ -213,15 +211,15 @@ class MigrationLiveTest : LiveTest() {
         val held = revision()
         plan(a)
         val before = a.rows()
-        begin(a, MigrationChoice.ACCOUNT)
+        begin(a, isUsed = true)
         a.network.onRequest = { if (it.path.startsWith("/v1/sync/snapshot")) Refusal(502, "") else null }
-        a.migrations.skipExport()
+        a.answer(OwnerAnswer.ACCOUNT_ONLY)
         assertEquals(RunOutcome.OFFLINE, a.run(SyncTrigger.MANUAL))
         assertEquals(before, a.rows(), "it stays until all of the account's data is here")
         a.restart()
         a.clock.advanceBy(1.minutes)
         a.start()
-        assertEquals(listOf(SyncNotice.Kind.ACCOUNT_DATA), a.news())
+        assertEquals(emptyList(), a.news())
         assertEquals(account, a.rows())
         assertEquals(held, revision())
         assertEquals(emptyList(), a.network.requests.mapNotNull { it.step }, "nothing of this device was sent")
@@ -234,33 +232,32 @@ class MigrationLiveTest : LiveTest() {
         assertEquals(before.content(), alone.rows().content(), "the copy that the app made by itself has what was replaced")
     }
 
-    /** Both saw an empty account. The first one fills it, and the second is asked what it wants now. */
+    /** Both saw an empty account. The first one fills it, and the second adds its own to that in the same run. */
     @Test
     fun twoPlannersForOneEmptyAccount() = live("user5", isJoined = false) {
         startWithoutAccount()
         plan(a)
         val other = plan(b)
-        begin(a, MigrationChoice.UPLOAD)
-        begin(b, MigrationChoice.UPLOAD)
-        a.migrations.skipExport()
+        begin(a, isUsed = false)
+        begin(b, isUsed = false)
+        b.network.onRequest = { if (it.step == "open") Refusal(502, "") else null }
+        b.answer()
+        assertEquals(RunOutcome.OFFLINE, b.run(SyncTrigger.MANUAL))
+        b.network.onRequest = { null }
+        a.answer()
         a.sync()
-        val held = revision()
-        b.migrations.skipExport()
-        assertEquals(RunOutcome.NOT_BOUND, b.run(SyncTrigger.MANUAL))
-        assertEquals(ChoiceReason.ACCOUNT_NOT_EMPTY, b.migrations.state.first { it.phase == MigrationPhase.CHOICE }.reason)
-        assertEquals(held, revision())
-        b.edit(other) { copy(notes = "While the question is open") }
-
-        assertIs<MigrationLook.Ready>(b.migrations.look())
-        assertEquals(ConfirmOutcome.Started, b.migrations.confirm(MigrationChoice.MERGE))
-        b.sync()
+        b.edit(other) { copy(notes = "Before the upload") }
+        val refused = b.sent("open")
+        b.clock.advanceBy(1.minutes)
+        b.sync(SyncTrigger.MANUAL)
+        assertEquals(2, b.sent("open") - refused, "as for an empty account, and then as a merge")
         converge()
-        assertEquals("While the question is open", a.task(other).notes)
+        assertEquals("Before the upload", a.task(other).notes)
         assertEquals(6, a.catalog().size)
         assertNoEntries()
     }
 
-    /** M3, M6: the commit has no answer, and neither has the abort at first. */
+    /** M3, M6: the user of version 3.0.0 cancelled. The commit has no answer, and neither has the abort at first. */
     @Test
     fun theServerDecidesAboutALateCancellation() = live("user5", isJoined = false) {
         for (isApplied in listOf(true, false)) {
@@ -268,12 +265,12 @@ class MigrationLiveTest : LiveTest() {
             val device = device("Late-$isApplied")
             plan(device)
             val before = device.rows()
-            begin(device, MigrationChoice.UPLOAD)
+            begin(device, isUsed = false)
             lose(device, "commit", isApplied)
-            device.migrations.skipExport()
+            device.answer()
             assertEquals(RunOutcome.OFFLINE, device.run(SyncTrigger.MANUAL))
             device.network.isOnline = false
-            assertEquals(CancelOutcome.REQUESTED, device.migrations.cancel())
+            device.cancelAs300()
             assertEquals(RunOutcome.OFFLINE, device.run(SyncTrigger.MANUAL))
             device.network.isOnline = true
             val commits = device.sent("commit")
@@ -286,13 +283,12 @@ class MigrationLiveTest : LiveTest() {
             assertEquals(if (isApplied) RunOutcome.COMPLETED else RunOutcome.NOT_BOUND, device.run(SyncTrigger.MANUAL))
             assertEquals(commits, device.sent("commit"), "a cancellation never commits")
             assertEquals(before, device.rows())
-            assertEquals(listOf(if (isApplied) SyncNotice.Kind.TOO_LATE else SyncNotice.Kind.CANCELLED), device.news())
+            assertEquals(listOfNotNull(SyncNotice.Kind.TOO_LATE.takeIf { isApplied }), device.news())
             assertEquals(if (isApplied) "bound" else "none", device.bound())
             assertEquals(isApplied, revision() > 0)
             if (!isApplied) {
-                assertFalse(assertIs<MigrationLook.Ready>(device.migrations.look()).hasAccountData)
-                assertEquals(ConfirmOutcome.Started, device.migrations.confirm(MigrationChoice.UPLOAD))
-                device.migrations.skipExport()
+                assertEquals(false, device.migrations.accountHasData())
+                assertEquals(AnswerOutcome.STORED, device.migrations.answer(OwnerAnswer.ADD))
                 device.sync()
             }
             assertConverged(device)
@@ -306,9 +302,9 @@ class MigrationLiveTest : LiveTest() {
         startWithoutAccount()
         plan(a)
         val before = a.rows()
-        begin(a, MigrationChoice.UPLOAD)
+        begin(a, isUsed = false)
         lose(a, "commit", isApplied = false)
-        a.migrations.skipExport()
+        a.answer()
         assertEquals(RunOutcome.OFFLINE, a.run(SyncTrigger.MANUAL))
         backend.post("/sessions/expire", "email" to persona.email, "installationId" to a.installationId)
         a.clock.advanceBy(1.minutes)
@@ -320,22 +316,22 @@ class MigrationLiveTest : LiveTest() {
         assertConverged(a)
     }
 
-    /** The account is being deleted, comes back, and has what the upload had brought already. */
+    /** The account is being deleted, comes back, and has what the upload had brought already. The data was its own all the time. */
     @Test
     fun aDeletedAccountLeavesThePlannerHere() = live("user5", isJoined = false) {
         startWithoutAccount()
         val errand = plan(a)
         val before = a.rows()
-        begin(a, MigrationChoice.UPLOAD)
+        begin(a, isUsed = false)
         lose(a, "commit", isApplied = true)
-        a.migrations.skipExport()
+        a.answer()
         assertEquals(RunOutcome.OFFLINE, a.run(SyncTrigger.MANUAL))
         val held = revision()
         backend.post("/deletion/schedule", "email" to persona.email)
         a.clock.advanceBy(1.minutes)
         assertEquals(RunOutcome.BLOCKED, a.run(SyncTrigger.MANUAL))
         a.await("deleted") { uiState.status is AccountStatus.Deleted }
-        a.await("apart from the account") { hasUnboundData || !isBound }
+        a.await("apart from the account") { !isBound }
         assertEquals(before, a.rows())
         a.edit(errand) { copy(notes = "Still mine") }
 
@@ -347,12 +343,8 @@ class MigrationLiveTest : LiveTest() {
         a.await("taken back") { uiState.form?.info == AccountInfo.DELETION_CANCELLED }
         a.continueWithGoogle(persona)
         a.await("signed in") { uiState.status is AccountStatus.SignedIn }
-        assertEquals(RunOutcome.NOT_BOUND, a.run(SyncTrigger.MANUAL))
-        assertEquals(held, revision())
-        assertTrue(assertIs<MigrationLook.Ready>(a.migrations.look()).hasAccountData)
-        assertEquals(ConfirmOutcome.Started, a.migrations.confirm(MigrationChoice.MERGE))
-        a.migrations.skipExport()
         a.sync(SyncTrigger.MANUAL)
+        assertTrue(held > 0)
         assertEquals(before.keys, a.rows().keys, "nothing is there twice")
         // The account has no note, and this device has one: that is a question.
         assertEquals(listOf(ConflictKind.FIELD to RowKey(SyncEntity.TASK, errand.value)), a.entries().map { it.kind to it.key })

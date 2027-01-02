@@ -1154,5 +1154,292 @@
    "generated_through": "2027-01-04"
   },
   "expect": true
+ },
+ {
+  "name": "dates: a target date is added while no date is stored",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "dates",
+  "stored": {
+   "start_date": null,
+   "target_date": null
+  },
+  "from": {
+   "start_date": null,
+   "target_date": null
+  },
+  "to": {
+   "start_date": null,
+   "target_date": "2027-03-31"
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "start_date": null,
+    "target_date": "2027-03-31"
+   }
+  }
+ },
+ {
+  "name": "dates: both dates are cleared",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "dates",
+  "stored": {
+   "start_date": "2027-02-01",
+   "target_date": "2027-03-31"
+  },
+  "from": {
+   "start_date": "2027-02-01",
+   "target_date": "2027-03-31"
+  },
+  "to": {
+   "start_date": null,
+   "target_date": null
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "start_date": null,
+    "target_date": null
+   }
+  }
+ },
+ {
+  "name": "dates: a changed start conflicts with a changed target",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "dates",
+  "stored": {
+   "start_date": "2027-02-01",
+   "target_date": null
+  },
+  "from": {
+   "start_date": null,
+   "target_date": null
+  },
+  "to": {
+   "start_date": null,
+   "target_date": "2027-03-31"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "start_date": "2027-02-01",
+    "target_date": null
+   }
+  }
+ },
+ {
+  "name": "dates: the same change from two devices is a noop",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "dates",
+  "stored": {
+   "start_date": "2027-02-01",
+   "target_date": "2027-03-31"
+  },
+  "from": {
+   "start_date": null,
+   "target_date": null
+  },
+  "to": {
+   "start_date": "2027-02-01",
+   "target_date": "2027-03-31"
+  },
+  "expect": {
+   "outcome": "noop",
+   "value": {
+    "start_date": "2027-02-01",
+    "target_date": "2027-03-31"
+   }
+  }
+ },
+ {
+  "name": "status: an independent goal status applies",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "status",
+  "stored": {
+   "status": "active"
+  },
+  "from": {
+   "status": "active"
+  },
+  "to": {
+   "status": "achieved"
+  },
+  "expect": {
+   "outcome": "applied",
+   "value": {
+    "status": "achieved"
+   }
+  }
+ },
+ {
+  "name": "status: two different goal statuses conflict",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "status",
+  "stored": {
+   "status": "paused"
+  },
+  "from": {
+   "status": "active"
+  },
+  "to": {
+   "status": "achieved"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "status": "paused"
+   }
+  }
+ },
+ {
+  "name": "plan: two different plans conflict as a whole",
+  "fn": "mergeUnit",
+  "entity": "goals",
+  "unit": "plan",
+  "stored": {
+   "plan": "A"
+  },
+  "from": {
+   "plan": null
+  },
+  "to": {
+   "plan": "B"
+  },
+  "expect": {
+   "outcome": "conflict",
+   "value": {
+    "plan": "A"
+   }
+  }
+ },
+ {
+  "name": "createAsUpdate: a protocol 1 goal without the newer columns equals their defaults",
+  "fn": "createAsUpdate",
+  "entity": "goals",
+  "base": {
+   "name": "Run",
+   "kind": "numeric",
+   "target_hundredths": 100,
+   "unit": "km",
+   "current_hundredths": 15
+  },
+  "values": {
+   "name": "Run",
+   "kind": "numeric",
+   "target_hundredths": 100,
+   "unit": "km",
+   "current_hundredths": 15,
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "status": "active",
+   "description": null,
+   "plan": null,
+   "start_date": null,
+   "target_date": null
+  },
+  "expect": {}
+ },
+ {
+  "name": "createAsUpdate: changed goal dates form one unit",
+  "fn": "createAsUpdate",
+  "entity": "goals",
+  "base": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Quieter flat",
+   "kind": "outcome",
+   "target_hundredths": 0,
+   "current_hundredths": 0,
+   "unit": null,
+   "status": "active",
+   "description": null,
+   "plan": null,
+   "start_date": null,
+   "target_date": null
+  },
+  "values": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Quieter flat",
+   "kind": "outcome",
+   "target_hundredths": 0,
+   "current_hundredths": 0,
+   "unit": null,
+   "status": "active",
+   "description": null,
+   "plan": null,
+   "start_date": null,
+   "target_date": "2027-03-31"
+  },
+  "expect": {
+   "dates": {
+    "from": {
+     "start_date": null,
+     "target_date": null
+    },
+    "to": {
+     "start_date": null,
+     "target_date": "2027-03-31"
+    }
+   }
+  }
+ },
+ {
+  "name": "sameCaptured: a protocol 1 goal base matches a row with the default columns",
+  "fn": "sameCaptured",
+  "entity": "goals",
+  "stored": {
+   "name": "Run",
+   "kind": "numeric",
+   "target_hundredths": 100,
+   "unit": "km",
+   "current_hundredths": 15,
+   "id": "10000000-0000-4000-8000-000000000013",
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "status": "active",
+   "description": null,
+   "plan": null,
+   "start_date": null,
+   "target_date": null
+  },
+  "base": {
+   "name": "Run",
+   "kind": "numeric",
+   "target_hundredths": 100,
+   "unit": "km",
+   "current_hundredths": 15
+  },
+  "expect": true
+ },
+ {
+  "name": "sameCaptured: a protocol 1 goal base differs from a row with a target date",
+  "fn": "sameCaptured",
+  "entity": "goals",
+  "stored": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Quieter flat",
+   "kind": "outcome",
+   "target_hundredths": 0,
+   "current_hundredths": 0,
+   "unit": null,
+   "id": "10000000-0000-4000-8000-000000000013",
+   "status": "active",
+   "description": null,
+   "plan": null,
+   "start_date": null,
+   "target_date": "2027-03-31"
+  },
+  "base": {
+   "created_at": "2027-01-01T22:15:00.000Z",
+   "name": "Quieter flat",
+   "kind": "outcome",
+   "target_hundredths": 0,
+   "current_hundredths": 0,
+   "unit": null
+  },
+  "expect": false
  }
 ]
